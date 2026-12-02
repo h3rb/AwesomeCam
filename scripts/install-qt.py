@@ -93,9 +93,11 @@ def main() -> None:
         for item in root.iterdir():
             shutil.move(str(item), kit / item.name)
 
-    sw = kit / "opengl32sw.dll"
-    if sw.exists():
-        shutil.move(str(sw), kit / "bin" / sw.name)
+    # Loose runtime archives extract at the top level: opengl32sw (Windows) and ICU (Linux).
+    for f in kit.glob("opengl32sw.dll"):
+        shutil.move(str(f), kit / "bin" / f.name)
+    for f in kit.glob("libicu*.so*"):
+        shutil.move(str(f), kit / "lib" / f.name)
     print(kit)
 
 
