@@ -1,0 +1,12 @@
+# Datasets in the vault's raw/ folder stay local; only its README is tracked
+2nd/raw/*
+!2nd/raw/README.md
+
+# Obsidian per-user state
+2nd/.obsidian/workspace*.json
+2nd/.obsidian/cache
+2nd/.trash/
+
+# OS
+Thumbs.db
+.DS_Store
