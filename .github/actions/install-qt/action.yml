@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: 2026 Entergalactic LC
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Install Qt
+description: Install a Qt 6 desktop kit with scripts/install-qt.py (cached) and set QT_ROOT_DIR.
+inputs:
+  version:
+    description: Exact Qt version, e.g. 6.12.1
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Kit name
+      id: kit
+      shell: bash
+      run: |
+        if [ "$RUNNER_OS" = "Windows" ]; then
+          echo "arch=win64_msvc2022_64" >> "$GITHUB_OUTPUT"; echo "dir=msvc2022_64" >> "$GITHUB_OUTPUT"
+        else
+          sudo apt-get install -y --no-install-recommends p7zip-full >/dev/null
+          echo "arch=linux_gcc_64" >> "$GITHUB_OUTPUT"; echo "dir=gcc_64" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Cache Qt
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/Qt/${{ inputs.version }}/${{ steps.kit.outputs.dir }}
+        key: qt-${{ runner.os }}-${{ inputs.version }}-${{ steps.kit.outputs.arch }}-${{ hashFiles('scripts/install-qt.py') }}
+
+    - name: Download Qt
+      shell: bash
+      run: |
+        py=python3; command -v python3 >/dev/null || py=python
+        $py scripts/install-qt.py "${{ inputs.version }}" "${{ steps.kit.outputs.arch }}" "$RUNNER_TEMP/Qt"
+        echo "QT_ROOT_DIR=$RUNNER_TEMP/Qt/${{ inputs.version }}/${{ steps.kit.outputs.dir }}" >> "$GITHUB_ENV"

@@ -41,8 +41,8 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
-      - uses: jurplel/install-qt-action@v4
-        with: { version: "${{ env.QT_VERSION }}", cache: true }
+      - uses: ./.github/actions/install-qt
+        with: { version: "${{ env.QT_VERSION }}" }
       - name: NSIS
         run: choco install nsis --no-progress -y
       - name: Package
@@ -63,8 +63,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build clang lld \
             libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb-cursor0 libfontconfig1-dev
-      - uses: jurplel/install-qt-action@v4
-        with: { version: "${{ env.QT_VERSION }}", cache: true }
+      - uses: ./.github/actions/install-qt
+        with: { version: "${{ env.QT_VERSION }}" }
       - name: Build and package
         run: |
           cmake --preset linux-clang-release -DCAMAWESOME_CHANNEL=github \

@@ -1,0 +1,22 @@
+2026-12-02 17:59:04,711 - aqt.main - INFO - installer 125464 aqtinstall(aqt) v3.3.0 on Python 3.12.16 [CPython MSC v.1944 64 bit (AMD64)]
+2026-12-02 17:59:08,679 - aqt.helper - DEBUG - helper 119996 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6121/qt6_6121/Updates.xml.sha256
+2026-12-02 17:59:09,222 - aqt.helper - DEBUG - helper 119996 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6121/qt6_6121/Updates.xml.sha256
+2026-12-02 17:59:09,699 - aqt.helper - DEBUG - helper 119996 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6121/qt6_6121/Updates.xml.sha256
+2026-12-02 17:59:10,189 - aqt.helper - DEBUG - helper 119996 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6121/qt6_6121/Updates.xml.sha256
+2026-12-02 17:59:10,671 - aqt.helper - DEBUG - helper 119996 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6121/qt6_6121/Updates.xml.sha256
+2026-12-02 17:59:11,159 - aqt.main - ERROR - installer 119996 Failed to download checksum for the file 'Updates.xml' from mirrors '['https://download.qt.io']
+==============================Suggested follow-up:==============================
+* Check your internet connection
+* Consider modifying `requests.max_retries_to_retrieve_hash` in settings.ini
+* Consider modifying `mirrors.trusted_mirrors` in settings.ini (see https://aqtinstall.readthedocs.io/en/stable/configuration.html#configuration)
+* Please use 'aqt list-qt windows desktop' to show versions of Qt available.
+2026-12-02 17:59:26,825 - aqt.main - INFO - installer 97672 aqtinstall(aqt) v3.3.0 on Python 3.12.16 [CPython MSC v.1944 64 bit (AMD64)]
+2026-12-02 17:59:26,826 - aqt.helper - DEBUG - helper 97672 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6121/qt6_6121/Updates.xml.sha256
+2026-12-02 17:59:27,370 - aqt.helper - DEBUG - helper 97672 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6121/qt6_6121/Updates.xml.sha256
+2026-12-02 17:59:27,871 - aqt.helper - DEBUG - helper 97672 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6121/qt6_6121/Updates.xml.sha256
+2026-12-02 17:59:28,356 - aqt.helper - DEBUG - helper 97672 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6121/qt6_6121/Updates.xml.sha256
+2026-12-02 17:59:28,843 - aqt.helper - DEBUG - helper 97672 Attempt to download checksum at https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6121/qt6_6121/Updates.xml.sha256
+2026-12-02 17:59:29,314 - aqt.archives - WARNING - archives 97672 Failed to download checksum for the file 'online/qtsdkrepository/windows_x86/desktop/qt6_6121/qt6_6121/Updates.xml'. This may happen on unofficial mirrors.
+2026-12-02 17:59:29,804 - aqt.main - ERROR - installer 97672 Failed to locate XML data for Qt version '6.12.1'.
+==============================Suggested follow-up:==============================
+* Please use 'aqt list-qt windows desktop' to show versions available.
