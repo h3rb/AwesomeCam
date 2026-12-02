@@ -40,3 +40,6 @@ config.vdf
 .vscode/
 .idea/
 *.user
+
+# Tool logs
+aqtinstall.log
