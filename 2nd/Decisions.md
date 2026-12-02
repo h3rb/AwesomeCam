@@ -7,3 +7,8 @@ Numbered, never renumbered. Superseded decisions stay, marked as such.
 | [[decisions/0001 Obsidian vault for project memory\|0001]] | Obsidian vault for project memory | Superseded by 0003 |
 | [[decisions/0002 Project state stays in the project folder\|0002]] | Project state stays in the project folder | Accepted |
 | [[decisions/0003 Macusanite vault for project memory\|0003]] | Macusanite vault for project memory | Accepted |
+| [[decisions/0004 Qt 6 Quick and C++20 stack\|0004]] | Qt 6 Quick and C++20 stack | Accepted |
+| [[decisions/0005 Distribution layout and local secrets\|0005]] | Distribution layout and local secrets | Accepted |
+| [[decisions/0006 Ownership by Entergalactic LC\|0006]] | Ownership by Entergalactic LC | Accepted |
+| [[decisions/0007 Release, signing and update standards\|0007]] | Release, signing and update standards | Accepted (signing provider pending) |
+| [[decisions/0008 GPL-3.0-or-later with CLA Assistant\|0008]] | GPL-3.0-or-later with CLA Assistant | Accepted |

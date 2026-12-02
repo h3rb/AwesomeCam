@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 Entergalactic LC
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Read by CPack once per generator. Gives each artifact a distinct, versioned name.
+set(_base "CamAwesome-@CAMAWESOME_VERSION_FULL@")
+
+if(CPACK_GENERATOR STREQUAL "NSIS")
+    set(CPACK_PACKAGE_FILE_NAME "${_base}-windows-x64-setup")
+elseif(CPACK_GENERATOR STREQUAL "ZIP")
+    set(CPACK_PACKAGE_FILE_NAME "${_base}-windows-x64-portable")
+elseif(CPACK_GENERATOR STREQUAL "TGZ")
+    set(CPACK_PACKAGE_FILE_NAME "${_base}-linux-x86_64")
+elseif(CPACK_GENERATOR STREQUAL "DEB")
+    set(CPACK_DEBIAN_FILE_NAME "${_base}-linux-amd64.deb")
+endif()

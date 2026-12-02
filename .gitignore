@@ -10,3 +10,33 @@
 # OS
 Thumbs.db
 .DS_Store
+
+# Build output
+/build/
+/out/
+CMakeUserPresets.json
+compile_commands.json
+
+# Distribution secrets: everything under distribution/secrets/ stays local (templates live in secrets.example/)
+/distribution/secrets/
+
+# Secret material anywhere in the tree
+*.env
+.env.*
+!*.env.example
+*.pfx
+*.p12
+*.pvk
+*.snk
+*.key
+*.pem
+ssfn*
+config.vdf
+*.p8
+*.mobileprovision
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user

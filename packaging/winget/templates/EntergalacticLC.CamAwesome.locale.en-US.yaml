@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+PackageIdentifier: EntergalacticLC.CamAwesome
+PackageVersion: {{VERSION}}
+PackageLocale: en-US
+Publisher: Entergalactic LC
+PublisherUrl: https://github.com/h3rb
+PublisherSupportUrl: https://github.com/h3rb/CamAwesome/issues
+Author: CamAwesome Team
+PackageName: CamAwesome
+PackageUrl: https://github.com/h3rb/CamAwesome
+License: {{LICENSE}}
+LicenseUrl: https://github.com/h3rb/CamAwesome/blob/main/LICENSE
+Copyright: Copyright (C) 2026 Entergalactic LC
+ShortDescription: Screen recorder and linear video editor with transitions and annotations.
+Tags:
+  - screen-recorder
+  - video-editor
+  - screencast
+  - capture
+ReleaseNotesUrl: https://github.com/h3rb/CamAwesome/releases/tag/v{{VERSION}}
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0

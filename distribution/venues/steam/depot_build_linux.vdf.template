@@ -1,0 +1,10 @@
+"DepotBuild"
+{
+	"DepotID" "{{STEAM_DEPOT_LINUX}}"
+	"FileMapping"
+	{
+		"LocalPath" "linux/*"
+		"DepotPath" "."
+	}
+	"FileExclusion" "*.debug"
+}

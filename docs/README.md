@@ -4,7 +4,16 @@ Published documentation for CamAwesome: how to install, use, and build it.
 
 Working notes, history, and decisions belong in the vault (`../2nd/`), not here. Move material into `docs/` once it describes how the product actually works.
 
-Planned sections:
+Sections:
 
-- `user/` – using CamAwesome
+- `user/` – using CamAwesome (empty until there is something to use)
 - `dev/` – building, architecture, contributing
+  - [building.md](dev/building.md) – toolchains and build commands
+  - [standards.md](dev/standards.md) – ownership, documentation, versioning, changelog, signing, releases, updates
+  - [cla-setup.md](dev/cla-setup.md) – one-time CLA Assistant setup
+
+Rules for writing here: [standards.md § Documentation](dev/standards.md#documentation).
+
+---
+
+CamAwesome is made by the CamAwesome Team. Copyright (C) 2026 Entergalactic LC, a Wyoming limited liability company.

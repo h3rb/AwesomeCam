@@ -1,0 +1,102 @@
+# SPDX-FileCopyrightText: 2026 Entergalactic LC
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Tag vX.Y.Z or vX.Y.Z-beta.N on main -> build, package, draft a GitHub Release.
+# A person reviews and publishes the draft. winget submission follows publication (docs/dev/standards.md).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+env:
+  QT_VERSION: "6.12.1"
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      suffix: ${{ steps.v.outputs.suffix }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: Check tag matches CMake project version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          base="${tag%%-*}"
+          suffix="${tag#"$base"}"
+          cmake_ver=$(sed -nE 's/^ *VERSION ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' CMakeLists.txt | head -1)
+          [ "$base" = "$cmake_ver" ] || { echo "Tag $tag does not match CMakeLists.txt $cmake_ver"; exit 1; }
+          grep -q "^## \[$tag\]" CHANGELOG.md || { echo "CHANGELOG.md has no section for $tag"; exit 1; }
+          echo "version=$tag" >> "$GITHUB_OUTPUT"
+          echo "suffix=$suffix" >> "$GITHUB_OUTPUT"
+          [ -n "$suffix" ] && echo "prerelease=true" >> "$GITHUB_OUTPUT" || echo "prerelease=false" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: version
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jurplel/install-qt-action@v4
+        with: { version: "${{ env.QT_VERSION }}", cache: true }
+      - name: NSIS
+        run: choco install nsis --no-progress -y
+      - name: Package
+        shell: pwsh
+        run: scripts/package-windows.ps1 -Channel github -VersionSuffix "${{ needs.version.outputs.suffix }}"
+      # Signing step goes here once a certificate exists. Unsigned builds trigger SmartScreen.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: build/windows-msvc-release/dist/*
+
+  linux:
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build clang lld \
+            libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb-cursor0 libfontconfig1-dev
+      - uses: jurplel/install-qt-action@v4
+        with: { version: "${{ env.QT_VERSION }}", cache: true }
+      - name: Build and package
+        run: |
+          cmake --preset linux-clang-release -DCAMAWESOME_CHANNEL=github \
+            -DCAMAWESOME_VERSION_SUFFIX="${{ needs.version.outputs.suffix }}" -DCAMAWESOME_WARNINGS_AS_ERRORS=ON
+          cmake --build --preset linux-clang-release
+          ctest --preset linux-clang-release
+          (cd build/linux-clang-release && cpack -B dist)
+          cd build/linux-clang-release/dist
+          sha256sum *.tar.gz *.deb > SHA256SUMS-linux.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            build/linux-clang-release/dist/*.tar.gz
+            build/linux-clang-release/dist/*.deb
+            build/linux-clang-release/dist/SHA256SUMS-linux.txt
+
+  draft:
+    needs: [version, windows, linux]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          v="${{ needs.version.outputs.version }}"
+          awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > notes.md
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags="--draft --notes-file notes.md --title v${{ needs.version.outputs.version }}"
+          [ "${{ needs.version.outputs.prerelease }}" = "true" ] && flags="$flags --prerelease"
+          gh release create "$GITHUB_REF_NAME" $flags dist/*
