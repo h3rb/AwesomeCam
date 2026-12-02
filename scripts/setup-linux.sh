@@ -15,6 +15,7 @@ sudo apt-get install -y --no-install-recommends \
     build-essential cmake ninja-build clang lld pkg-config git rsync python3 p7zip-full \
     libgl1-mesa-dev libegl1-mesa-dev libvulkan-dev \
     libxkbcommon-dev libxkbcommon-x11-dev libxcb-cursor0 libfontconfig1-dev libfreetype-dev \
+    libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xkb1 libxcb-render-util0 libxcb-image0 \
     libwayland-dev libpipewire-0.3-dev libva-dev \
     libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev
 

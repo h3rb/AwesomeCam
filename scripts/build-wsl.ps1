@@ -25,6 +25,7 @@ $test = if ($NoTest) { "true" } else { "ctest --preset $Preset" }
 
 $script = @"
 set -euo pipefail
+exec 2>&1   # Windows PowerShell 5.1 treats any stderr line from wsl.exe as a fatal error
 mkdir -p ~/src/CamAwesome
 rsync -a --delete --exclude build/ --exclude .git/ --exclude distribution/secrets/ '$wslRoot/' ~/src/CamAwesome/
 cd ~/src/CamAwesome
