@@ -7,8 +7,10 @@
 | Compiler | MSVC from Visual Studio 2022 or 2026 (C++ x64 tools) | GCC 13+ or Clang 18+ |
 | CMake | 3.28+ (Visual Studio bundles one) | 3.28+ (`apt install cmake` on Ubuntu 24.04) |
 | Generator | Ninja (Visual Studio bundles one) | `ninja-build` |
-| Qt | 6.8 minimum; CI pins 6.12.1. Online installer or `aqt install-qt windows desktop 6.12.1 win64_msvc2022_64` | `aqt` via `scripts/setup-linux.sh`. Ubuntu's apt Qt (6.4) is too old |
+| Qt | 6.8 minimum; CI pins 6.12.1. `python scripts/install-qt.py 6.12.1 win64_msvc2022_64 C:\Qt` | `scripts/setup-linux.sh` (runs `install-qt.py` for `linux_gcc_64`). Ubuntu's apt Qt (6.4) is too old |
 | Installer | NSIS 3 (packaging only; `winget install NSIS.NSIS`) | – |
+
+`scripts/install-qt.py` downloads the prebuilt kit from download.qt.io and checks each archive's SHA-1. It replaces aqtinstall, whose 3.3.0 release cannot read the Qt 6.12 Windows repository layout; CI uses it too (`.github/actions/install-qt`). The Qt online installer works as well but needs a Qt account.
 
 Point CMake at Qt with `QT_ROOT_DIR` (the kit folder, e.g. `C:\Qt\6.12.1\msvc2022_64`). The presets pass it as `CMAKE_PREFIX_PATH`.
 

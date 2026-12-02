@@ -40,10 +40,9 @@ jobs:
             libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb-cursor0 libfontconfig1-dev
 
       - name: Install Qt
-        uses: jurplel/install-qt-action@v4
+        uses: ./.github/actions/install-qt
         with:
           version: ${{ env.QT_VERSION }}
-          cache: true
 
       - name: MSVC environment
         if: runner.os == 'Windows'
