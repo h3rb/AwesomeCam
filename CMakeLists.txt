@@ -1,0 +1,62 @@
+# SPDX-FileCopyrightText: 2026 Entergalactic LC
+# SPDX-License-Identifier: GPL-3.0-or-later
+cmake_minimum_required(VERSION 3.28)
+
+# The version here is the single source of truth. Release tags must match it (vX.Y.Z[-pre]).
+project(CamAwesome
+    VERSION 0.0.1
+    DESCRIPTION "Screen recorder and linear video editor"
+    HOMEPAGE_URL "https://github.com/h3rb/CamAwesome"
+    LANGUAGES CXX)
+
+set(CAMAWESOME_VERSION_SUFFIX "" CACHE STRING "Pre-release suffix, e.g. -beta.1 or -rc.1. Empty for stable.")
+set(CAMAWESOME_VERSION_FULL "${PROJECT_VERSION}${CAMAWESOME_VERSION_SUFFIX}")
+
+set(CAMAWESOME_COMPANY   "Entergalactic LC")
+set(CAMAWESOME_TEAM      "CamAwesome Team")
+set(CAMAWESOME_COPYRIGHT "Copyright (C) 2026 Entergalactic LC")
+
+# Distribution channel decides whether the in-app updater is compiled in.
+# Store channels must not self-update; the store does it. See docs/dev/standards.md.
+set(CAMAWESOME_CHANNEL "dev" CACHE STRING "Distribution channel")
+set_property(CACHE CAMAWESOME_CHANNEL PROPERTY STRINGS
+    dev github winget steam msstore epic gog itch)
+
+if(CAMAWESOME_CHANNEL MATCHES "^(github|winget)$")
+    set(CAMAWESOME_SELF_UPDATE ON)
+else()
+    set(CAMAWESOME_SELF_UPDATE OFF)
+endif()
+
+option(CAMAWESOME_BUILD_APP   "Build the Qt Quick application (needs Qt 6)" ON)
+option(CAMAWESOME_BUILD_TESTS "Build unit tests" ON)
+option(CAMAWESOME_WITH_FFMPEG "Link FFmpeg (LGPL build). Off until the capture spike lands." OFF)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
+include(CompilerWarnings)
+include(GNUInstallDirs)
+
+if(CAMAWESOME_WITH_FFMPEG)
+    find_package(FFmpeg REQUIRED COMPONENTS avcodec avformat avutil swscale swresample)
+endif()
+
+add_subdirectory(src/core)
+add_subdirectory(src/cli)
+
+if(CAMAWESOME_BUILD_APP)
+    find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick)
+    qt_standard_project_setup(REQUIRES 6.8)
+    add_subdirectory(src/app)
+endif()
+
+if(CAMAWESOME_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
+
+include(Packaging)

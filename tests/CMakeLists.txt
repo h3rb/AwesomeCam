@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2026 Entergalactic LC
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Catch2 via FetchContent until vcpkg arrives with FFmpeg (spike 2). Test-only; never shipped.
+include(FetchContent)
+FetchContent_Declare(Catch2
+    GIT_REPOSITORY https://github.com/catchorg/Catch2.git
+    GIT_TAG        v3.16.1
+    GIT_SHALLOW    TRUE
+    SYSTEM
+    FIND_PACKAGE_ARGS 3)
+FetchContent_MakeAvailable(Catch2)
+
+add_executable(camawesome_tests core/BuildInfoTest.cpp)
+target_link_libraries(camawesome_tests PRIVATE CamAwesome::core Catch2::Catch2WithMain)
+camawesome_set_warnings(camawesome_tests)
+
+include(Catch)
+catch_discover_tests(camawesome_tests)

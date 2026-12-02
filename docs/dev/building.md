@@ -1,0 +1,68 @@
+# Building CamAwesome
+
+## Toolchains
+
+| | Windows | Linux (native or WSL2) |
+|---|---|---|
+| Compiler | MSVC from Visual Studio 2022 or 2026 (C++ x64 tools) | GCC 13+ or Clang 18+ |
+| CMake | 3.28+ (Visual Studio bundles one) | 3.28+ (`apt install cmake` on Ubuntu 24.04) |
+| Generator | Ninja (Visual Studio bundles one) | `ninja-build` |
+| Qt | 6.8 minimum; CI pins 6.12.1. Online installer or `aqt install-qt windows desktop 6.12.1 win64_msvc2022_64` | `aqt` via `scripts/setup-linux.sh`. Ubuntu's apt Qt (6.4) is too old |
+| Installer | NSIS 3 (packaging only; `winget install NSIS.NSIS`) | – |
+
+Point CMake at Qt with `QT_ROOT_DIR` (the kit folder, e.g. `C:\Qt\6.12.1\msvc2022_64`). The presets pass it as `CMAKE_PREFIX_PATH`.
+
+## Presets
+
+| Preset | Builds |
+|---|---|
+| `windows-msvc-debug`, `windows-msvc-release` | Everything, Windows |
+| `linux-gcc-debug`, `linux-gcc-release`, `linux-clang-debug`, `linux-clang-release` | Everything, Linux |
+| `core-only` | Core, CLI and tests with the host compiler. No Qt needed |
+
+Release presets use `RelWithDebInfo` so crash dumps resolve.
+
+## Windows
+
+```powershell
+scripts\build.ps1 -Preset windows-msvc-debug
+```
+
+The script enters the newest Visual Studio developer shell, then configures, builds and runs tests. `-Install` stages to `build/<preset>/stage` with Qt deployed next to the executable.
+
+## Linux through WSL2
+
+Once, inside the distro:
+
+```bash
+bash /mnt/e/Experiments/CanAwesome/scripts/setup-linux.sh
+```
+
+Then from Windows:
+
+```powershell
+scripts\build-wsl.ps1 -Preset linux-gcc-debug
+```
+
+The script syncs the tree to `~/src/CamAwesome` inside the distro and builds there, because building on `/mnt/e` is several times slower.
+
+WSL2 proves the Linux build compiles, links and passes unit tests. It does **not** validate capture: WSLg has no xdg-desktop-portal ScreenCast or real GPU encode path. Capture work needs a real Ubuntu or Debian machine.
+
+## Options
+
+| Option | Default | Effect |
+|---|---|---|
+| `CAMAWESOME_CHANNEL` | `dev` | `github`, `winget`, `steam`, `msstore`, `epic`, `gog`, `itch`. Store channels compile the self-updater out |
+| `CAMAWESOME_VERSION_SUFFIX` | empty | Pre-release suffix, e.g. `-beta.1` |
+| `CAMAWESOME_BUILD_APP` | `ON` | Off builds without Qt |
+| `CAMAWESOME_BUILD_TESTS` | `ON` | |
+| `CAMAWESOME_WITH_FFMPEG` | `OFF` | Links FFmpeg (LGPL shared build). Windows: set `FFMPEG_ROOT` |
+| `CAMAWESOME_WARNINGS_AS_ERRORS` | `OFF` | On in CI and release builds |
+
+## Packaging
+
+```powershell
+scripts\package-windows.ps1 -Channel github
+```
+
+Produces the setup `.exe`, portable `.zip` and `SHA256SUMS-windows.txt` in `build/windows-msvc-release/dist/`. Linux: `cpack -B dist` in the Linux build directory gives `.tar.gz` and `.deb`. Release process: [standards.md § Releases](standards.md#releases).

@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: 2026 Entergalactic LC
+# SPDX-License-Identifier: GPL-3.0-or-later
+<#
+.SYNOPSIS
+  Build a Linux preset inside WSL2 from Windows.
+.DESCRIPTION
+  Copies the source tree into the distro's own filesystem (~/src/CamAwesome) with rsync and builds there.
+  Building straight from /mnt/e is several times slower and mixes Windows and Linux build trees.
+  Results land in ~/src/CamAwesome/build/<preset> inside the distro.
+.EXAMPLE
+  scripts\build-wsl.ps1 -Preset linux-gcc-debug
+  scripts\build-wsl.ps1 -Preset core-only -Distro Ubuntu-24.04
+.NOTES
+  First run scripts/setup-linux.sh inside the distro.
+#>
+param(
+    [string]$Preset = "linux-gcc-debug",
+    [string]$Distro = "Ubuntu",
+    [switch]$NoTest
+)
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+$wslRoot = (wsl.exe -d $Distro -- wslpath -a ($root -replace '\\', '/')).Trim()
+$test = if ($NoTest) { "true" } else { "ctest --preset $Preset" }
+
+$script = @"
+set -euo pipefail
+mkdir -p ~/src/CamAwesome
+rsync -a --delete --exclude build/ --exclude .git/ --exclude distribution/secrets/ '$wslRoot/' ~/src/CamAwesome/
+cd ~/src/CamAwesome
+[ -f ~/.camawesome-env ] && . ~/.camawesome-env
+cmake --preset $Preset
+cmake --build --preset $Preset
+$test
+"@
+wsl.exe -d $Distro -- bash -lc $script
+if ($LASTEXITCODE) { throw "WSL build failed ($LASTEXITCODE)" }
