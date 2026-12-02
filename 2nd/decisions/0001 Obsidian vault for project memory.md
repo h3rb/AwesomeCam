@@ -1,6 +1,6 @@
 # 0001 Obsidian vault for project memory
 
-- Status: Accepted
+- Status: Superseded by [[decisions/0003 Macusanite vault for project memory|0003]]
 - Date: 2026-12-02
 
 ## Context

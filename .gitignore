@@ -2,10 +2,10 @@
 2nd/raw/*
 !2nd/raw/README.md
 
-# Obsidian per-user state
-2nd/.obsidian/workspace*.json
-2nd/.obsidian/cache
-2nd/.trash/
+# Macusanite per-user view state and logs (vault, settings, colours, index cache, undo history are tracked)
+2nd/.macusanite/state.json
+2nd/.macusanite/backup.json
+2nd/.macusanite/logs/
 
 # OS
 Thumbs.db

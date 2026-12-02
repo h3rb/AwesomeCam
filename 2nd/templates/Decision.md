@@ -1,7 +1,7 @@
 # NNNN Title
 
 - Status: Proposed
-- Date: {{date}}
+- Date: YYYY-MM-DD
 
 ## Context
 

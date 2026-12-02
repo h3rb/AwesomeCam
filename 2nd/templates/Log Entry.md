@@ -1,4 +1,4 @@
-# {{date}}
+# YYYY-MM-DD
 
 ## Done
 
