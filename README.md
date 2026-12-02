@@ -8,7 +8,7 @@ Status: pre-development. No code yet.
 
 | Path | Purpose |
 |---|---|
-| `2nd/` | Project "second brain": an Obsidian vault with history, dev log, and decisions. Open this folder as a vault. |
+| `2nd/` | Project "second brain": a [Macusanite](https://github.com/h3rb/Macusanite) vault with history, dev log, and decisions. Its CLI and MCP server are bundled in `2nd/.tools/`. |
 | `2nd/raw/` | Datasets and reference material dropped in for analysis. Not committed by default. |
 | `docs/` | User and developer documentation. |
 | `.freebuff/` | State from the Freebuff agent harness. Do not edit. |
