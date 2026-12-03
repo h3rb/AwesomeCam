@@ -7,6 +7,8 @@
 #include "camawesome/core/BuildInfo.hpp"
 
 #include <QCommandLineParser>
+#include <QElapsedTimer>
+#include <QScreen>
 #include <QGuiApplication>
 #include <QJSValue>
 #include <QQmlApplicationEngine>
@@ -69,8 +71,12 @@ int main(int argc, char* argv[])
     const QCommandLineOption hotkeyTestOption(QStringLiteral("hotkey-test"),
                                               QStringLiteral("Smoke test: check the record hotkey is registered, press a spare global "
                                                              "shortcut (Ctrl+Shift+F24) system-wide, report whether it arrived and exit."));
+    const QCommandLineOption countdownTestOption(QStringLiteral("countdown-test"),
+                                                 QStringLiteral("Smoke test: run the 3-2-1 countdown on the main screen, save it to <file> "
+                                                                "mid-count, print how long it took and exit."),
+                                                 QStringLiteral("file"));
     parser.addOptions({hwOption, benchOption, reportOption, sizeOption, calloutsOption, grabOption, atOption, recordOption,
-                       regionTestOption, hotkeyTestOption});
+                       regionTestOption, hotkeyTestOption, countdownTestOption});
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Video files, one per track."));
     parser.process(app);
 
@@ -100,7 +106,25 @@ int main(int argc, char* argv[])
         QObject::connect(bench, &camawesome::app::PreviewBench::finished, &app, [](int code) { QCoreApplication::exit(code); });
         bench->start();
     }
-    if (parser.isSet(hotkeyTestOption) && !engine.rootObjects().isEmpty()) {
+    if (parser.isSet(countdownTestOption) && !engine.rootObjects().isEmpty()) {
+        auto* countdown = engine.rootObjects().constFirst()->findChild<QQuickWindow*>(QStringLiteral("countdown"));
+        if (countdown == nullptr) return 1;
+        const QString file = parser.value(countdownTestOption);
+        auto* clock = new QElapsedTimer;
+        QObject::connect(countdown, SIGNAL(finished()), &app, SLOT(quit()));
+        QObject::connect(countdown, &QObject::destroyed, &app, [clock] { delete clock; });
+        QObject::connect(&app, &QCoreApplication::aboutToQuit, countdown, [countdown, clock] {
+            std::printf("countdown finished after %.2f s, window %s\n", static_cast<double>(clock->elapsed()) / 1000,
+                        countdown->isVisible() ? "still showing" : "closed");
+            std::fflush(stdout);
+        });
+        QTimer::singleShot(800, countdown, [countdown, clock] {
+            clock->start();
+            QMetaObject::invokeMethod(countdown, "startOnScreenNamed", Q_ARG(QVariant, QGuiApplication::primaryScreen()->name()));
+        });
+        QTimer::singleShot(1300, countdown, [countdown, file] { countdown->grabWindow().save(file); });
+        QTimer::singleShot(6000, &app, [] { QCoreApplication::exit(1); });
+    } else if (parser.isSet(hotkeyTestOption) && !engine.rootObjects().isEmpty()) {
         auto* record = engine.rootObjects().constFirst()->findChild<camawesome::app::GlobalShortcut*>(QStringLiteral("recordHotkey"));
         if (record == nullptr) return 1;
         std::printf("record hotkey %s: %s\n", record->sequence().toUtf8().constData(), record->registered() ? "registered" : "not registered");

@@ -6,6 +6,7 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Added
 
+- Record counts down 3, 2, 1 first, and can minimize the window until you stop. Both are options on the Record tab.
 - Ctrl+Shift+R starts and stops recording from any application (Windows).
 - Record part of the screen: choose Region on the Record tab and drag a rectangle over the display.
 - A Record tab in the app: pick a display or window, frame rate, microphones, computer audio and a webcam, then Record and Stop. Each source gets its own track. If the app stops mid-recording, the next start offers to repair the file.
