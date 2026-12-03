@@ -20,6 +20,7 @@ struct EncoderOptions {
     std::string encoder = "auto"; // Windows: auto, nvenc, amf, mf. Linux: auto, vaapi, nvenc, software
     std::string convert = "auto"; // Linux VA-API: "auto" converts to NV12 on the GPU when it can, "cpu" forces swscale
     std::int64_t bitrate = 0;    // bits per second, 0 = picked from size and fps
+    std::string title = "Screen"; // track name stored in the file
 };
 
 struct EncoderStats {

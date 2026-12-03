@@ -2,5 +2,5 @@
 
 One note per working day in `log/`, named `YYYY-MM-DD`. Newest first.
 
-- [[log/2026-12-03]] – Spike 2b: microphones and system audio, 30-minute runs pass. Spike 3: Linux capture built and run in WSL2; native gate pending. Spike 4: timeline preview passes. Spike 5: plugin sandbox passes. Recorder: crash-safe files
+- [[log/2026-12-03]] – Spike 2b: microphones and system audio, 30-minute runs pass. Spike 3: Linux capture built and run in WSL2; native gate pending. Spike 4: timeline preview passes. Spike 5: plugin sandbox passes. Recorder: crash-safe files, webcam track
 - [[log/2026-12-02]] – Handoff from Freebuff; vault set up and moved to Macusanite; stack chosen; scaffold, distribution layout, ownership and standards

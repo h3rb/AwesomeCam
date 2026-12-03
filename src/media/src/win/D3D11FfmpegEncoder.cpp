@@ -106,7 +106,7 @@ public:
         // The container decides whether codec headers go out-of-band, which must be set before the codec opens.
         if (ownsMuxer_) muxer_ = std::make_shared<Muxer>(options_.path);
         openCodec();
-        stream_ = muxer_->addStream(codec_, "Screen");
+        stream_ = muxer_->addStream(codec_, options_.title);
         if (ownsMuxer_) muxer_->start();
         worker_ = std::thread([this] { encodeLoop(); });
     }

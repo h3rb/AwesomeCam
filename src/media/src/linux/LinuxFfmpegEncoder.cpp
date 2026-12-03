@@ -131,7 +131,7 @@ public:
         options_.height &= ~1;
         if (ownsMuxer_) muxer_ = std::make_shared<Muxer>(options_.path);
         openCodec();
-        stream_ = muxer_->addStream(codec_, "Screen");
+        stream_ = muxer_->addStream(codec_, options_.title);
         if (ownsMuxer_) muxer_->start();
         worker_ = std::thread([this] { encodeLoop(); });
     }
