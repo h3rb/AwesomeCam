@@ -10,7 +10,7 @@ camawesome_set_warnings(camawesome_media)
 
 if(WIN32 AND CAMAWESOME_WITH_FFMPEG)
     target_sources(camawesome_media PRIVATE src/win/D3D11FfmpegEncoder.cpp src/ffmpeg/Muxer.cpp src/ffmpeg/AudioTrack.cpp
-        src/ffmpeg/Recording.cpp src/ffmpeg/VideoDecoder.cpp)
+        src/ffmpeg/Recording.cpp src/ffmpeg/Repair.cpp src/ffmpeg/VideoDecoder.cpp)
     target_compile_definitions(camawesome_media PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_link_libraries(camawesome_media PRIVATE FFmpeg::avcodec FFmpeg::avformat FFmpeg::avutil FFmpeg::swresample FFmpeg::swscale d3d11 windowsapp)
     # FFmpeg headers trip /W4 (C-style enum and conversion warnings); they are not our code.
@@ -21,7 +21,7 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CAMAWESOME_WITH_FFMPEG)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(CAMAWESOME_LIBVA REQUIRED IMPORTED_TARGET libva)
     target_sources(camawesome_media PRIVATE src/linux/LinuxFfmpegEncoder.cpp src/ffmpeg/Muxer.cpp src/ffmpeg/AudioTrack.cpp
-        src/ffmpeg/Recording.cpp src/ffmpeg/VideoDecoder.cpp)
+        src/ffmpeg/Recording.cpp src/ffmpeg/Repair.cpp src/ffmpeg/VideoDecoder.cpp)
     target_link_libraries(camawesome_media PRIVATE FFmpeg::avcodec FFmpeg::avformat FFmpeg::avutil FFmpeg::swresample
         FFmpeg::swscale PkgConfig::CAMAWESOME_LIBVA)
 else()
