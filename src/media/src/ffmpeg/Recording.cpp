@@ -26,7 +26,7 @@ public:
 
     VideoEncoder& addVideo(const EncoderOptions& options, void* device) override
     {
-        auto encoder = createD3D11Encoder(muxer_, &origin_);
+        auto encoder = createPlatformEncoder(muxer_, &origin_);
         encoder->open(options, device);
         video_.push_back(std::move(encoder));
         return *video_.back();

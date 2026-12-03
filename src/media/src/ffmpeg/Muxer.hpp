@@ -45,8 +45,9 @@ private:
 // Capture-clock time zero of a recording; -1 until the recording starts.
 using Origin = std::atomic<std::int64_t>;
 
-// D3D11 hardware encoder writing into a shared muxer. muxer == nullptr: it opens its own file and takes its
+// The platform's video encoder (D3D11 on Windows, VA-API/NVENC on Linux) writing into a shared muxer.
+// muxer == nullptr: it opens its own file and takes its
 // first frame as the origin (createHardwareEncoder()).
-std::unique_ptr<VideoEncoder> createD3D11Encoder(std::shared_ptr<Muxer> muxer, const Origin* origin);
+std::unique_ptr<VideoEncoder> createPlatformEncoder(std::shared_ptr<Muxer> muxer, const Origin* origin);
 
 } // namespace camawesome::media

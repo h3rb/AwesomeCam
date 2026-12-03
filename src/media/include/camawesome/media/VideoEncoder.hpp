@@ -17,7 +17,8 @@ struct EncoderOptions {
     int height = 0;
     int fps = 120;               // nominal rate for rate control; timestamps stay variable
     std::string codec = "h264";  // h264 or hevc
-    std::string encoder = "auto"; // auto, nvenc, amf, mf
+    std::string encoder = "auto"; // Windows: auto, nvenc, amf, mf. Linux: auto, vaapi, nvenc, software
+    std::string convert = "auto"; // Linux VA-API: "auto" converts to NV12 on the GPU when it can, "cpu" forces swscale
     std::int64_t bitrate = 0;    // bits per second, 0 = picked from size and fps
 };
 
@@ -32,7 +33,7 @@ struct EncoderStats {
 class VideoEncoder {
 public:
     virtual ~VideoEncoder() = default;
-    // device: the capture backend's native device (ID3D11Device*). Throws std::runtime_error on failure.
+    // device: the capture backend's native device (ID3D11Device*; unused on Linux). Throws std::runtime_error.
     virtual void open(const EncoderOptions& options, void* device) = 0;
     // Called on the capture thread. Converts on the GPU and queues; never waits for the encoder.
     // Returns false when the frame was dropped because the encoder is behind.
@@ -42,7 +43,7 @@ public:
     [[nodiscard]] virtual EncoderStats stats() const = 0;
 };
 
-// nullptr when this build has no hardware encode path (no FFmpeg, or not Windows yet).
+// nullptr when this build has no encode path (no FFmpeg).
 [[nodiscard]] std::unique_ptr<VideoEncoder> createHardwareEncoder();
 
 } // namespace camawesome::media

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Platform-neutral screen capture interface. Backends: Windows.Graphics.Capture (Windows),
-// xdg-desktop-portal + PipeWire (Linux, spike 3). Qt-free so the recorder process and CLI use it directly.
+// xdg-desktop-portal + PipeWire (Linux). Qt-free so the recorder process and CLI use it directly.
 #pragma once
 
 #include <cstdint>
@@ -27,6 +27,7 @@ struct DisplayInfo {
     double refreshHz = 0.0;   // current mode; caps how many frames the compositor can deliver
     bool primary = false;
     std::uintptr_t nativeHandle = 0; // HMONITOR on Windows
+    std::string connector;    // Linux: the output's connector (wl_output name), e.g. DP-1 or Meta-0
 };
 
 struct WindowInfo {
@@ -43,19 +44,40 @@ struct CaptureOptions {
     Rect region;              // crop inside the target, empty = whole target. Applied on the GPU by the consumer.
     int maxFps = 120;         // frames arriving faster than this are skipped, not counted as drops
     bool drawCursor = false;  // off by default: the cursor is recorded as data and drawn by the editor
+    // Linux: how the capture session opens. "portal" (default): xdg-desktop-portal ScreenCast; the desktop
+    // asks the user which screen or window. "mutter": GNOME's own ScreenCast D-Bus API with no dialog, for
+    // benches and headless test desktops only (sandboxed apps cannot reach it).
+    std::string session = "portal";
+    // Linux: accept DMA-BUF frames (zero copy into VA-API). Off: frames arrive in shared memory.
+    bool allowDmaBuf = false;
 };
 
 // Where a frame's pixels live. The consumer must match the backend's device.
-enum class NativeKind { D3D11Texture, DmaBuf };
+// Memory: CPU-visible pixels (Linux shared-memory buffers), 32 bits per pixel, layout given by drmFormat.
+enum class NativeKind { D3D11Texture, DmaBuf, Memory };
+
+// One plane of a DMA-BUF frame. The fd stays owned by the backend.
+struct DmaBufPlane {
+    int fd = -1;
+    std::uint32_t offset = 0;
+    std::uint32_t stride = 0;
+};
 
 // Valid only for the duration of the callback. Consumers copy what they need on the GPU.
 struct VideoFrame {
-    std::int64_t timestampNs = 0; // monotonic clock shared with InputRecorder (QPC on Windows)
+    std::int64_t timestampNs = 0; // monotonic clock shared with InputRecorder (QPC on Windows, CLOCK_MONOTONIC on Linux)
     std::uint64_t index = 0;      // delivered-frame counter
     int width = 0;
     int height = 0;
     NativeKind kind = NativeKind::D3D11Texture;
     void* texture = nullptr;      // ID3D11Texture2D* (BGRA8), owned by the backend
+    // Linux, DmaBuf and Memory: a DRM fourcc (DRM_FORMAT_XRGB8888 and friends).
+    std::uint32_t drmFormat = 0;
+    std::uint64_t modifier = 0;   // DmaBuf: DRM format modifier
+    int planeCount = 0;           // DmaBuf
+    DmaBufPlane planes[4];
+    const std::uint8_t* data = nullptr; // Memory: first pixel
+    int stride = 0;                     // Memory: bytes per row
     Rect crop;                    // region to keep, already clipped to the frame
 };
 
@@ -64,9 +86,14 @@ using FrameCallback = std::function<void(const VideoFrame&)>;
 class ScreenCapture {
 public:
     virtual ~ScreenCapture() = default;
-    // Native device the frames live on (ID3D11Device* on Windows). Encoders share it for zero-copy.
+    // Native device the frames live on (ID3D11Device* on Windows, nullptr on Linux). Encoders share it for zero-copy.
     [[nodiscard]] virtual void* device() const = 0;
     // Frames arrive on a backend thread. Throws std::runtime_error when the target cannot be captured.
+    // Opens the capture session and negotiates the stream without delivering frames, so the caller learns
+    // the source size before it sets up encoders. Linux needs this: the portal picks the source and size.
+    // Returns the size (x, y: desktop position when known), or an empty Rect when the backend cannot tell
+    // before frames flow (Windows: callers use the display or window bounds). Optional; start() calls it.
+    virtual Rect prepare(const CaptureOptions& options) { (void)options; return {}; }
     virtual void start(const CaptureOptions& options, FrameCallback onFrame) = 0;
     virtual void stop() = 0;
 };
