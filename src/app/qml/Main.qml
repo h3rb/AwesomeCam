@@ -29,7 +29,7 @@ ApplicationWindow {
         light: "#3a3a40"
     }
     title: (project.filePath !== "" ? project.filePath.split("/").pop() + (project.modified ? " *" : "") + " - " : "")
-           + qsTr("CamAwesome %1").arg(appVersion)
+           + qsTr("CamAwesome %1").arg(appVersion) + (portableMode ? qsTr(" (portable)") : "")
 
     ProjectController {
         id: project
