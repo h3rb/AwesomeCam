@@ -201,7 +201,8 @@ Pane {
             spacing: 16
             Button {
                 id: recordButton
-                text: rec.recording ? qsTr("Stop") : qsTr("Record")
+                text: rec.saving ? qsTr("Saving…") : rec.recording ? qsTr("Stop") : qsTr("Record")
+                enabled: !rec.saving
                 highlighted: !rec.recording
                 font.pixelSize: 18
                 implicitWidth: 140

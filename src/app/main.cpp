@@ -142,8 +142,8 @@ int main(int argc, char* argv[])
                     }
                 });
             }
-            QTimer::singleShot(ms, rec, [rec] {
-                rec->stop();
+            QObject::connect(rec, &camawesome::app::RecorderController::recordingChanged, rec, [rec] {
+                if (rec->recording()) return;
                 std::printf("%s\n", rec->message().toUtf8().constData());
                 for (const QVariant& t : rec->tracks()) {
                     const auto m = t.toMap();
@@ -153,6 +153,10 @@ int main(int argc, char* argv[])
                 }
                 std::fflush(stdout);
                 QCoreApplication::exit(0);
+            });
+            QTimer::singleShot(ms, rec, [rec] {
+                rec->stop();
+                std::printf("stop returned while saving: %s\n", rec->saving() ? "yes" : "no");
             });
         });
     } else if (parser.isSet(grabOption) && preview != nullptr) {

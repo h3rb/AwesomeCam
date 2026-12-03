@@ -10,6 +10,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <memory>
+#include <thread>
 
 namespace camawesome::recorder {
 class Session;
@@ -28,6 +29,8 @@ class RecorderController : public QObject {
     Q_PROPERTY(QVariantList cameras READ cameras NOTIFY devicesChanged)
     Q_PROPERTY(QString outputFolder READ outputFolder WRITE setOutputFolder NOTIFY outputFolderChanged)
     Q_PROPERTY(bool recording READ recording NOTIFY recordingChanged)
+    // True between stop() and the file being closed (encoders drain off the GUI thread).
+    Q_PROPERTY(bool saving READ saving NOTIFY recordingChanged)
     Q_PROPERTY(double seconds READ seconds NOTIFY statusChanged)
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY statusChanged)
     Q_PROPERTY(QString message READ message NOTIFY messageChanged)
@@ -45,6 +48,7 @@ public:
     QString outputFolder() const { return outputFolder_; }
     void setOutputFolder(const QString& folder);
     bool recording() const { return recording_; }
+    bool saving() const { return saving_; }
     double seconds() const { return seconds_; }
     QVariantList tracks() const { return tracks_; }
     QString message() const { return message_; }
@@ -56,6 +60,7 @@ public:
     // display's physical pixels; optional), window (handle as a string), fps,
     // microphones (list of ids), systemAudio (bool), camera (id or ""), format ("mkv" or "mp4").
     Q_INVOKABLE bool start(const QVariantMap& config);
+    // Returns at once; recordingChanged fires again when the file is closed.
     Q_INVOKABLE void stop();
     Q_INVOKABLE void recoverUnfinished();
 
@@ -72,10 +77,13 @@ private:
     void poll();
     void setMessage(const QString& m);
     void scanUnfinished();
+    void finishStop();
 
     QVariantList displays_, windows_, microphones_, cameras_, tracks_;
     QString outputFolder_;
     bool recording_ = false;
+    bool saving_ = false;
+    std::thread stopper_;
     double seconds_ = 0;
     QString message_;
     QString lastFile_;
