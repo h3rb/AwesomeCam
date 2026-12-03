@@ -11,6 +11,8 @@ Sections:
   - [building.md](dev/building.md) – toolchains and build commands
   - [standards.md](dev/standards.md) – ownership, documentation, versioning, changelog, signing, releases, updates
   - [cla-setup.md](dev/cla-setup.md) – one-time CLA Assistant setup
+  - [capture.md](dev/capture.md) – screen capture and encoding, and the capture bench
+  - [audio.md](dev/audio.md) – microphones, system audio, clock drift correction
 
 Rules for writing here: [standards.md § Documentation](dev/standards.md#documentation).
 
