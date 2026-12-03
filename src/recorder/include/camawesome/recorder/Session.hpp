@@ -19,7 +19,8 @@
 namespace camawesome::recorder {
 
 struct SessionOptions {
-    std::string path;                 // output file; .mkv recommended (crash-safe, keeps track names)
+    std::string path;                 // output file; .mkv recommended (crash-safe, keeps track names).
+                                      // Empty: measure only, no file and no encoders (no audio then)
     bool screen = true;               // false: audio and webcam only
     capture::TargetKind target = capture::TargetKind::Display;
     int display = 0;
@@ -47,6 +48,11 @@ struct SessionOptions {
     bool drawCursor = false;
     std::string captureSession = "portal"; // Linux: portal or mutter (see capture::CaptureOptions)
     bool allowDmaBuf = false;
+
+    std::string inputPath;            // cursor data file; empty = <path>.input.jsonl
+    double sourceHz = 0;              // the screen source's rate for pacing; 0 = the display's refresh
+    // Where screen frames come from; empty = capture::createScreenCapture(). For synthetic test sources.
+    std::function<std::unique_ptr<capture::ScreenCapture>()> screenSource;
 
     // Observers, called on capture threads; keep them short. For measurements and logs.
     std::function<void(std::int64_t timestampNs, bool kept)> onScreenFrame; // every delivered frame; kept = paced in
