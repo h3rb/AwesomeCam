@@ -216,6 +216,11 @@ Pane {
                 color: rec.recording ? "#ff6b6b" : "#c8c8cc"
                 visible: rec.recording || rec.seconds > 0
             }
+            Label {
+                text: hotkey.registered ? qsTr("Ctrl+Shift+R from any app") : qsTr("Ctrl+Shift+R")
+                color: "#8b8b93"
+                visible: !rec.recording
+            }
             Button {
                 text: qsTr("Open in preview")
                 visible: !rec.recording && rec.lastFile !== ""
@@ -271,5 +276,12 @@ Pane {
         onCancelled: page.startAfterPick = false
     }
 
-    Shortcut { sequence: "Ctrl+Shift+R"; onActivated: page.toggle() }
+    // Starts and stops recording from any application; the window shortcut covers platforms without one.
+    GlobalShortcut {
+        id: hotkey
+        objectName: "recordHotkey"
+        sequence: "Ctrl+Shift+R"
+        onActivated: page.toggle()
+    }
+    Shortcut { sequence: "Ctrl+Shift+R"; enabled: !hotkey.registered; onActivated: page.toggle() }
 }

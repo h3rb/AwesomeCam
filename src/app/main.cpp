@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "GlobalShortcut.hpp"
 #include "PreviewBench.hpp"
 #include "PreviewItem.hpp"
 #include "RecorderController.hpp"
@@ -18,6 +19,10 @@
 #include <QVariantMap>
 #include <cstdio>
 #include <QTimer>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 int main(int argc, char* argv[])
 {
@@ -61,8 +66,11 @@ int main(int argc, char* argv[])
                                               QStringLiteral("Smoke test: open the region picker on the main screen, select a "
                                                              "rectangle, save the picker to <file>, print the region and exit."),
                                               QStringLiteral("file"));
+    const QCommandLineOption hotkeyTestOption(QStringLiteral("hotkey-test"),
+                                              QStringLiteral("Smoke test: check the record hotkey is registered, press a spare global "
+                                                             "shortcut (Ctrl+Shift+F24) system-wide, report whether it arrived and exit."));
     parser.addOptions({hwOption, benchOption, reportOption, sizeOption, calloutsOption, grabOption, atOption, recordOption,
-                       regionTestOption});
+                       regionTestOption, hotkeyTestOption});
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Video files, one per track."));
     parser.process(app);
 
@@ -92,7 +100,38 @@ int main(int argc, char* argv[])
         QObject::connect(bench, &camawesome::app::PreviewBench::finished, &app, [](int code) { QCoreApplication::exit(code); });
         bench->start();
     }
-    if (parser.isSet(regionTestOption) && !engine.rootObjects().isEmpty()) {
+    if (parser.isSet(hotkeyTestOption) && !engine.rootObjects().isEmpty()) {
+        auto* record = engine.rootObjects().constFirst()->findChild<camawesome::app::GlobalShortcut*>(QStringLiteral("recordHotkey"));
+        if (record == nullptr) return 1;
+        std::printf("record hotkey %s: %s\n", record->sequence().toUtf8().constData(), record->registered() ? "registered" : "not registered");
+        auto* spare = new camawesome::app::GlobalShortcut(&app);
+        spare->setSequence(QStringLiteral("Ctrl+Shift+F24"));
+        QObject::connect(spare, &camawesome::app::GlobalShortcut::activated, &app, [] {
+            std::printf("Ctrl+Shift+F24 arrived\n");
+            std::fflush(stdout);
+            QCoreApplication::exit(0);
+        });
+        QTimer::singleShot(500, &app, [] {
+#ifdef _WIN32
+            // Pressed system-wide, as another application having focus would see it.
+            INPUT in[6]{};
+            const WORD keys[3] = {VK_CONTROL, VK_SHIFT, VK_F24};
+            for (int i = 0; i < 3; ++i) {
+                in[i].type = INPUT_KEYBOARD;
+                in[i].ki.wVk = keys[i];
+                in[5 - i].type = INPUT_KEYBOARD;
+                in[5 - i].ki.wVk = keys[i];
+                in[5 - i].ki.dwFlags = KEYEVENTF_KEYUP;
+            }
+            SendInput(6, in, sizeof(INPUT));
+#endif
+        });
+        QTimer::singleShot(3000, &app, [] {
+            std::printf("Ctrl+Shift+F24 did not arrive\n");
+            std::fflush(stdout);
+            QCoreApplication::exit(1);
+        });
+    } else if (parser.isSet(regionTestOption) && !engine.rootObjects().isEmpty()) {
         auto* picker = engine.rootObjects().constFirst()->findChild<QQuickWindow*>(QStringLiteral("regionPicker"));
         if (picker == nullptr) return 1;
         const QString file = parser.value(regionTestOption);

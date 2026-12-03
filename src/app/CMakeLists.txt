@@ -11,7 +11,7 @@ qt_add_qml_module(camawesome
     URI CamAwesome
     VERSION 1.0
     QML_FILES qml/Main.qml qml/RecorderPage.qml qml/RegionPicker.qml
-    SOURCES PreviewItem.cpp PreviewItem.hpp RecorderController.cpp RecorderController.hpp)
+    SOURCES GlobalShortcut.cpp GlobalShortcut.hpp PreviewItem.cpp PreviewItem.hpp RecorderController.cpp RecorderController.hpp)
 
 target_link_libraries(camawesome PRIVATE CamAwesome::core CamAwesome::media CamAwesome::render CamAwesome::recorder
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
