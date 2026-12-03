@@ -21,8 +21,11 @@ The recorder 0.1 (M2 in the [dev plan](https://claude.ai/artifact/3Fio2kpAxDZQFU
 - `--record 6` on REMORSE: display 2 (3840×2160, main) at 60 fps and the UMC204HD input, 354 frames and 605 audio packets, nothing dropped.
 - Killing the app mid-recording leaves the marker; the next start shows the repair banner. `tests/media/RepairTest.cpp` covers finding and repairing (FFmpeg builds).
 
+## Region picker (added later)
+
+A frameless, always-on-top overlay window per display (`RegionPicker.qml`), not a capture-and-crop of a screenshot: it is simple, follows the display's scaling, and the result goes straight into `SessionOptions::region`. Picking one display at a time keeps the region inside one capture source; a region spanning displays is out of scope for 0.1.
+
 ## Not done yet (for 0.1)
 
-- Region selection by dragging on screen (the session supports a region; the window has no picker yet).
 - Global hotkeys, a countdown, a tray icon, and hiding the window while recording.
 - Moving `stop()` (encoder drain, about a second) off the GUI thread.
