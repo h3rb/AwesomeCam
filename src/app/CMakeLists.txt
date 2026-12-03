@@ -10,7 +10,7 @@ endif()
 qt_add_qml_module(camawesome
     URI CamAwesome
     VERSION 1.0
-    QML_FILES qml/Main.qml qml/RecorderPage.qml qml/RegionPicker.qml
+    QML_FILES qml/Main.qml qml/RecorderPage.qml qml/RegionPicker.qml qml/Countdown.qml
     SOURCES GlobalShortcut.cpp GlobalShortcut.hpp PreviewItem.cpp PreviewItem.hpp RecorderController.cpp RecorderController.hpp)
 
 target_link_libraries(camawesome PRIVATE CamAwesome::core CamAwesome::media CamAwesome::render CamAwesome::recorder
