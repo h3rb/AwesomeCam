@@ -9,6 +9,7 @@
 #include <chrono>
 #include <functional>
 #include <random>
+#include <string>
 #include <vector>
 
 namespace camawesome::app {
@@ -62,6 +63,10 @@ private:
     double notCoveredPct_ = 0;
     std::vector<double> shownPct_;
     double uploadMBps_ = 0;
+    double pluginMsPerFrame_ = 0, pluginMaxMs_ = 0;
+    std::uint64_t pluginFailures_ = 0;
+    std::size_t shapes_ = 0, shapeDrawCalls_ = 0;
+    std::string pluginError_;
 };
 
 } // namespace camawesome::app

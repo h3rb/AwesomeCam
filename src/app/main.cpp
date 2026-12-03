@@ -10,6 +10,7 @@
 #include <QQmlContext>
 #include <QQuickWindow>
 #include <QString>
+#include <QTimer>
 
 int main(int argc, char* argv[])
 {
@@ -34,7 +35,15 @@ int main(int argc, char* argv[])
                                           QStringLiteral("file"));
     const QCommandLineOption sizeOption(QStringLiteral("size"), QStringLiteral("Window size, e.g. 1920x1080."),
                                         QStringLiteral("WxH"), QStringLiteral("1280x800"));
-    parser.addOptions({hwOption, benchOption, reportOption, sizeOption});
+    const QCommandLineOption calloutsOption(QStringLiteral("callouts"),
+                                            QStringLiteral("Draw <count> animated callouts (the built-in plugin) over the tracks."),
+                                            QStringLiteral("count"), QStringLiteral("0"));
+    const QCommandLineOption grabOption(QStringLiteral("grab"),
+                                        QStringLiteral("Show the frame at --at seconds, save the window to <file> and exit."),
+                                        QStringLiteral("file"));
+    const QCommandLineOption atOption(QStringLiteral("at"), QStringLiteral("Timeline position for --grab, in seconds."),
+                                      QStringLiteral("seconds"), QStringLiteral("3"));
+    parser.addOptions({hwOption, benchOption, reportOption, sizeOption, calloutsOption, grabOption, atOption});
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Video files, one per track."));
     parser.process(app);
 
@@ -51,8 +60,11 @@ int main(int argc, char* argv[])
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule(QStringLiteral("CamAwesome"), QStringLiteral("Main"));
 
+    auto* preview = engine.rootObjects().isEmpty()
+                        ? nullptr
+                        : engine.rootObjects().constFirst()->findChild<camawesome::app::PreviewItem*>(QStringLiteral("preview"));
+    if (preview != nullptr) preview->setCallouts(parser.value(calloutsOption).toInt());
     if (parser.isSet(benchOption) && !engine.rootObjects().isEmpty()) {
-        auto* preview = engine.rootObjects().constFirst()->findChild<camawesome::app::PreviewItem*>(QStringLiteral("preview"));
         if (preview == nullptr) return 1;
         camawesome::app::PreviewBench::Options opts;
         opts.playSeconds = parser.value(benchOption).toDouble();
@@ -60,6 +72,15 @@ int main(int argc, char* argv[])
         auto* bench = new camawesome::app::PreviewBench(preview, opts, &app);
         QObject::connect(bench, &camawesome::app::PreviewBench::finished, &app, [](int code) { QCoreApplication::exit(code); });
         bench->start();
+    }
+    if (parser.isSet(grabOption) && preview != nullptr) {
+        const QString file = parser.value(grabOption);
+        const double at = parser.value(atOption).toDouble();
+        QTimer::singleShot(1500, preview, [preview, at] { preview->seek(at); });
+        QTimer::singleShot(3000, preview, [preview, file] {
+            const bool saved = preview->window() != nullptr && preview->window()->grabWindow().save(file);
+            QCoreApplication::exit(saved ? 0 : 1);
+        });
     }
     return QGuiApplication::exec();
 }

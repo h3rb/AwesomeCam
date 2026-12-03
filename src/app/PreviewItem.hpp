@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <vector>
 
 namespace camawesome::app {
@@ -28,6 +29,7 @@ class PreviewItem : public QQuickRhiItem {
     Q_PROPERTY(double position READ position NOTIFY positionChanged)
     Q_PROPERTY(double duration READ duration NOTIFY sourcesChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+    Q_PROPERTY(int callouts READ callouts WRITE setCallouts NOTIFY calloutsChanged)
 
 public:
     using Clock = std::chrono::steady_clock;
@@ -43,6 +45,9 @@ public:
     double position() const; // seconds
     double duration() const; // seconds
     QString status() const { return status_; }
+    // How many instances of the built-in Callout plugin to draw over the tracks (spike 5's load test).
+    int callouts() const { return callouts_; }
+    void setCallouts(int n);
 
     Q_INVOKABLE void play();
     Q_INVOKABLE void pause();
@@ -76,6 +81,14 @@ public:
         bool firstSwapPending = false;
         std::uint64_t uploadedFrames = 0;
         std::uint64_t uploadedBytes = 0;
+        // Plugins, while playing: time in their render() calls per refresh, shapes and draw calls.
+        std::uint64_t pluginSyncs = 0;
+        double pluginMs = 0;
+        double pluginMaxMs = 0;
+        std::uint64_t pluginFailures = 0;
+        std::size_t shapes = 0;
+        std::size_t shapeDrawCalls = 0;
+        std::string pluginError;
     };
     std::mutex logMutex;
     RenderLog log;
@@ -87,6 +100,7 @@ signals:
     void playingChanged();
     void positionChanged();
     void statusChanged();
+    void calloutsChanged();
 
 protected:
     QQuickRhiItemRenderer* createRenderer() override;
@@ -109,6 +123,7 @@ private:
     bool playStartPending_ = false;
     std::int64_t refreshNs_ = 0;   // display refresh period while playing (0: unknown, use the raw clock)
     std::uint64_t seekId_ = 0;
+    int callouts_ = 0;
 };
 
 } // namespace camawesome::app

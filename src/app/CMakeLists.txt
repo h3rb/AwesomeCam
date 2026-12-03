@@ -28,6 +28,10 @@ if(WIN32 AND CAMAWESOME_WITH_FFMPEG AND FFMPEG_ROOT)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_ffmpeg_dlls} "$<TARGET_FILE_DIR:camawesome>")
 endif()
 
+# Built-in plugins load from plugins/ next to the executable.
+add_custom_command(TARGET camawesome POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory "${CAMAWESOME_BUILTIN_PLUGINS}" "$<TARGET_FILE_DIR:camawesome>/plugins")
+
 # Deploys Qt shared libraries and QML imports next to the app (windeployqt on Windows).
 # Dynamic linking is an LGPLv3 requirement: never switch Qt to static.
 qt_generate_deploy_qml_app_script(
