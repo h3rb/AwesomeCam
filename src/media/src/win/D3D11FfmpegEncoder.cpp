@@ -7,6 +7,7 @@
 // library the editor needs for import and export, and the same code shape as VA-API on Linux.
 // The NV12 conversion runs on the GPU's video engine so every encoder gets the format it handles natively.
 #include "camawesome/media/VideoEncoder.hpp"
+#include "../ffmpeg/Muxer.hpp"
 
 #include <windows.h>
 #include <d3d11_4.h>
@@ -57,6 +58,11 @@ using FramePtr = std::unique_ptr<AVFrame, FrameDeleter>;
 
 class D3D11FfmpegEncoder final : public VideoEncoder {
 public:
+    D3D11FfmpegEncoder(std::shared_ptr<Muxer> muxer, const Origin* origin)
+        : muxer_(std::move(muxer)), sharedOrigin_(origin), ownsMuxer_(muxer_ == nullptr)
+    {
+    }
+
     ~D3D11FfmpegEncoder() override
     {
         try {
@@ -98,9 +104,10 @@ public:
         check(av_hwframe_ctx_init(framesRef_), "hwframes init");
 
         // The container decides whether codec headers go out-of-band, which must be set before the codec opens.
-        check(avformat_alloc_output_context2(&format_, nullptr, nullptr, options_.path.c_str()), "output format");
+        if (ownsMuxer_) muxer_ = std::make_shared<Muxer>(options_.path);
         openCodec();
-        openMuxer();
+        stream_ = muxer_->addStream(codec_, "Screen");
+        if (ownsMuxer_) muxer_->start();
         worker_ = std::thread([this] { encodeLoop(); });
     }
 
@@ -108,6 +115,12 @@ public:
     {
         if (frame.kind != capture::NativeKind::D3D11Texture || codec_ == nullptr) {
             return false;
+        }
+        // Time zero: the recording's origin, or the first frame when this encoder owns its file.
+        std::int64_t origin = sharedOrigin_ ? sharedOrigin_->load() : firstNs_;
+        if (origin < 0 && sharedOrigin_ == nullptr) origin = firstNs_ = frame.timestampNs;
+        if (origin < 0 || frame.timestampNs < origin) {
+            return false; // before the recording started
         }
         {
             std::lock_guard lock(mutex_);
@@ -125,10 +138,7 @@ public:
         convert(frame, reinterpret_cast<ID3D11Texture2D*>(hw->data[0]),
                 static_cast<UINT>(reinterpret_cast<std::intptr_t>(hw->data[1])));
 
-        if (firstNs_ < 0) {
-            firstNs_ = frame.timestampNs;
-        }
-        std::int64_t pts = (frame.timestampNs - firstNs_) / 1000; // microseconds, variable frame rate
+        std::int64_t pts = (frame.timestampNs - origin) / 1000; // microseconds, variable frame rate
         if (pts <= lastPts_) {
             pts = lastPts_ + 1;
         }
@@ -155,12 +165,7 @@ public:
         }
         wake_.notify_one();
         worker_.join();
-        if (format_ != nullptr) {
-            av_write_trailer(format_);
-            avio_closep(&format_->pb);
-            avformat_free_context(format_);
-            format_ = nullptr;
-        }
+        if (ownsMuxer_ && muxer_) muxer_->finish(); // a shared file is closed by its recording
         avcodec_free_context(&codec_);
     }
 
@@ -208,7 +213,7 @@ private:
         ctx->time_base = AVRational{1, 1'000'000};
         ctx->framerate = AVRational{options_.fps, 1};
         ctx->pix_fmt = AV_PIX_FMT_D3D11;
-        if (format_->oformat->flags & AVFMT_GLOBALHEADER) {
+        if (muxer_->needsGlobalHeader()) {
             ctx->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
         }
         ctx->hw_frames_ctx = av_buffer_ref(framesRef_);
@@ -235,15 +240,6 @@ private:
         } else if (name.find("_mf") != std::string::npos) {
             av_opt_set_int(ctx->priv_data, "hw_encoding", 1, 0); // never fall back to a software MFT
         }
-    }
-
-    void openMuxer()
-    {
-        stream_ = avformat_new_stream(format_, nullptr);
-        check(avcodec_parameters_from_context(stream_->codecpar, codec_), "stream parameters");
-        stream_->time_base = codec_->time_base;
-        check(avio_open(&format_->pb, options_.path.c_str(), AVIO_FLAG_WRITE), "open output");
-        check(avformat_write_header(format_, nullptr), "write header");
     }
 
     // BGRA capture texture -> NV12 slice, scaled to fit with black bars. Runs on the GPU video engine.
@@ -350,10 +346,8 @@ private:
     void writePackets(AVPacket* packet)
     {
         while (avcodec_receive_packet(codec_, packet) == 0) {
-            av_packet_rescale_ts(packet, codec_->time_base, stream_->time_base);
-            packet->stream_index = stream_->index;
             const auto size = static_cast<std::uint64_t>(packet->size);
-            av_interleaved_write_frame(format_, packet); // unrefs the packet
+            muxer_->write(packet, codec_->time_base, stream_); // unrefs the packet
             std::lock_guard lock(mutex_);
             ++stats_.packets;
             stats_.bytes += size;
@@ -376,7 +370,9 @@ private:
     AVBufferRef* framesRef_ = nullptr;
     AVD3D11VADeviceContext* d3dLock_ = nullptr;
     AVCodecContext* codec_ = nullptr;
-    AVFormatContext* format_ = nullptr;
+    std::shared_ptr<Muxer> muxer_;
+    const Origin* sharedOrigin_ = nullptr;
+    bool ownsMuxer_ = true;
     AVStream* stream_ = nullptr;
 
     std::int64_t firstNs_ = -1;
@@ -392,9 +388,14 @@ private:
 
 } // namespace
 
+std::unique_ptr<VideoEncoder> createD3D11Encoder(std::shared_ptr<Muxer> muxer, const Origin* origin)
+{
+    return std::make_unique<D3D11FfmpegEncoder>(std::move(muxer), origin);
+}
+
 std::unique_ptr<VideoEncoder> createHardwareEncoder()
 {
-    return std::make_unique<D3D11FfmpegEncoder>();
+    return createD3D11Encoder(nullptr, nullptr);
 }
 
 } // namespace camawesome::media
