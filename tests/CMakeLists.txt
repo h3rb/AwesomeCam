@@ -11,8 +11,8 @@ FetchContent_Declare(Catch2
 FetchContent_MakeAvailable(Catch2)
 
 add_executable(camawesome_tests core/BuildInfoTest.cpp capture/FrameStatsTest.cpp media/AudioSyncTest.cpp media/FrameSourceTest.cpp
-    plugins/PluginTest.cpp)
-target_link_libraries(camawesome_tests PRIVATE CamAwesome::core CamAwesome::capture CamAwesome::media CamAwesome::plugins
+    plugins/PluginTest.cpp recorder/SessionTest.cpp)
+target_link_libraries(camawesome_tests PRIVATE CamAwesome::core CamAwesome::capture CamAwesome::media CamAwesome::plugins CamAwesome::recorder
     Catch2::Catch2WithMain)
 target_compile_definitions(camawesome_tests PRIVATE CAMAWESOME_BUILTIN_PLUGINS="${CAMAWESOME_BUILTIN_PLUGINS}")
 camawesome_set_warnings(camawesome_tests)
