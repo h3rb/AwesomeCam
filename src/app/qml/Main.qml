@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import CamAwesome
 
 ApplicationWindow {
@@ -27,7 +28,40 @@ ApplicationWindow {
         dark: "#101012"
         light: "#3a3a40"
     }
-    title: qsTr("CamAwesome %1").arg(appVersion)
+    title: (project.filePath !== "" ? project.filePath.split("/").pop() + (project.modified ? " *" : "") + " - " : "")
+           + qsTr("CamAwesome %1").arg(appVersion)
+
+    ProjectController {
+        id: project
+        objectName: "project"
+    }
+    Component.onCompleted: if (initialFiles.length > 0) project.addFiles(initialFiles)
+
+    FileDialog {
+        id: addDialog
+        title: qsTr("Add media")
+        fileMode: FileDialog.OpenFiles
+        nameFilters: [qsTr("Video (*.mkv *.mp4 *.mov *.webm)"), qsTr("All files (*)")]
+        onAccepted: project.addUrls(selectedFiles)
+    }
+    FileDialog {
+        id: openDialog
+        title: qsTr("Open project")
+        nameFilters: [qsTr("CamAwesome projects (*.camawesome)"), qsTr("All files (*)")]
+        onAccepted: project.loadUrl(selectedFile)
+    }
+    FileDialog {
+        id: saveDialog
+        title: qsTr("Save project")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "camawesome"
+        nameFilters: [qsTr("CamAwesome projects (*.camawesome)")]
+        onAccepted: project.saveUrl(selectedFile)
+    }
+    function saveProject() {
+        if (project.filePath !== "") project.save(project.filePath)
+        else saveDialog.open()
+    }
 
     function timecode(seconds) {
         const fps = 60
@@ -52,7 +86,7 @@ ApplicationWindow {
         RecorderPage {
             objectName: "recorderPage"
             onOpenInPreview: path => {
-                preview.sources = [path]
+                project.addFiles([path])
                 tabs.currentIndex = 1
             }
         }
@@ -60,24 +94,75 @@ ApplicationWindow {
         ColumnLayout {
             spacing: 0
 
+            // Project and edit actions.
+            ToolBar {
+                Layout.fillWidth: true
+                RowLayout {
+                    anchors.fill: parent
+                    spacing: 4
+                    ToolButton { text: qsTr("New"); onClicked: project.newProject() }
+                    ToolButton { text: qsTr("Open…"); onClicked: openDialog.open() }
+                    ToolButton { text: qsTr("Save"); onClicked: window.saveProject() }
+                    ToolButton { text: qsTr("Save as…"); onClicked: saveDialog.open() }
+                    ToolSeparator {}
+                    ToolButton { text: qsTr("Add media…"); onClicked: addDialog.open() }
+                    ToolButton {
+                        text: qsTr("Split")
+                        enabled: project.duration > 0
+                        onClicked: project.splitAt(preview.position)
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Split the clips under the playhead (S)")
+                    }
+                    ToolSeparator {}
+                    ToolButton {
+                        text: qsTr("Undo")
+                        enabled: project.canUndo
+                        onClicked: project.undo()
+                        ToolTip.visible: hovered && project.canUndo
+                        ToolTip.text: qsTr("Undo %1 (Ctrl+Z)").arg(project.undoText)
+                    }
+                    ToolButton {
+                        text: qsTr("Redo")
+                        enabled: project.canRedo
+                        onClicked: project.redo()
+                        ToolTip.visible: hovered && project.canRedo
+                        ToolTip.text: qsTr("Redo %1 (Ctrl+Y)").arg(project.redoText)
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignRight
+                        elide: Text.ElideLeft
+                        color: "#f87171"
+                        text: project.error
+                    }
+                }
+            }
+
             PreviewItem {
                 id: preview
                 objectName: "preview"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 hardware: window.hardware
-                sources: window.initialFiles
+                clips: project.clips
 
                 Label {
                     anchors.centerIn: parent
-                    visible: preview.sources.length === 0
+                    visible: project.tracks.length === 0
                     color: "#c8c8cc"
                     horizontalAlignment: Text.AlignHCenter
-                    text: qsTr("CamAwesome %1\n\nStart with up to four video files to preview them as timeline tracks:\ncamawesome a.mkv b.mkv c.mkv d.mkv").arg(appVersion)
+                    text: qsTr("CamAwesome %1\n\nAdd media, open a project, or start with video files, one per track:\ncamawesome a.mkv b.mkv c.mkv d.mkv").arg(appVersion)
                 }
             }
 
-            // Transport and timeline.
+            TimelineStrip {
+                Layout.fillWidth: true
+                project: project
+                position: preview.position
+                onSeekRequested: seconds => preview.seek(seconds)
+            }
+
+            // Transport.
             Pane {
                 Layout.fillWidth: true
                 padding: 8
@@ -127,4 +212,9 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Space"; onActivated: preview.playing ? preview.pause() : preview.play() }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Right"; onActivated: preview.stepFrames(1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Left"; onActivated: preview.stepFrames(-1) }
+    Shortcut { enabled: tabs.currentIndex === 1; sequence: "S"; onActivated: project.splitAt(preview.position) }
+    Shortcut { sequences: [StandardKey.Undo]; onActivated: project.undo() }
+    Shortcut { sequences: [StandardKey.Redo, "Ctrl+Y"]; onActivated: project.redo() }
+    Shortcut { sequences: [StandardKey.Save]; onActivated: window.saveProject() }
+    Shortcut { sequences: [StandardKey.Open]; onActivated: openDialog.open() }
 }

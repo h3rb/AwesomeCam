@@ -114,9 +114,12 @@ public:
         }
         bool allResponded = !item->tracks_.empty();
         for (std::size_t i = 0; i < item->tracks_.size(); ++i) {
-            render::Layer l = placeLayer(i, canvas, origin);
-            l.frame = item->tracks_[i]->frameAt(t);
-            const bool current = l.frame != nullptr && media::covers(*l.frame, t);
+            // A clip off the playhead draws nothing; its source waits on its first (or last) frame.
+            if (!item->showing(i, t)) continue;
+            const std::int64_t st = item->sourceTime(i, t);
+            render::Layer l = placeLayer(static_cast<std::size_t>(item->placements_[i].track), canvas, origin);
+            l.frame = item->tracks_[i]->frameAt(st);
+            const bool current = l.frame != nullptr && media::covers(*l.frame, st);
             allCover = allCover && current;
             allResponded = allResponded && l.frame != nullptr &&
                            (current || i >= beforeSeek_.size() || l.frame != beforeSeek_[i]);
@@ -251,10 +254,38 @@ QQuickRhiItemRenderer* PreviewItem::createRenderer()
 
 void PreviewItem::setSources(const QStringList& paths)
 {
-    if (paths == paths_) return;
+    if (paths == paths_ && clips_.isEmpty()) return;
+    QVariantList clips;
+    for (qsizetype i = 0; i < paths.size() && i < 4; ++i) {
+        clips.append(QVariantMap{{QStringLiteral("id"), QStringLiteral("file%1").arg(i)},
+                                 {QStringLiteral("path"), paths[i]},
+                                 {QStringLiteral("track"), static_cast<int>(i)}});
+    }
+    setClips(clips);
+    clips_.clear(); // whole files: report them through sources only
     paths_ = paths;
-    openSources();
+}
+
+void PreviewItem::setClips(const QVariantList& clips)
+{
+    if (clips == clips_ && !clips.isEmpty()) return;
+    clips_ = clips;
+    paths_.clear();
+    for (const QVariant& c : clips) paths_ << c.toMap().value(QStringLiteral("path")).toString();
+    openSources(true);
     emit sourcesChanged();
+}
+
+std::int64_t PreviewItem::sourceTime(std::size_t i, std::int64_t t) const
+{
+    const Placement& p = placements_[i];
+    return std::clamp(t - p.startNs, std::int64_t{0}, std::max<std::int64_t>(p.durationNs - 1, 0)) + p.inNs;
+}
+
+bool PreviewItem::showing(std::size_t i, std::int64_t t) const
+{
+    const Placement& p = placements_[i];
+    return t >= p.startNs && t < p.endNs();
 }
 
 void PreviewItem::setHardware(const QString& hw)
@@ -262,37 +293,79 @@ void PreviewItem::setHardware(const QString& hw)
     if (hw == hardware_) return;
     hardware_ = hw;
     emit hardwareChanged();
-    if (!paths_.isEmpty()) openSources();
+    if (!paths_.isEmpty()) openSources(false);
 }
 
-void PreviewItem::openSources()
+void PreviewItem::openSources(bool reuse)
 {
     pause();
+    const auto toNsSeconds = [](const QVariant& v) { return static_cast<std::int64_t>(std::llround(v.toDouble() * 1e9)); };
+    // The clips to show, back to front.
+    struct Wanted {
+        Placement place;
+        QString path;
+    };
+    std::vector<Wanted> wanted;
+    for (const QVariant& v : clips_) {
+        const QVariantMap c = v.toMap();
+        Wanted w;
+        w.path = c.value(QStringLiteral("path")).toString();
+        w.place.key = c.value(QStringLiteral("id")).toString() + QLatin1Char('|') + w.path;
+        w.place.track = std::clamp(c.value(QStringLiteral("track")).toInt(), 0, 3);
+        w.place.startNs = toNsSeconds(c.value(QStringLiteral("start")));
+        w.place.inNs = toNsSeconds(c.value(QStringLiteral("in")));
+        w.place.durationNs = toNsSeconds(c.value(QStringLiteral("duration")));
+        wanted.push_back(std::move(w));
+    }
+    std::stable_sort(wanted.begin(), wanted.end(), [](const Wanted& a, const Wanted& b) { return a.place.track < b.place.track; });
+
+    std::vector<std::unique_ptr<media::FrameSource>> old = std::move(tracks_);
+    std::vector<Placement> oldPlaces = std::move(placements_);
     tracks_.clear();
+    placements_.clear();
     durationNs_ = 0;
     QStringList notes;
-    for (const QString& path : paths_.mid(0, 4)) {
-        try {
-            media::DecoderOptions opts;
-            opts.hardware = hardware_.toStdString();
-            // Software decoding threads per track (0: FFmpeg picks); a tuning knob for the bench.
-            opts.threads = qEnvironmentVariableIntValue("CAMAWESOME_DECODE_THREADS");
-            auto source = std::make_unique<media::FrameSource>(media::VideoDecoder::open(path.toStdString(), opts));
-            durationNs_ = std::max(durationNs_, source->info().durationNs);
-            notes << QStringLiteral("%1: %2x%3 %4 fps, %5")
-                         .arg(path.section(QLatin1Char('/'), -1).section(QLatin1Char('\\'), -1))
-                         .arg(source->info().width)
-                         .arg(source->info().height)
-                         .arg(source->info().frameRate, 0, 'f', 2)
-                         .arg(QString::fromStdString(source->describe()));
-            tracks_.push_back(std::move(source));
-        } catch (const std::exception& e) {
-            notes << QString::fromUtf8(e.what());
+    for (Wanted& w : wanted) {
+        if (tracks_.size() == kMaxSources) {
+            notes << QStringLiteral("Showing the first %1 clips; the preview decodes at most that many at once.").arg(kMaxSources);
+            break;
         }
+        std::unique_ptr<media::FrameSource> source;
+        for (std::size_t i = 0; reuse && i < old.size(); ++i) {
+            if (old[i] != nullptr && oldPlaces[i].key == w.place.key) {
+                source = std::move(old[i]);
+                break;
+            }
+        }
+        if (source == nullptr) {
+            try {
+                media::DecoderOptions opts;
+                opts.hardware = hardware_.toStdString();
+                // Software decoding threads per track (0: FFmpeg picks); a tuning knob for the bench.
+                opts.threads = qEnvironmentVariableIntValue("CAMAWESOME_DECODE_THREADS");
+                source = std::make_unique<media::FrameSource>(media::VideoDecoder::open(w.path.toStdString(), opts));
+            } catch (const std::exception& e) {
+                notes << QString::fromUtf8(e.what());
+                continue;
+            }
+        }
+        if (w.place.durationNs <= 0) w.place.durationNs = std::max<std::int64_t>(source->info().durationNs - w.place.inNs, 1);
+        durationNs_ = std::max(durationNs_, w.place.endNs());
+        notes << QStringLiteral("%1: %2x%3 %4 fps, %5")
+                     .arg(w.path.section(QLatin1Char('/'), -1).section(QLatin1Char('\\'), -1))
+                     .arg(source->info().width)
+                     .arg(source->info().height)
+                     .arg(source->info().frameRate, 0, 'f', 2)
+                     .arg(QString::fromStdString(source->describe()));
+        tracks_.push_back(std::move(source));
+        placements_.push_back(w.place);
     }
+    notes.removeDuplicates();
     status_ = notes.join(QLatin1Char('\n'));
     emit statusChanged();
-    seek(0);
+    // Old sources stop their decoders here, after the new ones have started.
+    old.clear();
+    seek(static_cast<double>(std::min(basePosNs_, durationNs_)) / 1e9);
 }
 
 void PreviewItem::setCallouts(int n)
@@ -338,7 +411,7 @@ void PreviewItem::play()
     basePosNs_ = basePosNs_ / frameNs * frameNs + frameNs / 2;
     const double hz = window() != nullptr && window()->screen() != nullptr ? window()->screen()->refreshRate() : 0;
     refreshNs_ = hz >= 23 ? static_cast<std::int64_t>(1e9 / hz) : 0;
-    for (auto& t : tracks_) t->play(basePosNs_);
+    for (std::size_t i = 0; i < tracks_.size(); ++i) tracks_[i]->play(sourceTime(i, basePosNs_));
     baseTime_ = Clock::now();
     playStartPending_ = true;
     playing_ = true;
@@ -363,11 +436,11 @@ void PreviewItem::seek(double seconds)
         basePosNs_ = t;
         baseTime_ = Clock::now();
         playStartPending_ = true;
-        for (auto& tr : tracks_) tr->play(t);
+        for (std::size_t i = 0; i < tracks_.size(); ++i) tracks_[i]->play(sourceTime(i, t));
     } else {
         basePosNs_ = t;
         ++seekId_;
-        for (auto& tr : tracks_) tr->seek(t);
+        for (std::size_t i = 0; i < tracks_.size(); ++i) tracks_[i]->seek(sourceTime(i, t));
     }
     emit positionChanged();
     update();
