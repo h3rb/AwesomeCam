@@ -7,11 +7,14 @@
 
 #include <QCommandLineParser>
 #include <QGuiApplication>
+#include <QJSValue>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QRectF>
 #include <QString>
+#include <QStringList>
 #include <QVariantMap>
 #include <cstdio>
 #include <QTimer>
@@ -54,7 +57,12 @@ int main(int argc, char* argv[])
                                           QStringLiteral("Smoke test: record the main display and the default microphone for <seconds> "
                                                          "through the recorder page, then exit (with --grab: save the window halfway)."),
                                           QStringLiteral("seconds"));
-    parser.addOptions({hwOption, benchOption, reportOption, sizeOption, calloutsOption, grabOption, atOption, recordOption});
+    const QCommandLineOption regionTestOption(QStringLiteral("region-test"),
+                                              QStringLiteral("Smoke test: open the region picker on the main screen, select a "
+                                                             "rectangle, save the picker to <file>, print the region and exit."),
+                                              QStringLiteral("file"));
+    parser.addOptions({hwOption, benchOption, reportOption, sizeOption, calloutsOption, grabOption, atOption, recordOption,
+                       regionTestOption});
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Video files, one per track."));
     parser.process(app);
 
@@ -84,7 +92,28 @@ int main(int argc, char* argv[])
         QObject::connect(bench, &camawesome::app::PreviewBench::finished, &app, [](int code) { QCoreApplication::exit(code); });
         bench->start();
     }
-    if (parser.isSet(recordOption) && !engine.rootObjects().isEmpty()) {
+    if (parser.isSet(regionTestOption) && !engine.rootObjects().isEmpty()) {
+        auto* picker = engine.rootObjects().constFirst()->findChild<QQuickWindow*>(QStringLiteral("regionPicker"));
+        if (picker == nullptr) return 1;
+        const QString file = parser.value(regionTestOption);
+        QTimer::singleShot(800, picker, [picker] {
+            QMetaObject::invokeMethod(picker, "openOnScreenNamed", Q_ARG(QVariant, QGuiApplication::primaryScreen()->name()));
+        });
+        QTimer::singleShot(1600, picker, [picker] { picker->setProperty("selection", QRectF(200, 150, 640, 360)); });
+        QTimer::singleShot(2400, picker, [picker, file] {
+            picker->grabWindow().save(file);
+            QVariant value;
+            QMetaObject::invokeMethod(picker, "accept", Q_RETURN_ARG(QVariant, value));
+            if (value.canConvert<QJSValue>()) value = value.value<QJSValue>().toVariant();
+            const QVariantList r = value.toList();
+            QStringList parts;
+            for (const QVariant& v : r) parts << v.toString();
+            std::printf("region %s (screen device pixel ratio %.2f)\n", parts.join(QLatin1Char(',')).toUtf8().constData(),
+                        QGuiApplication::primaryScreen()->devicePixelRatio());
+            std::fflush(stdout);
+            QCoreApplication::exit(r.size() == 4 ? 0 : 1);
+        });
+    } else if (parser.isSet(recordOption) && !engine.rootObjects().isEmpty()) {
         auto* rec = engine.rootObjects().constFirst()->findChild<camawesome::app::RecorderController*>(QStringLiteral("recorder"));
         if (rec == nullptr) return 1;
         const int ms = static_cast<int>(parser.value(recordOption).toDouble() * 1000);

@@ -55,6 +55,11 @@ void RecorderController::refresh()
         for (const auto& d : cap::listDisplays()) {
             displays_.append(QVariantMap{
                 {QStringLiteral("index"), d.index},
+                {QStringLiteral("name"), QString::fromStdString(d.name)},
+                {QStringLiteral("x"), d.bounds.x},
+                {QStringLiteral("y"), d.bounds.y},
+                {QStringLiteral("width"), d.bounds.width},
+                {QStringLiteral("height"), d.bounds.height},
                 {QStringLiteral("label"), QStringLiteral("Display %1: %2×%3, %4 Hz%5")
                                               .arg(d.index + 1)
                                               .arg(d.bounds.width)
@@ -101,6 +106,10 @@ bool RecorderController::start(const QVariantMap& config)
     o.display = config.value(QStringLiteral("display"), 0).toInt();
     o.window = static_cast<std::uintptr_t>(config.value(QStringLiteral("window")).toString().toULongLong());
     o.fps = config.value(QStringLiteral("fps"), 60).toInt();
+    const QVariantList region = config.value(QStringLiteral("region")).toList();
+    if (region.size() == 4) {
+        o.region = {region[0].toInt(), region[1].toInt(), region[2].toInt(), region[3].toInt()};
+    }
     for (const QVariant& m : config.value(QStringLiteral("microphones")).toList()) o.mics.push_back(m.toString().toStdString());
     o.systemAudio = config.value(QStringLiteral("systemAudio")).toBool();
     o.webcam = config.value(QStringLiteral("camera")).toString().toStdString();
