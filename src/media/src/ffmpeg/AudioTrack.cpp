@@ -303,6 +303,8 @@ private:
         encodeFifo(false);
         std::lock_guard lock(mutex_);
         ++stats_.packets;
+        // Live, so a level meter can show the device is hearing something while it records.
+        stats_.peakDb = toDb(peak_);
         if (q.discontinuity) ++stats_.discontinuities;
     }
 

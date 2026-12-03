@@ -153,6 +153,7 @@ void RecorderController::stop()
 void RecorderController::finishStop()
 {
     if (stopper_.joinable()) stopper_.join();
+    poll(); // final counts, after the encoders drained
     saving_ = false;
     recording_ = false;
     setMessage(tr("Saved %1 (%2 s)").arg(QDir::toNativeSeparators(lastFile_)).arg(seconds_, 0, 'f', 1));
