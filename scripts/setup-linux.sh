@@ -19,7 +19,7 @@ sudo apt-get install -y --no-install-recommends \
     libwayland-dev libpipewire-0.3-dev libglib2.0-dev libva-dev \
     libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev
 
-QT_ROOT_DIR="$(python3 "$HERE/install-qt.py" "$QT_VERSION" linux_gcc_64 "$QT_DIR" | tail -n 1)"
+QT_ROOT_DIR="$(python3 "$HERE/install-qt.py" "$QT_VERSION" linux_gcc_64 "$QT_DIR" qtshadertools | tail -n 1)"
 
 cat > "$HOME/.camawesome-env" <<EOF
 export QT_ROOT_DIR="$QT_ROOT_DIR"

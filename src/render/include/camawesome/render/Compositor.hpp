@@ -1,0 +1,63 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "camawesome/media/VideoDecoder.hpp"
+
+#include <QRectF>
+#include <QSize>
+
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <vector>
+
+class QRhi;
+class QRhiCommandBuffer;
+class QRhiRenderTarget;
+class QRhiResourceUpdateBatch;
+
+namespace camawesome::render {
+
+// One picture on the canvas, bottom to top in the order given.
+struct Layer {
+    std::shared_ptr<const media::DecodedFrame> frame;
+    QRectF rect;            // where the frame lands, in output pixels (top-left origin)
+    float rotationDeg = 0;  // about the rect's centre
+    float opacity = 1;
+};
+
+// Draws decoded frames as layers with the GPU: uploads each new frame's planes once, converts YUV to RGB
+// in the fragment shader and blends with premultiplied alpha. Lives on the render thread; all calls take
+// the QRhi it was made with.
+class Compositor {
+public:
+    explicit Compositor(QRhi* rhi);
+    ~Compositor();
+    Compositor(const Compositor&) = delete;
+    Compositor& operator=(const Compositor&) = delete;
+
+    // Before the render pass: queue texture uploads and uniform updates for these layers.
+    void prepare(QRhiResourceUpdateBatch* updates, QRhiRenderTarget* target, std::span<const Layer> layers);
+    // Inside the render pass: draw the layers prepared last.
+    void draw(QRhiCommandBuffer* cb, QSize outputPixels);
+
+    // Bytes of plane data uploaded so far.
+    [[nodiscard]] std::uint64_t uploadedBytes() const { return uploadedBytes_; }
+    // Frames uploaded so far (a frame shown on several refreshes counts once).
+    [[nodiscard]] std::uint64_t uploadedFrames() const { return uploadedFrames_; }
+
+private:
+    struct Slot;
+    void ensurePipeline(QRhiRenderTarget* target);
+
+    QRhi* rhi_;
+    std::vector<std::unique_ptr<Slot>> slots_;
+    std::size_t active_ = 0;
+    struct Resources;
+    std::unique_ptr<Resources> res_;
+    std::uint64_t uploadedBytes_ = 0;
+    std::uint64_t uploadedFrames_ = 0;
+};
+
+} // namespace camawesome::render

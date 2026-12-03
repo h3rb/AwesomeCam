@@ -1,0 +1,45 @@
+# Timeline preview
+
+How the editor plays and scrubs video tracks, and how to measure it. Why it is built this way: [decision 0012](../../2nd/decisions/0012%20Timeline%20preview%20pipeline.md).
+
+## Pipeline
+
+```
+file ─▶ VideoDecoder (FFmpeg) ─▶ FrameSource (one thread per track) ─▶ PreviewItem (Qt Quick) ─▶ Compositor (QRhi) ─▶ screen
+         software, frame-threaded      read-ahead while playing           picks each track's frame        Y/UV textures, YUV→RGB
+         or D3D11VA / VA-API           exact-frame seek when paused       for the playhead, once per      in the shader, layers
+         NV12 or YUV 4:2:0 out         keyframe shown first on a jump     display refresh                 blended on the GPU
+```
+
+- **`media::VideoDecoder`** (`src/media/src/ffmpeg/VideoDecoder.cpp`): demux and decode one file. Output is 8-bit 4:2:0 in system memory (NV12 from hardware, three planes from software; other formats go through swscale). `--hw software` is the default because frame-threaded software decoding reaches a seek target about four times faster than D3D11VA with read-back. Frames passed over on the way to a seek target come back without pixels, so hardware decoding skips their read-back.
+- **`media::FrameSource`** (`src/media/src/FrameSource.cpp`): owns a decoder and a worker thread. Playing: keeps up to 8 frames decoded ahead. Paused: `seek(t)` decodes to the frame on screen at `t`. A jump up to 1 s ahead decodes forward instead of seeking. After a keyframe seek the keyframe is queued at once, so the picture changes after one decode while the exact frame follows. A newer seek replaces an older one mid-decode. `frameAt(t)` never waits.
+- **`render::Compositor`** (`src/render`): one QRhi pipeline. Each layer uploads its frame's planes once (R8 for Y, RG8 or R8 for chroma), converts BT.709 or BT.601, limited or full range, in `shaders/layer.frag`, and blends premultiplied. Shaders are GLSL compiled by Qt Shader Tools to Direct3D, Vulkan, Metal and OpenGL variants. The same code will serve the headless render worker.
+- **`PreviewItem`** (`src/app`, a `QQuickRhiItem`): up to four tracks. Track 1 fills a 16:9 canvas, and tracks 2 to 4 are picture-in-picture layers, one of them rotated, at 85% opacity. During playback the playhead advances in whole display refreshes from the first refresh after Play and starts mid-frame, so a 60 fps clip on a 60 Hz display shows each frame exactly once.
+
+## Running it
+
+```powershell
+build\windows-msvc-release\camawesome.exe a.mkv b.mkv c.mkv d.mkv
+```
+
+Space plays and pauses, the arrow keys step one frame, and the slider scrubs. `--hw auto|d3d11va|vaapi|software` picks the decoder. Qt's `bin` folder must be on `PATH` when running from the build folder.
+
+## Bench
+
+```powershell
+build\windows-msvc-release\camawesome.exe --bench 20 --size 1920x1080 a.mp4 b.mp4 c.mp4 d.mp4
+```
+
+The bench plays for the given number of seconds, then makes 40 random jumps, 40 jumps within 1 s, and 40 single-frame steps. It prints the results and exits with 0 when both gates pass. `--bench-report FILE` also writes the results to a file, and `CAMAWESOME_DECODE_THREADS` sets the software decoding threads per track.
+
+- **Playback:** frames presented per second, the p99 frame interval, refreshes where a track's frame was not the current one ("behind"), and the share of each track's frames that reached the screen.
+- **Scrub:** time from the seek call to the frame swap where every track shows the exact frame, and to the swap where every track first shows a new picture (the keyframe or the exact frame).
+- **Gate (dev plan, spike 4):** playback of at least 59 fps presented with tracks behind under 1%, and a scrub p95 under 100 ms.
+
+Test clips: four 30 s 1080p60 H.264 files with a GOP of 60 or 120, made from FFmpeg's lavfi sources (`testsrc2`, `mandelbrot`, `life`, `gradients`) with `h264_nvenc`. They live in `build/preview-clips` and are not committed.
+
+## Limits
+
+- Frames go through system memory: about 745 MB/s of uploads for four 1080p60 tracks. Decoding into D3D11 textures and sampling them directly (zero copy) needs NV12 plane views that QRhi does not expose. That is the next step if 4K timelines need it.
+- 10-bit and 4:2:2/4:4:4 sources are converted to 8-bit 4:2:0 on the CPU.
+- No audio playback yet.
