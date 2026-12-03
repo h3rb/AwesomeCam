@@ -28,6 +28,7 @@ Microphones and system audio go into the same file on their own tracks: [audio.m
 | `src/capture/src/Unsupported.cpp` | Stub for platforms without a backend (macOS) |
 | `src/media/` | `VideoEncoder` interface; `win/D3D11FfmpegEncoder.cpp` needs `CAMAWESOME_WITH_FFMPEG=ON`. `Recording` puts video and audio tracks in one file ([audio.md](audio.md)) |
 | `src/cli/CaptureCommand.cpp` | `camawesome-cli capture` bench and `camawesome-cli pattern` test window |
+| `src/capture/src/win/MfCamera.cpp` | Webcams through Media Foundation, each on its own video track ([decision 0015](../../2nd/decisions/0015%20Webcam%20capture%20on%20Windows.md)) |
 | `src/media/src/ffmpeg/Repair.cpp`, `src/cli/RepairCommand.cpp` | `camawesome-cli repair`: closes a recording that was cut off |
 
 ## Measuring
@@ -77,3 +78,13 @@ scripts/crash-test.ps1 -Seconds 8 -Mic   # records, kills the recorder, reports 
 ```
 
 `repair` copies the tracks without re-encoding and stops at the last whole packet. `scripts/crash-test.ps1` needs FFmpeg's `ffprobe` in `third_party/ffmpeg/bin` and plays no sound.
+
+## Webcam
+
+```powershell
+camawesome-cli capture --list                                   # cameras are listed with the displays
+camawesome-cli capture --display 1 --webcam brio --mic default-mic --out rec.mkv
+camawesome-cli capture --webcam c922 --webcam-size 1280x720 --webcam-fps 60 --out rec.mkv
+```
+
+The camera goes on its own video track, named after the camera. The closest mode the camera offers to `--webcam-size` and `--webcam-fps` (default 1920x1080 at 30) is used; the `webcam` line in the output says which, how many frames arrived, and which clock timed them (`sample` is right; `arrival` means the camera gives no capture time and the track runs late by the camera's latency, typically 30 to 90 ms).
