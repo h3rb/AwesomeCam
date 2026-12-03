@@ -147,10 +147,15 @@ private:
         codec_->time_base = AVRational{1, options_.sampleRate};
 
         // FLAC: 24-bit in 32-bit samples. Otherwise the codec's first supported format.
-        const void* formats = nullptr;
         int count = 0;
+#if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(61, 13, 100)
+        const void* formats = nullptr;
         avcodec_get_supported_config(codec_, codec, AV_CODEC_CONFIG_SAMPLE_FORMAT, 0, &formats, &count);
         const auto* list = static_cast<const AVSampleFormat*>(formats);
+#else // FFmpeg 6 (Ubuntu 24.04, Debian 12)
+        const AVSampleFormat* list = codec->sample_fmts;
+        while (list != nullptr && list[count] != AV_SAMPLE_FMT_NONE) ++count;
+#endif
         codec_->sample_fmt = count > 0 ? list[0] : AV_SAMPLE_FMT_FLTP;
         for (int i = 0; i < count; ++i) {
             if (options_.codec == "flac" && list[i] == AV_SAMPLE_FMT_S32) {

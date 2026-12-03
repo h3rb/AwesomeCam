@@ -48,21 +48,33 @@ scripts\build-wsl.ps1 -Preset linux-gcc-debug
 
 The script syncs the tree to `~/src/CamAwesome` inside the distro and builds there, because building on `/mnt/e` is several times slower.
 
-WSL2 proves the Linux build compiles, links and passes unit tests. It does **not** validate capture: WSLg has no xdg-desktop-portal ScreenCast or real GPU encode path. Capture work needs a real Ubuntu or Debian machine.
+WSL2 proves the Linux build compiles, links and passes unit tests. Capture runs there too, inside a headless GNOME started by `scripts/linux-test-desktop.sh`, but with a software-rendered compositor and no VA-API, so its numbers say little about real hardware: [capture-linux.md](capture-linux.md).
 
-## FFmpeg (Windows)
+## FFmpeg
 
-Recording to a file needs an LGPL **shared** FFmpeg build. `scriptsetch-ffmpeg.ps1` downloads the pinned build (BtbN, FFmpeg 9.1 branch, SHA-256 checked) to `third_party/ffmpeg` (git-ignored). To use another build, point `FFMPEG_ROOT` at a folder with `include`, `lib` and `bin`.
+### Windows
+
+Recording to a file needs an LGPL **shared** FFmpeg build. `scripts\fetch-ffmpeg.ps1` downloads the pinned build (BtbN, FFmpeg 9.1 branch, SHA-256 checked) to `third_party/ffmpeg` (git-ignored). To use another build, point `FFMPEG_ROOT` at a folder with `include`, `lib` and `bin`.
 
 ```powershell
-scriptsetch-ffmpeg.ps1
+scripts\fetch-ffmpeg.ps1
 ```
 
 ```powershell
-scriptsuild.ps1 -Preset windows-msvc-release -ConfigureArgs "-DCAMAWESOME_WITH_FFMPEG=ON"
+scripts\build.ps1 -Preset windows-msvc-release -ConfigureArgs "-DCAMAWESOME_WITH_FFMPEG=ON"
 ```
 
-The build copies FFmpeg's DLLs next to `camawesome-cli.exe`. Without FFmpeg, `camawesome-cli capture` still measures capture but cannot write a file. Capture pipeline and the bench: [capture.md](capture.md).
+### Linux
+
+The distribution's FFmpeg (`libavcodec-dev` and friends, found with pkg-config) and `libva-dev`, both installed by `setup-linux.sh`. FFmpeg 6.1 (Ubuntu 24.04) and newer work.
+
+```bash
+cmake --preset linux-gcc-release -DCAMAWESOME_WITH_FFMPEG=ON
+```
+
+Testing capture also needs PipeWire, a portal and a compositor, which WSL2 lacks: `scripts/setup-linux-capture.sh` installs them, and `scripts/linux-test-desktop.sh` runs the bench inside a headless GNOME or sway. See [capture-linux.md](capture-linux.md).
+
+On Windows the build copies FFmpeg's DLLs next to `camawesome-cli.exe`. Without FFmpeg, `camawesome-cli capture` still measures capture but cannot write a file. Capture pipeline and the bench: [capture.md](capture.md).
 
 ## Options
 
