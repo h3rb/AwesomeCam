@@ -28,4 +28,4 @@ A frameless, always-on-top overlay window per display (`RegionPicker.qml`), not 
 ## Not done yet (for 0.1)
 
 - Global hotkeys, a countdown, a tray icon, and hiding the window while recording.
-- Moving `stop()` (encoder drain, about a second) off the GUI thread.
+- ~~Moving `stop()` off the GUI thread~~: done; `RecorderController::stop()` drains on a worker thread and shows "Saving…".
