@@ -4,6 +4,7 @@ Milestones only. Day-to-day detail lives in the [[Dev Log]].
 
 | Date | Milestone |
 |---|---|
+| 2026-12-03 | Spike 5 passes: 50 animated callouts written in JavaScript (QuickJS-ng sandbox) draw over four playing 1080p60 tracks at 60 fps for 0.4 ms of script per frame, and a plugin has no way to reach files or the network ([[decisions/0013 Plugin sandbox\|0013]]). All four spikes have passed their gates on Windows. |
 | 2026-12-03 | Spike 4 passes: four 1080p60 tracks play at 60 fps through the QRhi compositor, and every track shows the exact frame of a jump within 100 ms (p95) with one-second keyframes, which the recorder now writes ([[decisions/0012 Timeline preview pipeline\|0012]]). |
 | 2026-12-03 | Spike 3: Linux capture (portal, PipeWire, VA-API/NVENC) built and running in WSL2 with headless GNOME; the 1080p60 gate needs native hardware ([[decisions/0011 Linux capture pipeline\|0011]]). |
 | 2026-12-03 | Spike 2b passes: two microphones and system audio on their own tracks, under 3.6 ms sync error after 30 minutes ([[decisions/0010 Audio capture and drift correction\|0010]]). |

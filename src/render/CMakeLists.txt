@@ -2,15 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # render: the GPU compositor (Qt RHI: Direct3D 11/12 on Windows, Vulkan or OpenGL on Linux). Shared by the
 # editor's preview and, later, the headless render worker.
-qt_add_library(camawesome_render STATIC src/Compositor.cpp)
+qt_add_library(camawesome_render STATIC src/Compositor.cpp src/ShapeRenderer.cpp)
 add_library(CamAwesome::render ALIAS camawesome_render)
 
 target_include_directories(camawesome_render PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 # QRhi's headers ship with Qt's private ones (semi-public API with limited compatibility promises).
-target_link_libraries(camawesome_render PUBLIC CamAwesome::media Qt6::Gui Qt6::GuiPrivate)
+target_link_libraries(camawesome_render PUBLIC CamAwesome::media CamAwesome::plugins Qt6::Gui Qt6::GuiPrivate)
 camawesome_set_warnings(camawesome_render)
 
 # GLSL compiled at build time to SPIR-V, HLSL, MSL and GLSL variants packed in .qsb files.
 qt_add_shaders(camawesome_render "camawesome_render_shaders"
     PREFIX "/camawesome/render"
-    FILES shaders/layer.vert shaders/layer.frag)
+    FILES shaders/layer.vert shaders/layer.frag shaders/shape.vert shaders/shape.frag shaders/text.vert shaders/text.frag)

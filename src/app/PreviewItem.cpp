@@ -2,7 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "PreviewItem.hpp"
 
+#include "camawesome/plugins/Plugin.hpp"
 #include "camawesome/render/Compositor.hpp"
+#include "camawesome/render/ShapeRenderer.hpp"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 #include <QQuickWindow>
 #include <QScreen>
@@ -10,7 +17,9 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
+#include <random>
 #include <stdexcept>
 
 namespace camawesome::app {
@@ -43,6 +52,25 @@ render::Layer placeLayer(std::size_t index, QSizeF canvas, QPointF origin)
     return l;
 }
 
+// The parameters of callout `i` of `count`: spread over the canvas, each pointing somewhere nearby and
+// popping in at its own time in the first two seconds. Seeded, so every run draws the same scene.
+std::string calloutParams(int i, std::mt19937& rng)
+{
+    std::uniform_real_distribution<double> x(180, 1740), y(80, 1000), off(-220, 220);
+    static constexpr std::array<const char*, 6> labels = {"Click here", "Save", "New layer", "Export", "Zoom", "Undo"};
+    static constexpr std::array<const char*, 5> colors = {"#ffcc33", "#5ec8ff", "#ff7a7a", "#8ef08a", "#d3a6ff"};
+    const double cx = x(rng), cy = y(rng);
+    QJsonObject o;
+    o[QStringLiteral("text")] = QString::fromLatin1(labels[static_cast<std::size_t>(i) % labels.size()]);
+    o[QStringLiteral("x")] = cx;
+    o[QStringLiteral("y")] = cy;
+    o[QStringLiteral("targetX")] = std::clamp(cx + off(rng), 0.0, 1920.0);
+    o[QStringLiteral("targetY")] = std::clamp(cy + off(rng), 0.0, 1080.0);
+    o[QStringLiteral("color")] = QString::fromLatin1(colors[static_cast<std::size_t>(i) % colors.size()]);
+    o[QStringLiteral("size")] = 24 + (i % 4) * 6;
+    return QJsonDocument(o).toJson(QJsonDocument::Compact).toStdString();
+}
+
 } // namespace
 
 class PreviewRenderer : public QQuickRhiItemRenderer {
@@ -51,6 +79,7 @@ public:
     {
         if (compositor_ == nullptr || compositorRhi_ != rhi()) {
             compositor_ = std::make_unique<render::Compositor>(rhi());
+            shapes_ = std::make_unique<render::ShapeRenderer>(rhi());
             compositorRhi_ = rhi();
         }
     }
@@ -107,6 +136,8 @@ public:
             log.seekShownSync = PreviewItem::Clock::now();
             log.swapPending = true;
         }
+        runPlugins(item, t, log);
+        canvas_ = QRectF(origin, canvas);
         log.uploadedFrames = compositor_ != nullptr ? compositor_->uploadedFrames() : 0;
         log.uploadedBytes = compositor_ != nullptr ? compositor_->uploadedBytes() : 0;
     }
@@ -115,12 +146,67 @@ public:
     {
         QRhiResourceUpdateBatch* updates = rhi()->nextResourceUpdateBatch();
         compositor_->prepare(updates, renderTarget(), layers_);
+        shapes_->prepare(updates, renderTarget(), shapeList_, canvas_);
         cb->beginPass(renderTarget(), QColor(18, 18, 20), {1.0f, 0}, updates);
         compositor_->draw(cb, renderTarget()->pixelSize());
+        shapes_->draw(cb, renderTarget()->pixelSize());
         cb->endPass();
     }
 
 private:
+    // Plugins live on the render thread: they are created and called here only, while the GUI thread
+    // waits in synchronize, so a script always runs on the thread whose stack its interpreter measures.
+    void runPlugins(PreviewItem* item, std::int64_t t, PreviewItem::RenderLog& log)
+    {
+        if (item->callouts_ != calloutCount_) {
+            calloutCount_ = item->callouts_;
+            callout_.reset();
+            instances_.clear();
+            if (calloutCount_ > 0) {
+                const QString folder = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("plugins/callout"));
+                try {
+                    callout_ = plugins::Plugin::loadFolder(folder.toStdWString());
+                    std::mt19937 rng(5);
+                    std::uniform_real_distribution<double> start(0, 2);
+                    for (int i = 0; i < calloutCount_; ++i) {
+                        instances_.push_back({callout_->addInstance(calloutParams(i, rng)), start(rng)});
+                    }
+                } catch (const std::exception& e) {
+                    log.pluginError = e.what();
+                    callout_.reset();
+                }
+            }
+        }
+        shapeList_.clear();
+        if (callout_ == nullptr) return;
+        const double seconds = static_cast<double>(t) / 1e9;
+        const auto start = std::chrono::steady_clock::now();
+        for (const auto& inst : instances_) {
+            if (!callout_->render(inst.id, seconds - inst.startSeconds, shapeList_)) {
+                ++log.pluginFailures;
+                log.pluginError = callout_->lastError();
+            }
+        }
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+        if (item->playing_) {
+            ++log.pluginSyncs;
+            log.pluginMs += ms;
+            log.pluginMaxMs = std::max(log.pluginMaxMs, ms);
+        }
+        log.shapes = shapeList_.size();
+        if (shapes_ != nullptr) log.shapeDrawCalls = shapes_->lastDrawCalls();
+    }
+
+    struct Instance {
+        int id;
+        double startSeconds;
+    };
+    std::unique_ptr<render::ShapeRenderer> shapes_;
+    std::unique_ptr<plugins::Plugin> callout_;
+    std::vector<Instance> instances_;
+    int calloutCount_ = 0;
+    std::vector<plugins::Shape> shapeList_;
+    QRectF canvas_;
     std::unique_ptr<render::Compositor> compositor_;
     QRhi* compositorRhi_ = nullptr;
     std::vector<render::Layer> layers_;
@@ -207,6 +293,15 @@ void PreviewItem::openSources()
     status_ = notes.join(QLatin1Char('\n'));
     emit statusChanged();
     seek(0);
+}
+
+void PreviewItem::setCallouts(int n)
+{
+    n = std::clamp(n, 0, 500);
+    if (n == callouts_) return;
+    callouts_ = n;
+    emit calloutsChanged();
+    update();
 }
 
 double PreviewItem::frameRate() const

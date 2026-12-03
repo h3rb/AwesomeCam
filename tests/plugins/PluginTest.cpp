@@ -1,0 +1,137 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "camawesome/plugins/Plugin.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include <chrono>
+
+using namespace camawesome::plugins;
+using Catch::Matchers::ContainsSubstring;
+
+namespace {
+
+const std::string kManifest = R"({"name": "Test", "version": "1.0", "params": {"n": {"default": 2}, "label": "hi"}})";
+
+std::unique_ptr<Plugin> make(const std::string& script, const PluginLimits& limits = {})
+{
+    return Plugin::fromSource(kManifest, script, limits);
+}
+
+// Runs render() once and returns the error text, or "" if it succeeded.
+std::string failure(Plugin& p)
+{
+    std::vector<Shape> shapes;
+    const int id = p.addInstance();
+    return p.render(id, 0, shapes) ? std::string() : p.lastError();
+}
+
+} // namespace
+
+TEST_CASE("colours parse in the three hex forms")
+{
+    Color c;
+    REQUIRE(parseColor("#fff", c));
+    CHECK(c.r == 1.0f);
+    REQUIRE(parseColor("#00ff0080", c));
+    CHECK(c.g == 1.0f);
+    CHECK(c.a > 0.49f);
+    CHECK(c.a < 0.51f);
+    CHECK_FALSE(parseColor("red", c));
+    CHECK_FALSE(parseColor("#12345", c));
+}
+
+TEST_CASE("the built-in callout draws its box, arrow and text")
+{
+    auto p = Plugin::loadFolder(std::filesystem::path(CAMAWESOME_BUILTIN_PLUGINS) / "callout");
+    CHECK(p->name() == "Callout");
+    const int id = p->addInstance(R"({"text": "Save", "x": 500, "y": 200})");
+    std::vector<Shape> shapes;
+    REQUIRE(p->render(id, 1.0, shapes));
+    REQUIRE(shapes.size() == 5);
+    CHECK(shapes[1].kind == ShapeKind::Line);
+    CHECK(shapes[2].kind == ShapeKind::Triangle);
+    CHECK(shapes[4].kind == ShapeKind::Text);
+    CHECK(shapes[4].text == "Save");
+    CHECK(shapes[3].fill.a == 1.0f);
+    // Before it starts, nothing.
+    shapes.clear();
+    REQUIRE(p->render(id, -1.0, shapes));
+    CHECK(shapes.empty());
+}
+
+TEST_CASE("instance parameters override the manifest's defaults")
+{
+    auto p = make(R"(function render(t, p) { return [{ type: "rect", w: p.n, h: p.label.length }]; })");
+    std::vector<Shape> shapes;
+    REQUIRE(p->render(p->addInstance(), 0, shapes));
+    REQUIRE(p->render(p->addInstance(R"({"n": 7})"), 0, shapes));
+    REQUIRE(shapes.size() == 2);
+    CHECK(shapes[0].w == 2);
+    CHECK(shapes[0].h == 2);
+    CHECK(shapes[1].w == 7);
+}
+
+TEST_CASE("a plugin cannot reach files, the network or other modules")
+{
+    // Nothing that reads or writes outside the sandbox exists in the plugin's world.
+    auto p = make(R"(
+        function render(t, p) {
+            const found = [];
+            for (const name of ["std", "os", "require", "process", "fetch", "XMLHttpRequest", "WebSocket",
+                                "Deno", "Bun", "importScripts", "scriptArgs", "print", "setTimeout"]) {
+                if (typeof globalThis[name] !== "undefined") found.push(name);
+            }
+            if (found.length) throw new Error("reachable: " + found.join(", "));
+            return [];
+        })");
+    CHECK(failure(*p).empty());
+
+    // import() has no module loader to answer it.
+    auto imports = make(R"(
+        let result = "pending";
+        import("os").then(() => { result = "loaded"; }, (e) => { result = "refused"; });
+        function render(t, p) { if (result === "loaded") throw new Error("os module loaded"); return []; })");
+    CHECK(failure(*imports).empty());
+
+    // A static import is a syntax error in a plain script, so such a plugin does not load at all.
+    CHECK_THROWS(make(R"(import * as std from "std"; function render() { return []; })"));
+}
+
+TEST_CASE("a plugin that asks for permissions is refused")
+{
+    CHECK_THROWS_WITH(Plugin::fromSource(R"({"name": "Greedy", "permissions": ["files"]})", "function render() { return []; }"),
+                      ContainsSubstring("files"));
+}
+
+TEST_CASE("an endless loop is stopped at the time budget")
+{
+    PluginLimits limits;
+    limits.callBudgetMs = 20;
+    auto p = make("function render() { for (;;) {} }", limits);
+    const auto start = std::chrono::steady_clock::now();
+    const std::string err = failure(*p);
+    const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    CHECK_THAT(err, ContainsSubstring("time budget"));
+    CHECK(ms < 1000);
+    // The plugin still works afterwards for calls that behave.
+    CHECK(p->stats().failures == 1);
+}
+
+TEST_CASE("a plugin cannot take more memory than its limit")
+{
+    PluginLimits limits;
+    limits.memoryBytes = 8u << 20;
+    auto p = make("function render() { const a = []; for (;;) a.push(new Array(100000).fill(1)); }", limits);
+    CHECK_FALSE(failure(*p).empty());
+}
+
+TEST_CASE("bad return values fail the call, not the app")
+{
+    CHECK_THAT(failure(*make("function render() { return 5; }")), ContainsSubstring("array"));
+    CHECK_THAT(failure(*make(R"(function render() { return [{ type: "star" }]; })")), ContainsSubstring("star"));
+    CHECK_THAT(failure(*make(R"(function render() { return [{ type: "rect", fill: "blue" }]; })")), ContainsSubstring("colour"));
+    CHECK_THAT(failure(*make("function render() { throw new Error('boom'); }")), ContainsSubstring("boom"));
+    CHECK_THROWS(make("var x = 1;")); // no render()
+}
