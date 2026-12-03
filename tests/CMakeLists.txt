@@ -10,8 +10,8 @@ FetchContent_Declare(Catch2
     FIND_PACKAGE_ARGS 3)
 FetchContent_MakeAvailable(Catch2)
 
-add_executable(camawesome_tests core/BuildInfoTest.cpp)
-target_link_libraries(camawesome_tests PRIVATE CamAwesome::core Catch2::Catch2WithMain)
+add_executable(camawesome_tests core/BuildInfoTest.cpp capture/FrameStatsTest.cpp)
+target_link_libraries(camawesome_tests PRIVATE CamAwesome::core CamAwesome::capture Catch2::Catch2WithMain)
 camawesome_set_warnings(camawesome_tests)
 
 include(Catch)

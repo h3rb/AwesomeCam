@@ -30,7 +30,7 @@ endif()
 
 option(CAMAWESOME_BUILD_APP   "Build the Qt Quick application (needs Qt 6)" ON)
 option(CAMAWESOME_BUILD_TESTS "Build unit tests" ON)
-option(CAMAWESOME_WITH_FFMPEG "Link FFmpeg (LGPL build). Off until the capture spike lands." OFF)
+option(CAMAWESOME_WITH_FFMPEG "Link FFmpeg (LGPL shared build) for hardware encoding" OFF)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -44,10 +44,16 @@ include(CompilerWarnings)
 include(GNUInstallDirs)
 
 if(CAMAWESOME_WITH_FFMPEG)
-    find_package(FFmpeg REQUIRED COMPONENTS avcodec avformat avutil swscale swresample)
+    # Windows default: the LGPL shared build unpacked to third_party/ffmpeg (see docs/dev/building.md).
+    if(WIN32 AND NOT FFMPEG_ROOT AND EXISTS "${PROJECT_SOURCE_DIR}/third_party/ffmpeg/include")
+        set(FFMPEG_ROOT "${PROJECT_SOURCE_DIR}/third_party/ffmpeg" CACHE PATH "FFmpeg shared build")
+    endif()
+    find_package(FFmpeg REQUIRED COMPONENTS avcodec avformat avutil)
 endif()
 
 add_subdirectory(src/core)
+add_subdirectory(src/capture)
+add_subdirectory(src/media)
 add_subdirectory(src/cli)
 
 if(CAMAWESOME_BUILD_APP)

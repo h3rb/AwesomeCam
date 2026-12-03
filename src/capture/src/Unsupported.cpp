@@ -1,0 +1,23 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Placeholder for platforms without a capture backend yet. Linux (portal + PipeWire) replaces this in spike 3.
+#include "camawesome/capture/Capture.hpp"
+
+#include <chrono>
+
+namespace camawesome::capture {
+
+std::vector<DisplayInfo> listDisplays() { return {}; }
+std::vector<WindowInfo> listWindows() { return {}; }
+bool captureSupported() { return false; }
+std::unique_ptr<ScreenCapture> createScreenCapture() { return nullptr; }
+std::unique_ptr<InputRecorder> createInputRecorder() { return nullptr; }
+
+std::int64_t monotonicNowNs()
+{
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
+} // namespace camawesome::capture
