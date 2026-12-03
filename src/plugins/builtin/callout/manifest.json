@@ -1,0 +1,16 @@
+{
+  "name": "Callout",
+  "version": "0.1.0",
+  "description": "A speech-bubble callout with a pointer arrow. Pops in, then the arrow bobs towards its target.",
+  "permissions": [],
+  "params": {
+    "text": { "type": "string", "default": "Click here" },
+    "x": { "type": "number", "default": 760, "description": "Box centre, canvas pixels" },
+    "y": { "type": "number", "default": 300 },
+    "targetX": { "type": "number", "default": 960, "description": "Where the arrow points" },
+    "targetY": { "type": "number", "default": 540 },
+    "color": { "type": "color", "default": "#ffcc33" },
+    "textColor": { "type": "color", "default": "#1b1b1f" },
+    "size": { "type": "number", "default": 36, "description": "Text size" }
+  }
+}

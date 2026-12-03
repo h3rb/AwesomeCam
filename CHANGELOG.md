@@ -6,6 +6,7 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Added
 
+- JavaScript plugins that draw animated shapes and text over the video, run in a sandbox with no access to files or the network. The first is a Callout; `camawesome --callouts 50` draws fifty over the preview.
 - Timeline preview in the app: open up to four video files (`camawesome a.mkv b.mkv ...`) to play them as layered tracks at full frame rate, step frame by frame, and scrub. `camawesome --bench` measures playback and scrubbing.
 - Project scaffold: CMake presets for Windows (MSVC) and Linux (GCC, Clang), empty Qt Quick window, `camawesome-cli --version`.
 - `camawesome-cli capture` on Linux (Wayland): screen through the desktop's screen-cast portal and PipeWire, microphones and system audio from PipeWire, encoded with VA-API, NVENC or a software fallback.

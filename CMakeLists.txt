@@ -54,6 +54,7 @@ endif()
 add_subdirectory(src/core)
 add_subdirectory(src/capture)
 add_subdirectory(src/media)
+add_subdirectory(src/plugins)
 add_subdirectory(src/cli)
 
 if(CAMAWESOME_BUILD_APP)
