@@ -37,3 +37,22 @@ bus.execute("clip.rename", {{"index", 0}, {"name", "Opening"}});
 | `nothing_to_undo` / `nothing_to_redo` | the history is empty |
 
 Tests: `tests/core/CommandBusTest.cpp`.
+
+## Timeline commands
+
+`addTimelineCommands(bus, project)` (`src/core/include/camawesome/core/Timeline.hpp`) registers the first real commands. Times in params and results are **seconds**. The model holds whole microseconds. Ids are `m`, `t` or `c` plus a number, unique in the project and never reused.
+
+| Command | Params | Returns |
+|---|---|---|
+| `media.add` | `path`, `duration`, `video` (true), `audio` (false) | `{id}` |
+| `track.add` | `kind` (`video` or `audio`), `name`, `at` (index) | `{id, index}` |
+| `clip.add` | `track`, `media`, `start`, `in` (0), `duration` (rest of the media) | the clip |
+| `clip.move` | `clip`, `start`, `track` (optional, to change track) | the clip |
+| `clip.trim` | `clip`, `edge` (`start` or `end`), `to` (timeline seconds) | the clip |
+| `clip.split` | `clip`, `at` | `{left, right}` |
+| `clip.delete` | `clip` | null |
+| `project.get` | none | the project document, plus `duration` |
+
+Clips on a track never overlap; a change that would overlap is refused and changes nothing. Trimming the start edge moves the clip's start and in point together, so the end stays put. Each change is one undo step that restores the whole project as it was. That's simple and always correct, and per-command inverses can replace it if large projects make snapshots slow.
+
+The saved form is `Project::toJson()` (`"format": "camawesome-project/0"`). `Project::fromJson()` refuses unknown media and overlapping clips.

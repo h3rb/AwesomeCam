@@ -1,0 +1,65 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "camawesome/core/CommandBus.hpp"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace camawesome::core {
+
+// Times are whole microseconds in the model. Command params and results use seconds (a JSON number),
+// which is what people and agents write; the bus rounds them to the nearest microsecond.
+using Micros = std::int64_t;
+
+// A file the project uses. Probing it (duration, streams) is the caller's job: core reads no media.
+struct Media {
+    std::string id;
+    std::string path;
+    Micros duration = 0;
+    bool video = true;
+    bool audio = false;
+};
+
+// A stretch of one media file placed on a track: [start, start + duration) on the timeline shows
+// [in, in + duration) of the media.
+struct Clip {
+    std::string id;
+    std::string media;
+    Micros start = 0;
+    Micros in = 0;
+    Micros duration = 0;
+    [[nodiscard]] Micros end() const { return start + duration; }
+};
+
+// Clips on a track never overlap and are kept sorted by start. Track 0 is drawn at the back.
+struct Track {
+    std::string id;
+    std::string kind = "video"; // video or audio
+    std::string name;
+    std::vector<Clip> clips;
+};
+
+struct Project {
+    std::vector<Media> media;
+    std::vector<Track> tracks;
+    int nextId = 1; // ids are "m1", "t2", "c3": unique in the project, never reused
+
+    [[nodiscard]] Micros duration() const; // end of the last clip
+    [[nodiscard]] const Media* findMedia(const std::string& id) const;
+    [[nodiscard]] Json toJson() const;
+    // Throws std::invalid_argument on a malformed or inconsistent project (overlaps, unknown media).
+    static Project fromJson(const Json& j);
+};
+
+// The shortest clip a trim or split may leave.
+constexpr Micros kMinClip = 1000;
+
+// Registers the timeline commands on `bus`, all acting on `project` (which must outlive the bus):
+// media.add, track.add, clip.add, clip.move, clip.trim, clip.split, clip.delete, and the query project.get.
+// Each change is one undo step that restores the project as it was.
+void addTimelineCommands(CommandBus& bus, Project& project);
+
+} // namespace camawesome::core

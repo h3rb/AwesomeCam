@@ -15,7 +15,8 @@ FetchContent_MakeAvailable(nlohmann_json)
 
 add_library(camawesome_core STATIC
     src/BuildInfo.cpp
-    src/CommandBus.cpp)
+    src/CommandBus.cpp
+    src/Timeline.cpp)
 add_library(CamAwesome::core ALIAS camawesome_core)
 
 target_include_directories(camawesome_core PUBLIC
