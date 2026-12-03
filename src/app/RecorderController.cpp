@@ -31,6 +31,7 @@ RecorderController::RecorderController(QObject* parent) : QObject(parent)
 
 RecorderController::~RecorderController()
 {
+    if (stopper_.joinable()) stopper_.join();
     if (session_) session_->stop();
 }
 
@@ -91,7 +92,8 @@ void RecorderController::refresh()
 
 bool RecorderController::start(const QVariantMap& config)
 {
-    if (recording_) return false;
+    if (recording_ || saving_) return false;
+    if (stopper_.joinable()) stopper_.join();
     QDir().mkpath(outputFolder_);
     const QString format = config.value(QStringLiteral("format"), QStringLiteral("mkv")).toString();
     const QString name = QStringLiteral("Recording %1.%2")
@@ -134,13 +136,27 @@ bool RecorderController::start(const QVariantMap& config)
 
 void RecorderController::stop()
 {
-    if (!recording_) return;
+    if (!recording_ || saving_) return;
     timer_.stop();
     poll();
-    session_->stop();
-    recording_ = false;
+    saving_ = true;
     emit recordingChanged();
+    setMessage(tr("Saving %1…").arg(QDir::toNativeSeparators(lastFile_)));
+    // Draining the encoders takes up to a second or so; the window keeps drawing meanwhile.
+    recorder::Session* session = session_.get();
+    stopper_ = std::thread([this, session] {
+        session->stop();
+        QMetaObject::invokeMethod(this, &RecorderController::finishStop, Qt::QueuedConnection);
+    });
+}
+
+void RecorderController::finishStop()
+{
+    if (stopper_.joinable()) stopper_.join();
+    saving_ = false;
+    recording_ = false;
     setMessage(tr("Saved %1 (%2 s)").arg(QDir::toNativeSeparators(lastFile_)).arg(seconds_, 0, 'f', 1));
+    emit recordingChanged();
 }
 
 void RecorderController::poll()

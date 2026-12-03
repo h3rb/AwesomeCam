@@ -7,7 +7,7 @@ The app's Record tab: what a person uses to make a recording, and the code behin
 1. Pick the screen: a display, a region of a display, a window, or none (audio and webcam only), and the frame rate (30, 60 or 120). For a region, "Choose region…" covers the display; drag a rectangle (Esc or a right click cancels). Recording with no region chosen opens the picker first and starts once you let go.
 2. Tick the microphones to record. Each goes on its own track, named after the device. The default microphone starts ticked.
 3. Optionally record what the speakers play (its own track) and a webcam (its own video track).
-4. Record (or Ctrl+Shift+R), then Stop. Files go to `Videos/CamAwesome` by default, named `Recording <date> <time>.mkv`; the folder is remembered. MKV keeps track names and survives crashes best; MP4 is offered for players that need it.
+4. Record (or Ctrl+Shift+R), then Stop. The window stays responsive while the file is closed ("Saving…"). Files go to `Videos/CamAwesome` by default, named `Recording <date> <time>.mkv`; the folder is remembered. MKV keeps track names and survives crashes best; MP4 is offered for players that need it.
 5. "Open in preview" loads the recording in the Preview tab.
 
 While recording, each track shows frames written and dropped, or how loud it has been. If the app or the computer stops mid-recording, the next start shows a banner: the file plays already, and Repair gives it its length and seek index (the cut-off original is kept as `<name>.cut-off.mkv`).
