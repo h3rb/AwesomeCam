@@ -14,6 +14,7 @@ Sections:
   - [capture.md](dev/capture.md) – screen capture and encoding, and the capture bench
   - [capture-linux.md](dev/capture-linux.md) – Linux capture (portal, PipeWire, VA-API) and testing it in WSL2
   - [audio.md](dev/audio.md) – microphones, system audio, clock drift correction
+  - [preview.md](dev/preview.md) – timeline preview: decoding, the GPU compositor, the preview bench
 
 Rules for writing here: [standards.md § Documentation](dev/standards.md#documentation).
 

@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Entergalactic LC
 # SPDX-License-Identifier: GPL-3.0-or-later
-qt_add_executable(camawesome WIN32 MACOSX_BUNDLE main.cpp)
+qt_add_executable(camawesome WIN32 MACOSX_BUNDLE main.cpp PreviewBench.cpp PreviewBench.hpp)
 
 if(WIN32)
     configure_file(camawesome.rc.in "${CMAKE_CURRENT_BINARY_DIR}/camawesome.rc" @ONLY)
@@ -10,14 +10,23 @@ endif()
 qt_add_qml_module(camawesome
     URI CamAwesome
     VERSION 1.0
-    QML_FILES qml/Main.qml)
+    QML_FILES qml/Main.qml
+    SOURCES PreviewItem.cpp PreviewItem.hpp)
 
-target_link_libraries(camawesome PRIVATE CamAwesome::core Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick)
+target_link_libraries(camawesome PRIVATE CamAwesome::core CamAwesome::media CamAwesome::render
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
 camawesome_set_warnings(camawesome)
 
 install(TARGETS camawesome
     BUNDLE  DESTINATION .
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+# FFmpeg is linked as shared libraries (LGPL): run with its DLLs next to the executable.
+if(WIN32 AND CAMAWESOME_WITH_FFMPEG AND FFMPEG_ROOT)
+    file(GLOB _ffmpeg_dlls "${FFMPEG_ROOT}/bin/*.dll")
+    add_custom_command(TARGET camawesome POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_ffmpeg_dlls} "$<TARGET_FILE_DIR:camawesome>")
+endif()
 
 # Deploys Qt shared libraries and QML imports next to the app (windeployqt on Windows).
 # Dynamic linking is an LGPLv3 requirement: never switch Qt to static.

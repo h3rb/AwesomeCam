@@ -1,0 +1,222 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "camawesome/render/Compositor.hpp"
+
+#include <QFile>
+#include <QMatrix4x4>
+#include <rhi/qrhi.h>
+
+#include <array>
+#include <cstring>
+#include <stdexcept>
+
+namespace camawesome::render {
+
+namespace {
+
+QShader loadShader(const char* path)
+{
+    QFile f(QString::fromLatin1(path));
+    if (!f.open(QIODevice::ReadOnly)) throw std::runtime_error(std::string("missing shader ") + path);
+    return QShader::fromSerialized(f.readAll());
+}
+
+struct LayerUniforms {
+    float mvp[16];
+    float params[4];
+};
+static_assert(sizeof(LayerUniforms) == 80);
+
+constexpr std::array<float, 8> kQuad = {0, 0, 1, 0, 0, 1, 1, 1}; // triangle strip, top-left origin
+
+} // namespace
+
+struct Compositor::Resources {
+    std::unique_ptr<QRhiBuffer> quad;
+    std::unique_ptr<QRhiSampler> sampler;
+    std::unique_ptr<QRhiTexture> dummy;
+    std::unique_ptr<QRhiBuffer> layoutUbuf;
+    std::unique_ptr<QRhiShaderResourceBindings> layoutSrb;
+    std::unique_ptr<QRhiGraphicsPipeline> pipeline;
+    QList<quint32> passFormat;
+    QShader vs;
+    QShader fs;
+    bool quadUploaded = false;
+};
+
+struct Compositor::Slot {
+    std::shared_ptr<const media::DecodedFrame> frame; // what the textures hold
+    media::PlaneLayout layout = media::PlaneLayout::Yuv420p;
+    QSize size;
+    std::unique_ptr<QRhiTexture> planes[3];
+    std::unique_ptr<QRhiBuffer> ubuf;
+    std::unique_ptr<QRhiShaderResourceBindings> srb;
+    LayerUniforms uniforms{};
+    bool visible = false;
+};
+
+Compositor::Compositor(QRhi* rhi) : rhi_(rhi), res_(std::make_unique<Resources>())
+{
+    res_->vs = loadShader(":/camawesome/render/shaders/layer.vert.qsb");
+    res_->fs = loadShader(":/camawesome/render/shaders/layer.frag.qsb");
+
+    res_->quad.reset(rhi_->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, sizeof(kQuad)));
+    res_->quad->create();
+    res_->sampler.reset(rhi_->newSampler(QRhiSampler::Linear, QRhiSampler::Linear, QRhiSampler::None,
+                                         QRhiSampler::ClampToEdge, QRhiSampler::ClampToEdge));
+    res_->sampler->create();
+    res_->dummy.reset(rhi_->newTexture(QRhiTexture::R8, QSize(1, 1)));
+    res_->dummy->create();
+    res_->layoutUbuf.reset(rhi_->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(LayerUniforms)));
+    res_->layoutUbuf->create();
+    res_->layoutSrb.reset(rhi_->newShaderResourceBindings());
+    const auto stages = QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage;
+    res_->layoutSrb->setBindings({
+        QRhiShaderResourceBinding::uniformBuffer(0, stages, res_->layoutUbuf.get()),
+        QRhiShaderResourceBinding::sampledTexture(1, QRhiShaderResourceBinding::FragmentStage, res_->dummy.get(),
+                                                  res_->sampler.get()),
+        QRhiShaderResourceBinding::sampledTexture(2, QRhiShaderResourceBinding::FragmentStage, res_->dummy.get(),
+                                                  res_->sampler.get()),
+        QRhiShaderResourceBinding::sampledTexture(3, QRhiShaderResourceBinding::FragmentStage, res_->dummy.get(),
+                                                  res_->sampler.get()),
+    });
+    res_->layoutSrb->create();
+}
+
+Compositor::~Compositor() = default;
+
+void Compositor::ensurePipeline(QRhiRenderTarget* target)
+{
+    QRhiRenderPassDescriptor* rp = target->renderPassDescriptor();
+    const QList<quint32> format = rp->serializedFormat();
+    if (res_->pipeline != nullptr && format == res_->passFormat) return;
+
+    res_->pipeline.reset(rhi_->newGraphicsPipeline());
+    res_->pipeline->setShaderStages({{QRhiShaderStage::Vertex, res_->vs}, {QRhiShaderStage::Fragment, res_->fs}});
+    QRhiVertexInputLayout input;
+    input.setBindings({{2 * sizeof(float)}});
+    input.setAttributes({{0, 0, QRhiVertexInputAttribute::Float2, 0}});
+    res_->pipeline->setVertexInputLayout(input);
+    res_->pipeline->setTopology(QRhiGraphicsPipeline::TriangleStrip);
+    QRhiGraphicsPipeline::TargetBlend blend;
+    blend.enable = true;
+    blend.srcColor = QRhiGraphicsPipeline::One;
+    blend.dstColor = QRhiGraphicsPipeline::OneMinusSrcAlpha;
+    blend.srcAlpha = QRhiGraphicsPipeline::One;
+    blend.dstAlpha = QRhiGraphicsPipeline::OneMinusSrcAlpha;
+    res_->pipeline->setTargetBlends({blend});
+    res_->pipeline->setShaderResourceBindings(res_->layoutSrb.get());
+    res_->pipeline->setRenderPassDescriptor(rp);
+    res_->pipeline->setSampleCount(target->sampleCount());
+    if (!res_->pipeline->create()) throw std::runtime_error("cannot create the compositor pipeline");
+    res_->passFormat = format;
+}
+
+void Compositor::prepare(QRhiResourceUpdateBatch* updates, QRhiRenderTarget* target, std::span<const Layer> layers)
+{
+    ensurePipeline(target);
+    if (!res_->quadUploaded) {
+        updates->uploadStaticBuffer(res_->quad.get(), kQuad.data());
+        res_->quadUploaded = true;
+    }
+
+    const QSize out = target->pixelSize();
+    QMatrix4x4 proj = rhi_->clipSpaceCorrMatrix();
+    proj.ortho(0, static_cast<float>(out.width()), static_cast<float>(out.height()), 0, -1, 1);
+
+    while (slots_.size() < layers.size()) slots_.push_back(std::make_unique<Slot>());
+    active_ = layers.size();
+
+    for (std::size_t i = 0; i < layers.size(); ++i) {
+        const Layer& layer = layers[i];
+        Slot& slot = *slots_[i];
+        slot.visible = layer.frame != nullptr && layer.opacity > 0;
+        if (!slot.visible) continue;
+        const media::DecodedFrame& f = *layer.frame;
+
+        // (Re)create textures when the picture's size or layout changes.
+        const QSize size(f.width, f.height);
+        if (slot.ubuf == nullptr || slot.size != size || slot.layout != f.layout) {
+            const QSize chroma((f.width + 1) / 2, (f.height + 1) / 2);
+            slot.planes[0].reset(rhi_->newTexture(QRhiTexture::R8, size));
+            if (f.layout == media::PlaneLayout::Nv12) {
+                slot.planes[1].reset(rhi_->newTexture(QRhiTexture::RG8, chroma));
+                slot.planes[2].reset();
+            } else {
+                slot.planes[1].reset(rhi_->newTexture(QRhiTexture::R8, chroma));
+                slot.planes[2].reset(rhi_->newTexture(QRhiTexture::R8, chroma));
+            }
+            for (auto& p : slot.planes) {
+                if (p != nullptr && !p->create()) throw std::runtime_error("cannot create a frame texture");
+            }
+            if (slot.ubuf == nullptr) {
+                slot.ubuf.reset(rhi_->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(LayerUniforms)));
+                slot.ubuf->create();
+            }
+            QRhiTexture* v = slot.planes[2] != nullptr ? slot.planes[2].get() : res_->dummy.get();
+            slot.srb.reset(rhi_->newShaderResourceBindings());
+            slot.srb->setBindings({
+                QRhiShaderResourceBinding::uniformBuffer(
+                    0, QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage, slot.ubuf.get()),
+                QRhiShaderResourceBinding::sampledTexture(1, QRhiShaderResourceBinding::FragmentStage,
+                                                          slot.planes[0].get(), res_->sampler.get()),
+                QRhiShaderResourceBinding::sampledTexture(2, QRhiShaderResourceBinding::FragmentStage,
+                                                          slot.planes[1].get(), res_->sampler.get()),
+                QRhiShaderResourceBinding::sampledTexture(3, QRhiShaderResourceBinding::FragmentStage, v,
+                                                          res_->sampler.get()),
+            });
+            slot.srb->create();
+            slot.size = size;
+            slot.layout = f.layout;
+            slot.frame.reset();
+        }
+
+        // Upload only frames the textures do not already hold.
+        if (slot.frame != layer.frame) {
+            const int planeCount = f.layout == media::PlaneLayout::Nv12 ? 2 : 3;
+            for (int p = 0; p < planeCount; ++p) {
+                const int rows = p == 0 ? f.height : (f.height + 1) / 2;
+                const auto bytes = static_cast<qsizetype>(f.strides[p]) * rows;
+                QRhiTextureSubresourceUploadDescription sub;
+                // The frame stays referenced by the slot until the batch has been submitted.
+                sub.setData(QByteArray::fromRawData(reinterpret_cast<const char*>(f.planes[p]), bytes));
+                sub.setDataStride(static_cast<quint32>(f.strides[p]));
+                updates->uploadTexture(slot.planes[p].get(), QRhiTextureUploadEntry(0, 0, sub));
+                uploadedBytes_ += static_cast<std::uint64_t>(bytes);
+            }
+            slot.frame = layer.frame;
+            ++uploadedFrames_;
+        }
+
+        QMatrix4x4 model;
+        const QPointF c = layer.rect.center();
+        model.translate(static_cast<float>(c.x()), static_cast<float>(c.y()));
+        if (layer.rotationDeg != 0) model.rotate(layer.rotationDeg, 0, 0, 1);
+        model.translate(static_cast<float>(-layer.rect.width() / 2), static_cast<float>(-layer.rect.height() / 2));
+        model.scale(static_cast<float>(layer.rect.width()), static_cast<float>(layer.rect.height()));
+        const QMatrix4x4 mvp = proj * model;
+        std::memcpy(slot.uniforms.mvp, mvp.constData(), sizeof(slot.uniforms.mvp));
+        slot.uniforms.params[0] = layer.opacity;
+        slot.uniforms.params[1] = f.layout == media::PlaneLayout::Nv12 ? 1.0f : 0.0f;
+        slot.uniforms.params[2] = f.fullRange ? 1.0f : 0.0f;
+        slot.uniforms.params[3] = f.bt601 ? 1.0f : 0.0f;
+        updates->updateDynamicBuffer(slot.ubuf.get(), 0, sizeof(LayerUniforms), &slot.uniforms);
+    }
+}
+
+void Compositor::draw(QRhiCommandBuffer* cb, QSize outputPixels)
+{
+    if (res_->pipeline == nullptr) return;
+    cb->setGraphicsPipeline(res_->pipeline.get());
+    cb->setViewport(QRhiViewport(0, 0, static_cast<float>(outputPixels.width()), static_cast<float>(outputPixels.height())));
+    const QRhiCommandBuffer::VertexInput vertices(res_->quad.get(), 0);
+    for (std::size_t i = 0; i < active_; ++i) {
+        Slot& slot = *slots_[i];
+        if (!slot.visible) continue;
+        cb->setShaderResources(slot.srb.get());
+        cb->setVertexInput(0, 1, &vertices);
+        cb->draw(4);
+    }
+}
+
+} // namespace camawesome::render

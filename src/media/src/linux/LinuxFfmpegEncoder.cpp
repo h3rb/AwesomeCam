@@ -285,7 +285,9 @@ private:
         ctx->pix_fmt = kind == Kind::Vaapi ? AV_PIX_FMT_VAAPI : AV_PIX_FMT_NV12;
         if (kind == Kind::Vaapi) ctx->hw_frames_ctx = av_buffer_ref(framesRef_);
         if (muxer_->needsGlobalHeader()) ctx->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
-        ctx->gop_size = options_.fps * 2;
+        // A keyframe every second: the editor seeks to any frame by decoding at most one second of video
+        // (decision 0012). Some compression efficiency is traded for that (not measured yet).
+        ctx->gop_size = options_.fps;
         ctx->max_b_frames = 0;
         ctx->bit_rate = options_.bitrate > 0
                             ? options_.bitrate
