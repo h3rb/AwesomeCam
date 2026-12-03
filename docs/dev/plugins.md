@@ -1,0 +1,78 @@
+# Plugins
+
+How effects such as callouts are written in JavaScript, how the host keeps them in a sandbox, and how they reach the screen. Why it is built this way: [decision 0013](../../2nd/decisions/0013%20Plugin%20sandbox.md).
+
+## What a plugin is
+
+A folder with two files:
+
+```
+plugins/callout/
+  manifest.json   name, version, declared parameters, permissions (must be empty for now)
+  main.js         defines render(time, params) and returns shapes
+```
+
+```json
+{
+  "name": "Callout",
+  "version": "0.1.0",
+  "permissions": [],
+  "params": {
+    "text": { "type": "string", "default": "Click here" },
+    "x": { "type": "number", "default": 760 }
+  }
+}
+```
+
+```js
+function render(time, p) {
+  if (time < 0) return [];
+  return [
+    { type: "rect", x: p.x - 100, y: p.y - 30, w: 200, h: 60, radius: 14, fill: "#ffcc33", stroke: "#1b1b1f", strokeWidth: 3 },
+    { type: "text", x: p.x, y: p.y + 12, text: p.text, size: 36, fill: "#1b1b1f", align: "center", bold: true },
+  ];
+}
+```
+
+- `time` is seconds since the clip started on the timeline (negative before it starts). `params` is the instance's parameters merged over the manifest's defaults, frozen.
+- Coordinates are canvas pixels on a 1920 × 1080 canvas, whatever the output size.
+- Shapes: `rect` (`x y w h`, optional `radius`), `ellipse` (`x y w h`), `line` (`x y x2 y2`, `strokeWidth`), `triangle` (`x y x2 y2 x3 y3`), `text` (`x`, baseline `y`, `text`, `size`, `align` left/center/right, `bold`). Every shape takes `fill`, `stroke`, `strokeWidth`, `opacity` and `rotation` (degrees, about the shape's centre). Colours are `#rgb`, `#rrggbb` or `#rrggbbaa`.
+- A call that throws, runs past its time budget, or returns anything but an array of known shapes fails on its own: the host logs it, draws nothing for that instance on that frame and carries on.
+
+The built-in plugins live in `src/plugins/builtin/` and are copied to `plugins/` next to the app at build and install time.
+
+## The sandbox
+
+`plugins::Plugin` (`src/plugins/src/Plugin.cpp`) runs each plugin in its own QuickJS-ng runtime.
+
+| Limit | Default | Where |
+|---|---|---|
+| JavaScript heap | 32 MB | `PluginLimits::memoryBytes` (`JS_SetMemoryLimit`) |
+| JavaScript stack | 256 KB | `PluginLimits::stackBytes` |
+| Time per `render()` call | 8 ms (one frame at 120 Hz) | `PluginLimits::callBudgetMs`, enforced by the interrupt handler |
+| Shapes per call | 2000 | `kMaxShapes` |
+
+- **Nothing outside the runtime is reachable.** The context is created without QuickJS's `std`/`os` modules (`QJS_BUILD_LIBC OFF`), there is no module loader (so `import` fails), and no `print`, timers, `fetch` or `require`. The host reads `manifest.json` and `main.js`; the plugin never can. `tests/plugins/PluginTest.cpp` checks each of these.
+- **Permissions are refused.** A manifest that asks for any permission does not load. When permissions arrive (files, network), each one will be granted by the user and exposed as a narrow host function.
+- **A runtime belongs to one thread.** QuickJS measures stack depth against the thread that created it, so the preview creates and calls its plugins on the render thread only, inside `synchronize()`, while the GUI thread waits.
+
+## Drawing
+
+`render::ShapeRenderer` (`src/render/src/ShapeRenderer.cpp`) draws the shapes after the video layers, in the same render pass.
+
+- Rectangles, ellipses, lines and triangles are one instanced quad each, filled by a signed-distance function in `shaders/shape.frag`, so edges and strokes stay sharp and anti-aliased at any output size. Consecutive non-text shapes go out in one draw call.
+- Text is laid out by Qt (`QPainter`) once per string, size step and colour, cached as a texture, and drawn as a quad. Unused text is dropped after 180 frames.
+
+## Running it
+
+```powershell
+build\windows-msvc-release\camawesome.exe --callouts 50 a.mp4 b.mp4
+build\windows-msvc-release\camawesome.exe --callouts 50 --bench 20 --size 1920x1080 a.mp4 b.mp4 c.mp4 d.mp4
+build\windows-msvc-release\camawesome.exe --callouts 50 --grab shot.png --at 4 a.mp4
+```
+
+`--callouts N` scatters N instances of the built-in Callout over the canvas (seeded, so every run draws the same scene). `--bench` adds a `plugins` line with script time per frame, shape and draw-call counts and failed calls; any failed call fails the gate. `--grab` saves the window at a timeline position and exits.
+
+## Spike 5 result
+
+On REMORSE (60 Hz, Direct3D 11), with four 1080p60 tracks playing underneath: 50 callouts (250 shapes) cost 0.42 ms of script per frame (max 2.3 ms), draw in 100 draw calls, and playback stays at 59.9 fps with no track behind. Details in [decision 0013](../../2nd/decisions/0013%20Plugin%20sandbox.md).

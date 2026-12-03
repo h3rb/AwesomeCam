@@ -175,6 +175,12 @@ void PreviewBench::tick()
             shownPct_.push_back(expected > 0 ? std::min(100.0, 100.0 * static_cast<double>(log.distinctFrames[i]) / expected) : 0);
         }
         uploadMBps_ = static_cast<double>(log.uploadedBytes) / 1e6 / playedSeconds_;
+        pluginMsPerFrame_ = log.pluginSyncs > 0 ? log.pluginMs / static_cast<double>(log.pluginSyncs) : 0;
+        pluginMaxMs_ = log.pluginMaxMs;
+        pluginFailures_ = log.pluginFailures;
+        shapes_ = log.shapes;
+        shapeDrawCalls_ = log.shapeDrawCalls;
+        pluginError_ = log.pluginError;
         phase_ = Jumps;
         phaseStart_ = Clock::now();
         return;
@@ -233,6 +239,16 @@ void PreviewBench::report()
     line(QStringLiteral("            decode %1 ms/frame (average per track), upload %2 MB/s")
              .arg(item_->trackCount() > 0 ? decodeMs / static_cast<double>(item_->trackCount()) : 0, 0, 'f', 2)
              .arg(uploadMBps_, 0, 'f', 0));
+    if (item_->callouts() > 0) {
+        line(QStringLiteral("plugins     %1 callouts: %2 ms of script per frame (max %3), %4 shapes in %5 draw calls, %6 failed calls%7")
+                 .arg(item_->callouts())
+                 .arg(pluginMsPerFrame_, 0, 'f', 2)
+                 .arg(pluginMaxMs_, 0, 'f', 2)
+                 .arg(shapes_)
+                 .arg(shapeDrawCalls_)
+                 .arg(pluginFailures_)
+                 .arg(pluginError_.empty() ? QString() : QStringLiteral(" (%1)").arg(QString::fromStdString(pluginError_))));
+    }
     line(QStringLiteral("scrub       exact frame on every track, then first new picture:"));
     line(QStringLiteral("            random jumps: %1").arg(summary(jumpMs_)));
     line(QStringLiteral("              first picture: %1").arg(summary(jumpFirstMs_)));
@@ -242,7 +258,7 @@ void PreviewBench::report()
     line(QStringLiteral("            keyframe seeks %1 (keyframe shown first %2), decoded forward instead %3, underruns %4")
              .arg(seeks).arg(interim).arg(retargets).arg(underruns));
 
-    const bool playOk = renderFps_ >= 59.0 && notCoveredPct_ < 1.0;
+    const bool playOk = renderFps_ >= 59.0 && notCoveredPct_ < 1.0 && pluginFailures_ == 0;
     const double p95 = std::max({percentile(jumpMs_, 0.95), percentile(shortMs_, 0.95), percentile(stepMs_, 0.95)});
     const bool scrubOk = p95 < 100.0;
     line(QStringLiteral("gate        playback %1 (>= 59 fps presented, tracks behind < 1%); scrub %2 (p95 %3 ms < 100 ms)")

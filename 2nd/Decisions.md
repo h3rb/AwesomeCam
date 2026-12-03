@@ -16,3 +16,4 @@ Numbered, never renumbered. Superseded decisions stay, marked as such.
 | [[decisions/0010 Audio capture and drift correction\|0010]] | Audio capture and drift correction | Accepted |
 | [[decisions/0011 Linux capture pipeline\|0011]] | Linux capture pipeline | Accepted; native gate pending |
 | [[decisions/0012 Timeline preview pipeline\|0012]] | Timeline preview pipeline | Accepted |
+| [[decisions/0013 Plugin sandbox\|0013]] | Plugin sandbox | Accepted |
