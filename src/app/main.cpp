@@ -2,14 +2,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "PreviewBench.hpp"
 #include "PreviewItem.hpp"
+#include "RecorderController.hpp"
 #include "camawesome/core/BuildInfo.hpp"
 
 #include <QCommandLineParser>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickStyle>
 #include <QQuickWindow>
 #include <QString>
+#include <QVariantMap>
+#include <cstdio>
 #include <QTimer>
 
 int main(int argc, char* argv[])
@@ -20,6 +24,9 @@ int main(int argc, char* argv[])
     QGuiApplication::setOrganizationName(QStringLiteral("Entergalactic LC"));
     QGuiApplication::setApplicationVersion(
         QString::fromUtf8(info.version.data(), static_cast<qsizetype>(info.version.size())));
+
+    // Fusion follows the palette set in Main.qml on every platform; the native styles ignore parts of it.
+    QQuickStyle::setStyle(QStringLiteral("Fusion"));
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("CamAwesome. Pass up to four video files to preview them as timeline tracks."));
@@ -43,7 +50,11 @@ int main(int argc, char* argv[])
                                         QStringLiteral("file"));
     const QCommandLineOption atOption(QStringLiteral("at"), QStringLiteral("Timeline position for --grab, in seconds."),
                                       QStringLiteral("seconds"), QStringLiteral("3"));
-    parser.addOptions({hwOption, benchOption, reportOption, sizeOption, calloutsOption, grabOption, atOption});
+    const QCommandLineOption recordOption(QStringLiteral("record"),
+                                          QStringLiteral("Smoke test: record the main display and the default microphone for <seconds> "
+                                                         "through the recorder page, then exit (with --grab: save the window halfway)."),
+                                          QStringLiteral("seconds"));
+    parser.addOptions({hwOption, benchOption, reportOption, sizeOption, calloutsOption, grabOption, atOption, recordOption});
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Video files, one per track."));
     parser.process(app);
 
@@ -73,7 +84,49 @@ int main(int argc, char* argv[])
         QObject::connect(bench, &camawesome::app::PreviewBench::finished, &app, [](int code) { QCoreApplication::exit(code); });
         bench->start();
     }
-    if (parser.isSet(grabOption) && preview != nullptr) {
+    if (parser.isSet(recordOption) && !engine.rootObjects().isEmpty()) {
+        auto* rec = engine.rootObjects().constFirst()->findChild<camawesome::app::RecorderController*>(QStringLiteral("recorder"));
+        if (rec == nullptr) return 1;
+        const int ms = static_cast<int>(parser.value(recordOption).toDouble() * 1000);
+        const QString grab = parser.value(grabOption);
+        QTimer::singleShot(1000, rec, [rec, ms, grab] {
+            QVariantList mics;
+            for (const QVariant& m : rec->microphones()) {
+                if (m.toMap().value(QStringLiteral("isDefault")).toBool()) mics << m.toMap().value(QStringLiteral("id"));
+            }
+            int display = 0;
+            for (const QVariant& d : rec->displays()) {
+                if (d.toMap().value(QStringLiteral("label")).toString().contains(QStringLiteral(", main"))) {
+                    display = d.toMap().value(QStringLiteral("index")).toInt();
+                }
+            }
+            if (!rec->start({{QStringLiteral("target"), QStringLiteral("display")}, {QStringLiteral("display"), display},
+                             {QStringLiteral("fps"), 60}, {QStringLiteral("microphones"), mics}})) {
+                std::fprintf(stderr, "%s\n", rec->message().toUtf8().constData());
+                QCoreApplication::exit(1);
+                return;
+            }
+            if (!grab.isEmpty()) {
+                QTimer::singleShot(ms / 2, rec, [grab] {
+                    for (QWindow* w : QGuiApplication::topLevelWindows()) {
+                        if (auto* qw = qobject_cast<QQuickWindow*>(w)) qw->grabWindow().save(grab);
+                    }
+                });
+            }
+            QTimer::singleShot(ms, rec, [rec] {
+                rec->stop();
+                std::printf("%s\n", rec->message().toUtf8().constData());
+                for (const QVariant& t : rec->tracks()) {
+                    const auto m = t.toMap();
+                    std::printf("  %s %s: %llu frames, %llu dropped, peak %.1f dB\n", m.value(QStringLiteral("kind")).toString().toUtf8().constData(),
+                                m.value(QStringLiteral("title")).toString().toUtf8().constData(), m.value(QStringLiteral("frames")).toULongLong(),
+                                m.value(QStringLiteral("dropped")).toULongLong(), m.value(QStringLiteral("peakDb")).toDouble());
+                }
+                std::fflush(stdout);
+                QCoreApplication::exit(0);
+            });
+        });
+    } else if (parser.isSet(grabOption) && preview != nullptr) {
         const QString file = parser.value(grabOption);
         const double at = parser.value(atOption).toDouble();
         QTimer::singleShot(1500, preview, [preview, at] { preview->seek(at); });
