@@ -1,0 +1,260 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "ProjectController.hpp"
+
+#include "camawesome/media/VideoDecoder.hpp"
+
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSaveFile>
+
+#include <cmath>
+#include <exception>
+#include <string>
+#include <vector>
+
+namespace camawesome::app {
+
+namespace {
+
+QVariant toVariant(const core::Json& j)
+{
+    if (j.is_null()) return QVariant::fromValue(nullptr);
+    // Wrap scalars so QJsonDocument can carry them, then unwrap.
+    const QByteArray text = QByteArray::fromStdString(core::Json{{"v", j}}.dump());
+    return QJsonDocument::fromJson(text).object().value(QStringLiteral("v")).toVariant();
+}
+
+core::Json toJson(const QVariantMap& map)
+{
+    return core::Json::parse(QJsonDocument(QJsonObject::fromVariantMap(map)).toJson(QJsonDocument::Compact).toStdString());
+}
+
+double seconds(core::Micros us)
+{
+    return static_cast<double>(us) / 1e6;
+}
+
+ProjectController::Probe probeWithFfmpeg(const QString& path)
+{
+    // Opening the decoder reads the container header; nothing is decoded.
+    media::DecoderOptions opts;
+    opts.hardware = "none";
+    const auto decoder = media::VideoDecoder::open(path.toStdString(), opts);
+    ProjectController::Probe p;
+    p.seconds = static_cast<double>(decoder->info().durationNs) / 1e9;
+    return p;
+}
+
+} // namespace
+
+ProjectController::ProjectController(QObject* parent) : QObject(parent), prober_(probeWithFfmpeg)
+{
+    core::addTimelineCommands(bus_, project_);
+    bus_.setObserver([this](const std::string&, const std::string&, const core::Json&) {
+        modified_ = true;
+        emit changed();
+    });
+}
+
+QVariantList ProjectController::clips() const
+{
+    QVariantList out;
+    for (std::size_t t = 0; t < project_.tracks.size(); ++t) {
+        const auto& track = project_.tracks[t];
+        if (track.kind != "video") continue;
+        for (const auto& c : track.clips) {
+            const core::Media* m = project_.findMedia(c.media);
+            if (m == nullptr || !m->video) continue;
+            out.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(c.id)},
+                                   {QStringLiteral("path"), QString::fromStdString(m->path)},
+                                   {QStringLiteral("track"), static_cast<int>(t)},
+                                   {QStringLiteral("start"), seconds(c.start)},
+                                   {QStringLiteral("in"), seconds(c.in)},
+                                   {QStringLiteral("duration"), seconds(c.duration)}});
+        }
+    }
+    return out;
+}
+
+QVariantList ProjectController::tracks() const
+{
+    QVariantList out;
+    for (const auto& track : project_.tracks) {
+        QVariantList clips;
+        for (const auto& c : track.clips) {
+            const core::Media* m = project_.findMedia(c.media);
+            clips.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(c.id)},
+                                     {QStringLiteral("name"), m != nullptr ? QFileInfo(QString::fromStdString(m->path)).fileName() : QString()},
+                                     {QStringLiteral("start"), seconds(c.start)},
+                                     {QStringLiteral("duration"), seconds(c.duration)}});
+        }
+        out.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(track.id)},
+                               {QStringLiteral("name"), QString::fromStdString(track.name)},
+                               {QStringLiteral("kind"), QString::fromStdString(track.kind)},
+                               {QStringLiteral("clips"), clips}});
+    }
+    return out;
+}
+
+double ProjectController::duration() const
+{
+    return seconds(project_.duration());
+}
+
+QString ProjectController::undoText() const
+{
+    return QString::fromStdString(bus_.undoLabel());
+}
+
+QString ProjectController::redoText() const
+{
+    return QString::fromStdString(bus_.redoLabel());
+}
+
+void ProjectController::setError(const QString& e)
+{
+    if (e == error_) return;
+    error_ = e;
+    emit errorChanged();
+}
+
+QVariant ProjectController::run(const QString& name, const QVariantMap& params)
+{
+    try {
+        const core::Json result = bus_.execute(name.toStdString(), toJson(params));
+        setError({});
+        return toVariant(result);
+    } catch (const std::exception& e) {
+        setError(QString::fromUtf8(e.what()));
+        return {};
+    }
+}
+
+void ProjectController::undo()
+{
+    if (!bus_.canUndo()) return;
+    bus_.undo();
+    setError({});
+}
+
+void ProjectController::redo()
+{
+    if (!bus_.canRedo()) return;
+    bus_.redo();
+    setError({});
+}
+
+bool ProjectController::addFiles(const QStringList& paths)
+{
+    QStringList failures;
+    bus_.beginGroup(paths.size() == 1 ? "Add " + QFileInfo(paths.front()).fileName().toStdString()
+                                      : "Add " + std::to_string(paths.size()) + " files");
+    for (const QString& given : paths) {
+        const QString path = QFileInfo(given).absoluteFilePath(); // projects keep absolute paths
+        Probe probe;
+        try {
+            probe = prober_(path);
+        } catch (const std::exception& e) {
+            failures << QStringLiteral("%1: %2").arg(QFileInfo(path).fileName(), QString::fromUtf8(e.what()));
+            continue;
+        }
+        const QVariant media = run(QStringLiteral("media.add"), {{QStringLiteral("path"), path},
+                                                                 {QStringLiteral("duration"), probe.seconds},
+                                                                 {QStringLiteral("video"), probe.video},
+                                                                 {QStringLiteral("audio"), probe.audio}});
+        const QVariant track = media.isValid() ? run(QStringLiteral("track.add"), {{QStringLiteral("name"), QFileInfo(path).completeBaseName()}})
+                                               : QVariant();
+        const QVariant clip = track.isValid() ? run(QStringLiteral("clip.add"), {{QStringLiteral("track"), track.toMap().value(QStringLiteral("id"))},
+                                                                                 {QStringLiteral("media"), media.toMap().value(QStringLiteral("id"))},
+                                                                                 {QStringLiteral("start"), 0}})
+                                              : QVariant();
+        if (!clip.isValid()) failures << QStringLiteral("%1: %2").arg(QFileInfo(path).fileName(), error_);
+    }
+    bus_.endGroup();
+    setError(failures.join(QLatin1Char('\n')));
+    return failures.isEmpty();
+}
+
+bool ProjectController::addUrls(const QList<QUrl>& urls)
+{
+    QStringList paths;
+    for (const QUrl& u : urls) paths << (u.isLocalFile() ? u.toLocalFile() : u.toString());
+    return addFiles(paths);
+}
+
+bool ProjectController::splitAt(double at)
+{
+    const auto t = static_cast<core::Micros>(std::llround(at * 1e6));
+    std::vector<std::string> under;
+    for (const auto& track : project_.tracks)
+        for (const auto& c : track.clips)
+            if (t - c.start >= core::kMinClip && c.end() - t >= core::kMinClip) under.push_back(c.id);
+    if (under.empty()) {
+        setError(tr("No clip runs under the playhead."));
+        return false;
+    }
+    bool ok = true;
+    bus_.beginGroup("Split at playhead");
+    for (const auto& id : under) {
+        ok = run(QStringLiteral("clip.split"), {{QStringLiteral("clip"), QString::fromStdString(id)}, {QStringLiteral("at"), at}}).isValid() && ok;
+    }
+    bus_.endGroup();
+    return ok;
+}
+
+void ProjectController::newProject()
+{
+    project_ = core::Project{};
+    bus_.clearHistory();
+    modified_ = false;
+    filePath_.clear();
+    setError({});
+    emit changed();
+}
+
+bool ProjectController::save(const QString& path)
+{
+    QSaveFile f(path);
+    if (!f.open(QIODevice::WriteOnly)) {
+        setError(tr("Could not write %1: %2").arg(path, f.errorString()));
+        return false;
+    }
+    const std::string text = project_.toJson().dump(2) + "\n";
+    f.write(text.data(), static_cast<qint64>(text.size()));
+    if (!f.commit()) {
+        setError(tr("Could not write %1: %2").arg(path, f.errorString()));
+        return false;
+    }
+    modified_ = false;
+    filePath_ = path;
+    setError({});
+    emit changed();
+    return true;
+}
+
+bool ProjectController::load(const QString& path)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) {
+        setError(tr("Could not open %1: %2").arg(path, f.errorString()));
+        return false;
+    }
+    try {
+        core::Project loaded = core::Project::fromJson(core::Json::parse(f.readAll().toStdString()));
+        project_ = std::move(loaded);
+    } catch (const std::exception& e) {
+        setError(tr("%1 is not a project CamAwesome can open: %2").arg(QFileInfo(path).fileName(), QString::fromUtf8(e.what())));
+        return false;
+    }
+    bus_.clearHistory();
+    modified_ = false;
+    filePath_ = path;
+    setError({});
+    emit changed();
+    return true;
+}
+
+} // namespace camawesome::app
