@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "GlobalShortcut.hpp"
 #include "PreviewBench.hpp"
+#include "ProjectController.hpp"
 #include "PreviewItem.hpp"
 #include "RecordTray.hpp"
 #include "RecorderController.hpp"
@@ -78,8 +79,13 @@ int main(int argc, char* argv[])
                                                  QStringLiteral("Smoke test: run the 3-2-1 countdown on the main screen, save it to <file> "
                                                                 "mid-count, print how long it took and exit."),
                                                  QStringLiteral("file"));
+    const QCommandLineOption editTestOption(QStringLiteral("edit-test"),
+                                            QStringLiteral("Smoke test: split the first clip at 2 s, move its second half to 6 s, "
+                                                           "save the project to <file>, open it again and print each step (with "
+                                                           "--grab, the window is saved after the edits)."),
+                                            QStringLiteral("file"));
     parser.addOptions({hwOption, benchOption, reportOption, sizeOption, calloutsOption, grabOption, atOption, recordOption,
-                       regionTestOption, hotkeyTestOption, countdownTestOption});
+                       regionTestOption, hotkeyTestOption, countdownTestOption, editTestOption});
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Video files, one per track."));
     parser.process(app);
 
@@ -100,6 +106,35 @@ int main(int argc, char* argv[])
                         ? nullptr
                         : engine.rootObjects().constFirst()->findChild<camawesome::app::PreviewItem*>(QStringLiteral("preview"));
     if (preview != nullptr) preview->setCallouts(parser.value(calloutsOption).toInt());
+    if (parser.isSet(editTestOption) && !engine.rootObjects().isEmpty()) {
+        auto* project = engine.rootObjects().constFirst()->findChild<camawesome::app::ProjectController*>(QStringLiteral("project"));
+        if (project == nullptr) return 1;
+        const QString file = parser.value(editTestOption);
+        const bool exitAfter = !parser.isSet(grabOption);
+        QTimer::singleShot(800, project, [project, file, exitAfter] {
+            const auto step = [project](const char* what, bool ok) {
+                std::printf("%-26s %s  clips %lld, %.3f s, undo \"%s\"%s%s\n", what, ok ? "ok    " : "failed", static_cast<long long>(project->clips().size()),
+                            project->duration(), project->undoText().toUtf8().constData(), project->error().isEmpty() ? "" : "  error: ",
+                            project->error().toUtf8().constData());
+            };
+            step("opened", project->duration() > 0);
+            step("split at 2 s", project->splitAt(2.0));
+            const QString right = project->clips().size() > 1 ? project->clips()[1].toMap().value(QStringLiteral("id")).toString() : QString();
+            step("move right half to 6 s",
+                 project->run(QStringLiteral("clip.move"), {{QStringLiteral("clip"), right}, {QStringLiteral("start"), 6.0}}).isValid());
+            step("move onto the left half", !project->run(QStringLiteral("clip.move"), {{QStringLiteral("clip"), right}, {QStringLiteral("start"), 1.0}}).isValid());
+            project->undo();
+            step("undo the move", true);
+            project->redo();
+            step("redo the move", true);
+            step("save", project->save(file));
+            project->newProject();
+            step("new project", project->clips().isEmpty());
+            step("open the saved project", project->load(file));
+            std::fflush(stdout);
+            if (exitAfter) QCoreApplication::exit(project->clips().size() == 4 ? 0 : 1);
+        });
+    }
     if (parser.isSet(benchOption) && !engine.rootObjects().isEmpty()) {
         if (preview == nullptr) return 1;
         camawesome::app::PreviewBench::Options opts;
