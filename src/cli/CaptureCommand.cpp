@@ -1,0 +1,659 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+// `camawesome-cli capture`: records the screen and measures the pipeline (spike 2's pass/fail bench).
+// `camawesome-cli pattern`: a window that changes every vsync, so the bench can tell drops from idle.
+#include "CaptureCommand.hpp"
+
+#include "camawesome/capture/Capture.hpp"
+#include "camawesome/capture/FrameStats.hpp"
+#include "camawesome/media/VideoEncoder.hpp"
+
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <mutex>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+#ifdef _WIN32
+#    include <windows.h>
+#    include <d3d11_1.h>
+#    include <dxgi1_2.h>
+#    include <dwmapi.h>
+#    include <pdh.h>
+#    include <winrt/base.h>
+#endif
+
+namespace camawesome::cli {
+
+namespace cap = camawesome::capture;
+namespace med = camawesome::media;
+
+namespace {
+
+struct Args {
+    bool list = false;
+    int display = 0;
+    std::uintptr_t window = 0;
+    cap::Rect region;
+    int fps = 120;
+    double seconds = 10.0;
+    std::string out;
+    std::string codec = "h264";
+    std::string encoder = "auto";
+    std::int64_t bitrate = 0;
+    int width = 0;
+    int height = 0;
+    bool pattern = false;
+    bool synthetic = false;
+    bool recordInput = false;
+    bool drawCursor = false;
+    bool gate = false;
+    std::string json;
+    std::string timestamps;
+};
+
+// "1,2,3,4" or "1920x1080" -> integers; throws on anything else.
+std::vector<int> parseInts(const std::string& text, char sep, std::size_t count, const char* what)
+{
+    std::vector<int> out;
+    std::stringstream in(text);
+    std::string part;
+    while (std::getline(in, part, sep)) {
+        out.push_back(std::stoi(part));
+    }
+    if (out.size() != count) {
+        throw std::runtime_error(what);
+    }
+    return out;
+}
+
+std::optional<Args> parse(const std::vector<std::string>& argv)
+{
+    Args a;
+    for (std::size_t i = 0; i < argv.size(); ++i) {
+        const std::string& k = argv[i];
+        const auto next = [&]() -> std::string {
+            if (i + 1 >= argv.size()) {
+                throw std::runtime_error("missing value for " + k);
+            }
+            return argv[++i];
+        };
+        if (k == "--list") a.list = true;
+        else if (k == "--display") a.display = std::stoi(next());
+        else if (k == "--window") a.window = static_cast<std::uintptr_t>(std::stoull(next(), nullptr, 0));
+        else if (k == "--region") {
+            const auto v = parseInts(next(), ',', 4, "--region takes x,y,w,h");
+            a.region = {v[0], v[1], v[2], v[3]};
+        }
+        else if (k == "--fps") a.fps = std::stoi(next());
+        else if (k == "--seconds") a.seconds = std::stod(next());
+        else if (k == "--out") a.out = next();
+        else if (k == "--codec") a.codec = next();
+        else if (k == "--encoder") a.encoder = next();
+        else if (k == "--bitrate") a.bitrate = std::stoll(next());
+        else if (k == "--size") {
+            const auto v = parseInts(next(), 'x', 2, "--size takes WxH");
+            a.width = v[0];
+            a.height = v[1];
+        }
+        else if (k == "--pattern") a.pattern = true;
+        else if (k == "--synthetic") a.synthetic = true;
+        else if (k == "--input") a.recordInput = true;
+        else if (k == "--draw-cursor") a.drawCursor = true;
+        else if (k == "--gate") { a.gate = true; a.pattern = true; }
+        else if (k == "--json") a.json = next();
+        else if (k == "--timestamps") a.timestamps = next();
+        else throw std::runtime_error("unknown option " + k);
+    }
+    return a;
+}
+
+void printUsage()
+{
+    std::cout <<
+        "Usage: camawesome-cli capture [options]\n"
+        "  --list                 list displays and windows\n"
+        "  --display N            capture display N (default 0)\n"
+        "  --window HWND          capture a window instead\n"
+        "  --region x,y,w,h       crop inside the target\n"
+        "  --fps N                maximum frame rate (default 120)\n"
+        "  --seconds S            duration (default 10)\n"
+        "  --out FILE             encode to FILE (.mkv recommended); omit to measure capture only\n"
+        "  --codec h264|hevc      --encoder auto|nvenc|amf|mf   --bitrate BPS   --size WxH\n"
+        "  --pattern              show a test pattern that changes every vsync (needed for drop counts)\n"
+        "  --synthetic            skip the compositor: feed the encoder at --fps from a scrolling screenshot\n"
+        "  --input                record cursor and clicks to FILE.input.jsonl (capture.input.jsonl without --out)\n"
+        "  --draw-cursor          burn the cursor into the video\n"
+        "  --gate                 spike 2 pass/fail check (implies --pattern); exit code 1 on fail\n"
+        "  --json FILE            write the measurements as JSON\n";
+}
+
+#ifdef _WIN32
+
+// Spike 2 pass gate (dev plan, "What to tackle first"). Thresholds are guesses until tuned.
+constexpr double kGateMaxMissedPercent = 0.5;
+constexpr double kGateMaxCpuPercent = 10.0;
+constexpr double kGateMinFpsRatio = 0.97;
+
+// Process CPU time as a share of the whole machine.
+class CpuMeter {
+public:
+    CpuMeter() { start_ = sample(); wallStart_ = std::chrono::steady_clock::now(); }
+    [[nodiscard]] double percentOfMachine() const
+    {
+        const double cpu = static_cast<double>(sample() - start_) / 1e7;
+        const double wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - wallStart_).count();
+        SYSTEM_INFO si;
+        GetSystemInfo(&si);
+        return wall > 0 ? 100.0 * cpu / wall / si.dwNumberOfProcessors : 0.0;
+    }
+    [[nodiscard]] double coresUsed() const
+    {
+        SYSTEM_INFO si;
+        GetSystemInfo(&si);
+        return percentOfMachine() * si.dwNumberOfProcessors / 100.0;
+    }
+
+private:
+    static std::uint64_t sample()
+    {
+        FILETIME c, e, k, u;
+        GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u);
+        const auto v = [](FILETIME f) { return (static_cast<std::uint64_t>(f.dwHighDateTime) << 32) | f.dwLowDateTime; };
+        return v(k) + v(u);
+    }
+    std::uint64_t start_;
+    std::chrono::steady_clock::time_point wallStart_;
+};
+
+// GPU engine utilisation from the same counters Task Manager reads. Capture work done for us inside
+// dwm.exe is not attributed to our process, so the system-wide totals are reported too.
+class GpuMeter {
+public:
+    GpuMeter()
+    {
+        if (PdhOpenQueryW(nullptr, 0, &query_) != ERROR_SUCCESS) {
+            return;
+        }
+        PdhAddEnglishCounterW(query_, L"\\GPU Engine(*)\\Utilization Percentage", 0, &counter_);
+        PdhCollectQueryData(query_);
+        pid_ = "pid_" + std::to_string(GetCurrentProcessId()) + "_";
+        thread_ = std::thread([this] { loop(); });
+    }
+    ~GpuMeter()
+    {
+        stop_ = true;
+        if (thread_.joinable()) thread_.join();
+        if (query_) PdhCloseQuery(query_);
+    }
+    // engine type -> average percent, for "self" and "system"
+    [[nodiscard]] std::map<std::string, double> averages(bool self) const
+    {
+        std::lock_guard lock(mutex_);
+        std::map<std::string, double> out;
+        if (samples_ == 0) return out;
+        for (const auto& [k, v] : (self ? self_ : system_)) out[k] = v / samples_;
+        return out;
+    }
+
+private:
+    void loop()
+    {
+        while (!stop_) {
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+            if (PdhCollectQueryData(query_) != ERROR_SUCCESS) continue;
+            DWORD bytes = 0, count = 0;
+            PdhGetFormattedCounterArrayA(counter_, PDH_FMT_DOUBLE, &bytes, &count, nullptr);
+            std::vector<std::byte> buf(bytes);
+            auto* items = reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_A*>(buf.data());
+            if (PdhGetFormattedCounterArrayA(counter_, PDH_FMT_DOUBLE, &bytes, &count, items) != ERROR_SUCCESS) continue;
+            std::map<std::string, double> self, system;
+            for (DWORD i = 0; i < count; ++i) {
+                const std::string name = items[i].szName;
+                const auto at = name.find("engtype_");
+                if (at == std::string::npos) continue;
+                const std::string type = name.substr(at + 8);
+                system[type] += items[i].FmtValue.doubleValue;
+                if (name.rfind(pid_, 0) == 0) self[type] += items[i].FmtValue.doubleValue;
+            }
+            std::lock_guard lock(mutex_);
+            for (const auto& [k, v] : self) self_[k] += v;
+            for (const auto& [k, v] : system) system_[k] += v;
+            ++samples_;
+        }
+    }
+    PDH_HQUERY query_ = nullptr;
+    PDH_HCOUNTER counter_ = nullptr;
+    std::string pid_;
+    std::atomic<bool> stop_{false};
+    std::thread thread_;
+    mutable std::mutex mutex_;
+    std::map<std::string, double> self_, system_;
+    int samples_ = 0;
+};
+
+// Runs `camawesome-cli pattern` as a child so its rendering cost stays out of our CPU numbers.
+class PatternProcess {
+public:
+    PatternProcess(int display, double seconds)
+    {
+        wchar_t exe[MAX_PATH];
+        GetModuleFileNameW(nullptr, exe, MAX_PATH);
+        std::wstring cmd = L"\"" + std::wstring(exe) + L"\" pattern --display " + std::to_wstring(display) +
+                           L" --seconds " + std::to_wstring(static_cast<int>(seconds) + 5);
+        STARTUPINFOW si{sizeof(si)};
+        if (CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi_)) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1500)); // window up and presenting
+        }
+    }
+    ~PatternProcess()
+    {
+        if (pi_.hProcess) {
+            TerminateProcess(pi_.hProcess, 0);
+            CloseHandle(pi_.hProcess);
+            CloseHandle(pi_.hThread);
+        }
+    }
+
+private:
+    PROCESS_INFORMATION pi_{};
+};
+
+std::string jsonEscape(const std::string& s)
+{
+    std::string o;
+    for (char c : s) {
+        if (c == '"' || c == '\\') o += '\\';
+        if (static_cast<unsigned char>(c) >= 0x20) o += c;
+    }
+    return o;
+}
+
+void writeInput(const std::string& path, const std::vector<cap::InputEvent>& events, std::int64_t originNs,
+                const cap::Rect& display)
+{
+    std::ofstream f(path, std::ios::binary);
+    // Times are microseconds from the first video frame, matching the video's timestamps.
+    f << "{\"format\":\"camawesome-input/0\",\"originX\":" << display.x << ",\"originY\":" << display.y
+      << ",\"width\":" << display.width << ",\"height\":" << display.height << "}\n";
+    static const char* kTypes[] = {"move", "down", "up", "wheel"};
+    for (const auto& e : events) {
+        f << "{\"t\":" << (e.timestampNs - originNs) / 1000 << ",\"e\":\"" << kTypes[static_cast<int>(e.type)]
+          << "\",\"x\":" << e.x << ",\"y\":" << e.y;
+        if (e.button) f << ",\"b\":" << e.button;
+        if (e.wheelDelta) f << ",\"w\":" << e.wheelDelta;
+        f << "}\n";
+    }
+}
+
+// Copies one real frame of the display, then replays it scrolling sideways at a fixed rate.
+// Isolates the convert+encode half of the pipeline from the compositor's refresh limit.
+void runSynthetic(cap::ScreenCapture& capture, const cap::CaptureOptions& opts, const Args& a,
+                  const std::function<void(const cap::VideoFrame&)>& sink)
+{
+    auto* device = static_cast<ID3D11Device*>(capture.device());
+    winrt::com_ptr<ID3D11DeviceContext> ctx;
+    device->GetImmediateContext(ctx.put());
+    winrt::com_ptr<ID3D11Texture2D> base, src;
+    std::mutex m;
+    std::condition_variable cv;
+    capture.start(opts, [&](const cap::VideoFrame& f) {
+        std::lock_guard lock(m);
+        if (base) return;
+        D3D11_TEXTURE2D_DESC d{};
+        static_cast<ID3D11Texture2D*>(f.texture)->GetDesc(&d);
+        d.Usage = D3D11_USAGE_DEFAULT;
+        d.BindFlags = 0;
+        d.MiscFlags = 0;
+        d.CPUAccessFlags = 0;
+        device->CreateTexture2D(&d, nullptr, base.put());
+        device->CreateTexture2D(&d, nullptr, src.put());
+        ctx->CopyResource(base.get(), static_cast<ID3D11Texture2D*>(f.texture));
+        cv.notify_one();
+    });
+    {
+        std::unique_lock lock(m);
+        if (!cv.wait_for(lock, std::chrono::seconds(5), [&] { return base != nullptr; })) {
+            throw std::runtime_error("no frame from the display within 5 s");
+        }
+    }
+    capture.stop();
+
+    D3D11_TEXTURE2D_DESC d{};
+    base->GetDesc(&d);
+    const HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+    const std::int64_t periodNs = 1'000'000'000LL / a.fps;
+    const std::int64_t start = cap::monotonicNowNs();
+    std::int64_t next = start;
+    std::uint64_t index = 0;
+    while (cap::monotonicNowNs() - start < static_cast<std::int64_t>(a.seconds * 1e9)) {
+        next += periodNs;
+        const auto waitNs = next - cap::monotonicNowNs();
+        if (waitNs > 0) {
+            LARGE_INTEGER due;
+            due.QuadPart = -(waitNs / 100);
+            SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE);
+            WaitForSingleObject(timer, 1000);
+        }
+        const UINT shift = static_cast<UINT>((index * 8) % d.Width); // 8 px per frame: steady full-frame motion
+        D3D11_BOX left{shift, 0, 0, d.Width, d.Height, 1};
+        D3D11_BOX right{0, 0, 0, shift, d.Height, 1};
+        ctx->CopySubresourceRegion(src.get(), 0, 0, 0, 0, base.get(), 0, &left);
+        if (shift > 0) ctx->CopySubresourceRegion(src.get(), 0, d.Width - shift, 0, 0, base.get(), 0, &right);
+
+        cap::VideoFrame f;
+        f.timestampNs = cap::monotonicNowNs();
+        f.index = index++;
+        f.width = static_cast<int>(d.Width);
+        f.height = static_cast<int>(d.Height);
+        f.texture = src.get();
+        f.crop = {0, 0, f.width, f.height};
+        sink(f);
+    }
+    CloseHandle(timer);
+}
+
+int runCapture(const Args& a)
+{
+    if (a.list) {
+        for (const auto& d : cap::listDisplays()) {
+            std::cout << "display " << d.index << ": " << d.name << " " << d.bounds.width << "x" << d.bounds.height
+                      << " at " << d.bounds.x << "," << d.bounds.y << ", " << d.refreshHz << " Hz"
+                      << (d.primary ? ", primary" : "") << "\n";
+        }
+        for (const auto& w : cap::listWindows()) {
+            std::cout << "window 0x" << std::hex << w.nativeHandle << std::dec << ": " << w.title << "\n";
+        }
+        return 0;
+    }
+
+    auto capture = cap::createScreenCapture();
+    if (!capture) {
+        std::cerr << "screen capture is not supported on this system\n";
+        return 1;
+    }
+    const auto displays = cap::listDisplays();
+    if (a.display < 0 || a.display >= static_cast<int>(displays.size())) {
+        std::cerr << "no display " << a.display << " (see --list)\n";
+        return 2;
+    }
+    const auto& display = displays[static_cast<std::size_t>(a.display)];
+
+    cap::CaptureOptions opts;
+    opts.kind = a.window ? cap::TargetKind::Window : cap::TargetKind::Display;
+    opts.displayIndex = a.display;
+    opts.window = a.window;
+    opts.region = a.region;
+    opts.maxFps = a.fps;
+    opts.drawCursor = a.drawCursor;
+
+    // What ends up in the video: the region, else the window, else the whole display.
+    cap::Rect area = display.bounds;
+    if (a.window) {
+        RECT r{};
+        DwmGetWindowAttribute(reinterpret_cast<HWND>(a.window), DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r));
+        area = {r.left, r.top, r.right - r.left, r.bottom - r.top};
+    }
+    if (!a.region.empty()) area = a.region;
+    const std::string sourceName = a.synthetic ? "synthetic" : a.window ? "window" : "display " + std::to_string(a.display);
+
+    const double refresh = a.synthetic || display.refreshHz <= 0 ? a.fps : display.refreshHz;
+    const double expectedFps = std::min<double>(a.fps, refresh);
+    cap::FrameStats stats(refresh, a.fps);
+
+    std::unique_ptr<med::VideoEncoder> encoder;
+    if (!a.out.empty()) {
+        encoder = med::createHardwareEncoder();
+        if (!encoder) {
+            std::cerr << "this build has no hardware encoder (configure with -DCAMAWESOME_WITH_FFMPEG=ON)\n";
+            return 1;
+        }
+        med::EncoderOptions eo;
+        eo.path = a.out;
+        eo.width = a.width ? a.width : area.width;
+        eo.height = a.height ? a.height : area.height;
+        eo.fps = a.fps;
+        eo.codec = a.codec;
+        eo.encoder = a.encoder;
+        eo.bitrate = a.bitrate;
+        encoder->open(eo, capture->device());
+    }
+
+    std::unique_ptr<cap::InputRecorder> input;
+    if (a.recordInput) {
+        input = cap::createInputRecorder();
+        if (input) input->start();
+    }
+
+    std::optional<PatternProcess> pattern;
+    if (a.pattern && !a.synthetic) pattern.emplace(a.display, a.seconds);
+
+    std::mutex statsMutex;
+    std::int64_t firstNs = -1;
+    double submitMsTotal = 0;
+    std::uint64_t submitCount = 0;
+    std::vector<std::pair<std::int64_t, bool>> delivered;
+    const auto sink = [&](const cap::VideoFrame& f) {
+        std::lock_guard lock(statsMutex);
+        const bool keep = stats.accept(f.timestampNs);
+        if (!a.timestamps.empty()) delivered.emplace_back(f.timestampNs, keep);
+        if (!keep) return;
+        if (firstNs < 0) firstNs = f.timestampNs;
+        if (encoder) {
+            const auto t0 = cap::monotonicNowNs();
+            encoder->submit(f);
+            submitMsTotal += static_cast<double>(cap::monotonicNowNs() - t0) / 1e6;
+            ++submitCount;
+        }
+    };
+
+    GpuMeter gpu;
+    CpuMeter cpu;
+    if (a.synthetic) {
+        runSynthetic(*capture, opts, a, sink);
+    } else {
+        capture->start(opts, sink);
+        std::this_thread::sleep_for(std::chrono::duration<double>(a.seconds));
+        capture->stop();
+    }
+    const double cpuPercent = cpu.percentOfMachine();
+    const double cores = cpu.coresUsed();
+    const auto gpuSelf = gpu.averages(true);
+    const auto gpuSystem = gpu.averages(false);
+    pattern.reset();
+    if (encoder) encoder->finish();
+    if (input) {
+        input->stop();
+        writeInput((a.out.empty() ? std::string("capture") : a.out) + ".input.jsonl", input->drain(), firstNs, display.bounds);
+    }
+
+    if (!a.timestamps.empty()) {
+        std::ofstream t(a.timestamps, std::ios::binary);
+        for (const auto& [ns, kept] : delivered) t << ns << (kept ? " k\n" : " s\n");
+    }
+    const auto s = stats.summary();
+    const auto es = encoder ? encoder->stats() : med::EncoderStats{};
+    // Lost = holes in the recording (no source frame for an output slot) plus frames a busy encoder refused.
+    const double expectedFrames = static_cast<double>(s.kept + s.lost);
+    const double lostPercent = expectedFrames > 0
+        ? 100.0 * static_cast<double>(s.lost + es.droppedBusy) / expectedFrames
+        : 100.0;
+    const double fpsRatio = s.averageFps / expectedFps;
+    const bool pass = lostPercent < kGateMaxMissedPercent && cpuPercent < kGateMaxCpuPercent && fpsRatio >= kGateMinFpsRatio;
+
+    std::ostringstream gpuText;
+    for (const auto& [k, v] : gpuSelf) gpuText << " " << k << "=" << v << "%";
+    gpuText << " | system:";
+    for (const auto& [k, v] : gpuSystem) gpuText << " " << k << "=" << v << "%";
+
+    std::cout << "source      " << sourceName << " "
+              << area.width << "x" << area.height << ", display " << display.refreshHz << " Hz, target " << a.fps
+              << " fps, expected " << expectedFps << " fps\n"
+              << "frames      delivered " << s.delivered << ", kept " << s.kept << ", skipped by pacing " << s.skipped
+              << ", source misses " << s.missed << " (" << s.missedPercent << "%), lost " << s.lost << "\n"
+              << "rate        " << s.averageFps << " fps over " << s.durationS << " s; interval p50 " << s.intervalP50Ms
+              << " ms, p99 " << s.intervalP99Ms << " ms, max " << s.intervalMaxMs << " ms\n";
+    if (encoder) {
+        std::cout << "encoder     " << es.encoderName << ": " << es.packets << " packets, " << es.droppedBusy
+                  << " dropped (busy), " << (s.durationS > 0 ? es.bytes * 8 / s.durationS / 1e6 : 0) << " Mbit/s, "
+                  << "GPU submit " << (submitCount ? submitMsTotal / submitCount : 0) << " ms/frame avg\n";
+    }
+    std::cout << "cpu         " << cpuPercent << "% of machine (" << cores << " cores)\n"
+              << "gpu         self:" << gpuText.str() << "\n";
+    if (a.gate) {
+        std::cout << "gate        " << (pass ? "PASS" : "FAIL") << " (lost " << lostPercent << "% < "
+                  << kGateMaxMissedPercent << "%, cpu " << cpuPercent << "% < " << kGateMaxCpuPercent << "%, fps "
+                  << fpsRatio * 100 << "% of expected >= " << kGateMinFpsRatio * 100 << "%)\n";
+    }
+
+    if (!a.json.empty()) {
+        std::ofstream j(a.json, std::ios::binary);
+        const auto map = [](const std::map<std::string, double>& m) {
+            std::ostringstream o;
+            o << "{";
+            bool first = true;
+            for (const auto& [k, v] : m) { o << (first ? "" : ",") << "\"" << jsonEscape(k) << "\":" << v; first = false; }
+            return o.str() + "}";
+        };
+        j << "{\"source\":\"" << sourceName << "\",\"width\":" << area.width
+          << ",\"height\":" << area.height << ",\"refreshHz\":" << display.refreshHz << ",\"targetFps\":" << a.fps
+          << ",\"expectedFps\":" << expectedFps << ",\"delivered\":" << s.delivered << ",\"kept\":" << s.kept
+          << ",\"skipped\":" << s.skipped << ",\"missed\":" << s.missed << ",\"lost\":" << s.lost << ",\"averageFps\":" << s.averageFps
+          << ",\"durationS\":" << s.durationS << ",\"intervalP50Ms\":" << s.intervalP50Ms << ",\"intervalP99Ms\":"
+          << s.intervalP99Ms << ",\"intervalMaxMs\":" << s.intervalMaxMs << ",\"encoder\":\""
+          << jsonEscape(es.encoderName) << "\",\"encoderDropped\":" << es.droppedBusy << ",\"bytes\":" << es.bytes
+          << ",\"lostPercent\":" << lostPercent << ",\"cpuPercent\":" << cpuPercent << ",\"cpuCores\":" << cores
+          << ",\"gpuSelf\":" << map(gpuSelf) << ",\"gpuSystem\":" << map(gpuSystem)
+          << ",\"pass\":" << (pass ? "true" : "false") << "}\n";
+    }
+    return a.gate && !pass ? 1 : 0;
+}
+
+// Test pattern: a borderless topmost window over a quarter of the display that changes colour and moves a
+// bar every vsync. Esc closes it.
+int runPattern(const std::vector<std::string>& argv)
+{
+    int displayIndex = 0;
+    double seconds = 60;
+    for (std::size_t i = 0; i + 1 < argv.size(); i += 2) {
+        if (argv[i] == "--display") displayIndex = std::stoi(argv[i + 1]);
+        else if (argv[i] == "--seconds") seconds = std::stod(argv[i + 1]);
+    }
+    const auto displays = cap::listDisplays();
+    if (displayIndex < 0 || displayIndex >= static_cast<int>(displays.size())) return 2;
+    const auto b = displays[static_cast<std::size_t>(displayIndex)].bounds;
+
+    WNDCLASSW wc{};
+    wc.lpfnWndProc = [](HWND h, UINT m, WPARAM w, LPARAM l) -> LRESULT {
+        if (m == WM_KEYDOWN && w == VK_ESCAPE) { PostQuitMessage(0); return 0; }
+        if (m == WM_DESTROY) { PostQuitMessage(0); return 0; }
+        return DefWindowProcW(h, m, w, l);
+    };
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = L"CamAwesomePattern";
+    RegisterClassW(&wc);
+    const int w = b.width / 2, h = b.height / 2;
+    const HWND hwnd = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, L"CamAwesome test pattern", WS_POPUP | WS_VISIBLE,
+                                      b.x + b.width / 4, b.y + b.height / 4, w, h, nullptr, nullptr, wc.hInstance, nullptr);
+
+    winrt::com_ptr<ID3D11Device> device;
+    winrt::com_ptr<ID3D11DeviceContext> ctx;
+    D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, device.put(), nullptr, ctx.put());
+    winrt::com_ptr<IDXGIFactory2> factory;
+    CreateDXGIFactory1(IID_PPV_ARGS(factory.put()));
+    DXGI_SWAP_CHAIN_DESC1 sd{};
+    sd.Width = static_cast<UINT>(w);
+    sd.Height = static_cast<UINT>(h);
+    sd.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    sd.SampleDesc.Count = 1;
+    sd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    sd.BufferCount = 2;
+    sd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+    winrt::com_ptr<IDXGISwapChain1> swap;
+    winrt::check_hresult(factory->CreateSwapChainForHwnd(device.get(), hwnd, &sd, nullptr, nullptr, swap.put()));
+    const auto ctx1 = ctx.as<ID3D11DeviceContext1>();
+
+    const auto end = std::chrono::steady_clock::now() + std::chrono::duration<double>(seconds);
+    std::uint64_t n = 0;
+    MSG msg{};
+    while (std::chrono::steady_clock::now() < end) {
+        while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+            if (msg.message == WM_QUIT) return 0;
+            DispatchMessageW(&msg);
+        }
+        winrt::com_ptr<ID3D11Texture2D> back;
+        swap->GetBuffer(0, IID_PPV_ARGS(back.put()));
+        winrt::com_ptr<ID3D11RenderTargetView> rtv;
+        device->CreateRenderTargetView(back.get(), nullptr, rtv.put());
+        const float t = static_cast<float>(n % 240) / 240.0f;
+        const float bg[4] = {t, 0.3f, 1.0f - t, 1.0f};
+        const float fg[4] = {1, 1, 1, 1};
+        ctx1->ClearView(rtv.get(), bg, nullptr, 0);
+        const LONG x = static_cast<LONG>((n * 7) % static_cast<std::uint64_t>(w));
+        const D3D11_RECT bar{x, 0, x + 24, h};
+        ctx1->ClearView(rtv.get(), fg, &bar, 1);
+        // Not vsynced: a windowed swap chain paces to the primary display's refresh, which would cap a
+        // 120 Hz secondary at 60. Presenting unthrottled guarantees new content at every composition; the
+        // flip-model queue blocks Present once it is full, so this does not spin.
+        swap->Present(0, 0);
+        ++n;
+    }
+    return 0;
+}
+
+#endif // _WIN32
+
+std::vector<std::string> rest(int argc, char** argv)
+{
+    return std::vector<std::string>(argv + 2, argv + argc);
+}
+
+} // namespace
+
+int runCaptureCommand(int argc, char** argv)
+{
+    try {
+        const auto args = rest(argc, argv);
+        if (!args.empty() && (args[0] == "--help" || args[0] == "-h")) {
+            printUsage();
+            return 0;
+        }
+#ifdef _WIN32
+        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); // physical pixels
+        return runCapture(*parse(args));
+#else
+        (void)parse(args);
+        std::cerr << "capture is not implemented on this platform yet\n";
+        return 1;
+#endif
+    } catch (const std::exception& e) {
+        std::cerr << "capture: " << e.what() << "\n";
+        return 1;
+    }
+}
+
+int runPatternCommand(int argc, char** argv)
+{
+#ifdef _WIN32
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    try {
+        return runPattern(rest(argc, argv));
+    } catch (const std::exception& e) {
+        std::cerr << "pattern: " << e.what() << "\n";
+        return 1;
+    }
+#else
+    (void)argc;
+    (void)argv;
+    return 1;
+#endif
+}
+
+} // namespace camawesome::cli

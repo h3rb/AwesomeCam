@@ -50,6 +50,20 @@ The script syncs the tree to `~/src/CamAwesome` inside the distro and builds the
 
 WSL2 proves the Linux build compiles, links and passes unit tests. It does **not** validate capture: WSLg has no xdg-desktop-portal ScreenCast or real GPU encode path. Capture work needs a real Ubuntu or Debian machine.
 
+## FFmpeg (Windows)
+
+Recording to a file needs an LGPL **shared** FFmpeg build. `scriptsetch-ffmpeg.ps1` downloads the pinned build (BtbN, FFmpeg 9.1 branch, SHA-256 checked) to `third_party/ffmpeg` (git-ignored). To use another build, point `FFMPEG_ROOT` at a folder with `include`, `lib` and `bin`.
+
+```powershell
+scriptsetch-ffmpeg.ps1
+```
+
+```powershell
+scriptsuild.ps1 -Preset windows-msvc-release -ConfigureArgs "-DCAMAWESOME_WITH_FFMPEG=ON"
+```
+
+The build copies FFmpeg's DLLs next to `camawesome-cli.exe`. Without FFmpeg, `camawesome-cli capture` still measures capture but cannot write a file. Capture pipeline and the bench: [capture.md](capture.md).
+
 ## Options
 
 | Option | Default | Effect |
@@ -58,7 +72,7 @@ WSL2 proves the Linux build compiles, links and passes unit tests. It does **not
 | `CAMAWESOME_VERSION_SUFFIX` | empty | Pre-release suffix, e.g. `-beta.1` |
 | `CAMAWESOME_BUILD_APP` | `ON` | Off builds without Qt |
 | `CAMAWESOME_BUILD_TESTS` | `ON` | |
-| `CAMAWESOME_WITH_FFMPEG` | `OFF` | Links FFmpeg (LGPL shared build). Windows: set `FFMPEG_ROOT` |
+| `CAMAWESOME_WITH_FFMPEG` | `OFF` | Links FFmpeg (LGPL shared build) for hardware encoding. Windows: `third_party/ffmpeg` or `FFMPEG_ROOT` (below) |
 | `CAMAWESOME_WARNINGS_AS_ERRORS` | `OFF` | On in CI and release builds |
 
 ## Packaging
