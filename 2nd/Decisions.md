@@ -13,3 +13,4 @@ Numbered, never renumbered. Superseded decisions stay, marked as such.
 | [[decisions/0007 Release, signing and update standards\|0007]] | Release, signing and update standards | Accepted (signing provider pending) |
 | [[decisions/0008 GPL-3.0-or-later with CLA Assistant\|0008]] | GPL-3.0-or-later with CLA Assistant | Accepted |
 | [[decisions/0009 Windows capture and encode pipeline\|0009]] | Windows capture and encode pipeline | Accepted for 30/60 fps; 120 fps pending |
+| [[decisions/0010 Audio capture and drift correction\|0010]] | Audio capture and drift correction | Accepted |

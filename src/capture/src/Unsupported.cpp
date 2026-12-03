@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Placeholder for platforms without a capture backend yet. Linux (portal + PipeWire) replaces this in spike 3.
+#include "camawesome/capture/Audio.hpp"
 #include "camawesome/capture/Capture.hpp"
 
 #include <chrono>
@@ -12,6 +13,8 @@ std::vector<WindowInfo> listWindows() { return {}; }
 bool captureSupported() { return false; }
 std::unique_ptr<ScreenCapture> createScreenCapture() { return nullptr; }
 std::unique_ptr<InputRecorder> createInputRecorder() { return nullptr; }
+std::vector<AudioDeviceInfo> listAudioDevices() { return {}; }
+std::unique_ptr<AudioCapture> createAudioCapture(const std::string&) { return nullptr; }
 
 std::int64_t monotonicNowNs()
 {

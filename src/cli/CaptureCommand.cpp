@@ -4,8 +4,10 @@
 // `camawesome-cli pattern`: a window that changes every vsync, so the bench can tell drops from idle.
 #include "CaptureCommand.hpp"
 
+#include "camawesome/capture/Audio.hpp"
 #include "camawesome/capture/Capture.hpp"
 #include "camawesome/capture/FrameStats.hpp"
+#include "camawesome/media/Recording.hpp"
 #include "camawesome/media/VideoEncoder.hpp"
 
 #include <atomic>
@@ -57,6 +59,13 @@ struct Args {
     bool gate = false;
     std::string json;
     std::string timestamps;
+    std::vector<std::string> mics;
+    bool systemAudio = false;
+    std::string systemDevice = "default-system";
+    std::string audioCodec = "flac";
+    bool driftCorrection = true;
+    bool noVideo = false;
+    std::string audioTimestamps;
 };
 
 // "1,2,3,4" or "1920x1080" -> integers; throws on anything else.
@@ -107,9 +116,16 @@ std::optional<Args> parse(const std::vector<std::string>& argv)
         else if (k == "--synthetic") a.synthetic = true;
         else if (k == "--input") a.recordInput = true;
         else if (k == "--draw-cursor") a.drawCursor = true;
-        else if (k == "--gate") { a.gate = true; a.pattern = true; }
+        else if (k == "--gate") { a.gate = true; a.pattern = true; } // no pattern without video, see runCapture
         else if (k == "--json") a.json = next();
         else if (k == "--timestamps") a.timestamps = next();
+        else if (k == "--mic") a.mics.push_back(next());
+        else if (k == "--system-audio") a.systemAudio = true;
+        else if (k == "--system-device") { a.systemAudio = true; a.systemDevice = next(); }
+        else if (k == "--audio-codec") a.audioCodec = next();
+        else if (k == "--no-drift-correction") a.driftCorrection = false;
+        else if (k == "--no-video") a.noVideo = true;
+        else if (k == "--audio-timestamps") a.audioTimestamps = next();
         else throw std::runtime_error("unknown option " + k);
     }
     return a;
@@ -119,7 +135,7 @@ void printUsage()
 {
     std::cout <<
         "Usage: camawesome-cli capture [options]\n"
-        "  --list                 list displays and windows\n"
+        "  --list                 list displays, windows and audio devices\n"
         "  --display N            capture display N (default 0)\n"
         "  --window HWND          capture a window instead\n"
         "  --region x,y,w,h       crop inside the target\n"
@@ -131,7 +147,15 @@ void printUsage()
         "  --synthetic            skip the compositor: feed the encoder at --fps from a scrolling screenshot\n"
         "  --input                record cursor and clicks to FILE.input.jsonl (capture.input.jsonl without --out)\n"
         "  --draw-cursor          burn the cursor into the video\n"
-        "  --gate                 spike 2 pass/fail check (implies --pattern); exit code 1 on fail\n"
+        "  --mic NAME             record a microphone on its own track (repeatable). NAME: default-mic, an\n"
+        "                         id, or part of a name from --list\n"
+        "  --system-audio         record what the default output device plays, on its own track\n"
+        "  --system-device NAME   ...from another output device\n"
+        "  --audio-codec C        flac (default, lossless), aac or opus\n"
+        "  --no-drift-correction  trust the sound cards' clocks (shows how far they drift)\n"
+        "  --no-video             audio only: long drift runs without gigabytes of video\n"
+        "  --audio-timestamps P   log every audio packet to P.N.txt (time, arrival, frames, device position)\n"
+        "  --gate                 pass/fail check (implies --pattern with video); exit code 1 on fail\n"
         "  --json FILE            write the measurements as JSON\n";
 }
 
@@ -360,6 +384,32 @@ void runSynthetic(cap::ScreenCapture& capture, const cap::CaptureOptions& opts, 
     CloseHandle(timer);
 }
 
+void printAudio(const med::AudioTrackStats& t, double frameMs)
+{
+    const double uncorrected30 = t.deviceDriftPpm * 1e-6 * 1800.0 * 1000.0;
+    std::cout << "audio       " << t.title << (t.system ? " [system]" : "") << ": " << t.inputRate << " Hz "
+              << t.inputChannels << " ch -> " << t.codec << ", " << t.packets << " packets, " << t.durationS
+              << " s, peak " << t.peakDb << " dBFS, rms " << t.rmsDb << " dBFS\n"
+              << "            clock ";
+    if (t.driftSpanS > 0) {
+        std::cout << t.deviceDriftPpm << " ppm (by arrival " << t.arrivalDriftPpm << " ppm) over " << t.driftSpanS
+                  << " s: " << uncorrected30 << " ms per 30 min uncorrected\n";
+    } else {
+        std::cout << "not measured (lost data or quiet periods)\n";
+    }
+    std::cout << "            sync error max " << t.sync.maxWindowErrorMs << " ms averaged, " << t.sync.maxErrorMs
+              << " ms per packet, last " << t.sync.lastWindowErrorMs << " ms (one frame = " << frameMs << " ms)\n"
+              << "            lead-in/gaps " << t.sync.silenceInserted << " samples, gaps filled " << t.sync.gapsFilled
+              << ", overlaps trimmed " << t.sync.overlapsTrimmed << ", quiet fills " << t.silenceFills
+              << ", discontinuities " << t.discontinuities << ", queue drops " << t.queueDrops
+              << (t.error.empty() ? "" : ", ERROR " + t.error) << "\n";
+}
+
+bool audioPasses(const med::AudioTrackStats& t, double frameMs)
+{
+    return t.error.empty() && t.queueDrops == 0 && t.sync.maxWindowErrorMs < frameMs && (t.system || t.packets > 0);
+}
+
 int runCapture(const Args& a)
 {
     if (a.list) {
@@ -371,20 +421,29 @@ int runCapture(const Args& a)
         for (const auto& w : cap::listWindows()) {
             std::cout << "window 0x" << std::hex << w.nativeHandle << std::dec << ": " << w.title << "\n";
         }
+        for (const auto& d : cap::listAudioDevices()) {
+            std::cout << (d.system ? "output " : "mic    ") << d.name << ", " << d.sampleRate << " Hz " << d.channels
+                      << " ch" << (d.isDefault ? ", default" : "") << "\n       " << d.id << "\n";
+        }
         return 0;
     }
+    if (a.noVideo && a.out.empty()) {
+        std::cerr << "--no-video needs --out\n";
+        return 2;
+    }
+    const bool video = !a.noVideo;
 
-    auto capture = cap::createScreenCapture();
-    if (!capture) {
+    auto capture = video ? cap::createScreenCapture() : nullptr;
+    if (video && !capture) {
         std::cerr << "screen capture is not supported on this system\n";
         return 1;
     }
     const auto displays = cap::listDisplays();
-    if (a.display < 0 || a.display >= static_cast<int>(displays.size())) {
+    if (video && (a.display < 0 || a.display >= static_cast<int>(displays.size()))) {
         std::cerr << "no display " << a.display << " (see --list)\n";
         return 2;
     }
-    const auto& display = displays[static_cast<std::size_t>(a.display)];
+    const cap::DisplayInfo display = video ? displays[static_cast<std::size_t>(a.display)] : cap::DisplayInfo{};
 
     cap::CaptureOptions opts;
     opts.kind = a.window ? cap::TargetKind::Window : cap::TargetKind::Display;
@@ -402,28 +461,48 @@ int runCapture(const Args& a)
         area = {r.left, r.top, r.right - r.left, r.bottom - r.top};
     }
     if (!a.region.empty()) area = a.region;
-    const std::string sourceName = a.synthetic ? "synthetic" : a.window ? "window" : "display " + std::to_string(a.display);
+    const std::string sourceName = !video ? "none" : a.synthetic ? "synthetic" : a.window ? "window" : "display " + std::to_string(a.display);
 
     const double refresh = a.synthetic || display.refreshHz <= 0 ? a.fps : display.refreshHz;
     const double expectedFps = std::min<double>(a.fps, refresh);
+    const double frameMs = 1000.0 / a.fps; // audio may drift less than one frame at the requested rate
     cap::FrameStats stats(refresh, a.fps);
 
-    std::unique_ptr<med::VideoEncoder> encoder;
+    // One file, one track per source, all timed from the same origin.
+    std::unique_ptr<med::Recording> recording;
+    med::VideoEncoder* encoder = nullptr;
+    std::vector<std::unique_ptr<cap::AudioCapture>> audio;
+    std::vector<med::AudioTrackEncoder*> tracks;
     if (!a.out.empty()) {
-        encoder = med::createHardwareEncoder();
-        if (!encoder) {
-            std::cerr << "this build has no hardware encoder (configure with -DCAMAWESOME_WITH_FFMPEG=ON)\n";
+        recording = med::createRecording(a.out);
+        if (!recording) {
+            std::cerr << "this build has no encoder (configure with -DCAMAWESOME_WITH_FFMPEG=ON)\n";
             return 1;
         }
-        med::EncoderOptions eo;
-        eo.path = a.out;
-        eo.width = a.width ? a.width : area.width;
-        eo.height = a.height ? a.height : area.height;
-        eo.fps = a.fps;
-        eo.codec = a.codec;
-        eo.encoder = a.encoder;
-        eo.bitrate = a.bitrate;
-        encoder->open(eo, capture->device());
+        if (video) {
+            med::EncoderOptions eo;
+            eo.width = a.width ? a.width : area.width;
+            eo.height = a.height ? a.height : area.height;
+            eo.fps = a.fps;
+            eo.codec = a.codec;
+            eo.encoder = a.encoder;
+            eo.bitrate = a.bitrate;
+            encoder = &recording->addVideo(eo, capture->device());
+        }
+        std::vector<std::string> sources = a.mics;
+        if (a.systemAudio) sources.push_back(a.systemDevice);
+        for (const auto& id : sources) {
+            auto ac = cap::createAudioCapture(id);
+            med::AudioTrackOptions to;
+            to.title = ac->device().name;
+            to.codec = a.audioCodec;
+            to.driftCorrection = a.driftCorrection;
+            tracks.push_back(&recording->addAudio(to, ac->format(), ac->device().system));
+            audio.push_back(std::move(ac));
+        }
+    } else if (!a.mics.empty() || a.systemAudio) {
+        std::cerr << "audio needs --out\n";
+        return 2;
     }
 
     std::unique_ptr<cap::InputRecorder> input;
@@ -433,7 +512,7 @@ int runCapture(const Args& a)
     }
 
     std::optional<PatternProcess> pattern;
-    if (a.pattern && !a.synthetic) pattern.emplace(a.display, a.seconds);
+    if (video && a.pattern && !a.synthetic) pattern.emplace(a.display, a.seconds);
 
     std::mutex statsMutex;
     std::int64_t firstNs = -1;
@@ -456,22 +535,45 @@ int runCapture(const Args& a)
 
     GpuMeter gpu;
     CpuMeter cpu;
-    if (a.synthetic) {
+    std::vector<std::unique_ptr<std::ofstream>> packetLogs;
+    for (std::size_t i = 0; i < audio.size(); ++i) {
+        std::ofstream* log = nullptr;
+        if (!a.audioTimestamps.empty()) {
+            packetLogs.push_back(std::make_unique<std::ofstream>(a.audioTimestamps + "." + std::to_string(i) + ".txt", std::ios::binary));
+            log = packetLogs.back().get();
+        }
+        audio[i]->start([track = tracks[i], log](const cap::AudioPacket& p) {
+            if (log) {
+                *log << p.timestampNs << " " << p.arrivalNs << " " << p.frames << " " << p.devicePosition
+                     << (p.discontinuity ? " d\n" : "\n");
+            }
+            track->submit(p);
+        });
+    }
+    const std::int64_t originNs = cap::monotonicNowNs();
+    if (recording) recording->start(originNs);
+    if (!video) {
+        std::this_thread::sleep_for(std::chrono::duration<double>(a.seconds));
+    } else if (a.synthetic) {
         runSynthetic(*capture, opts, a, sink);
     } else {
         capture->start(opts, sink);
         std::this_thread::sleep_for(std::chrono::duration<double>(a.seconds));
         capture->stop();
     }
+    for (auto& ac : audio) ac->stop();
+    const std::int64_t endNs = cap::monotonicNowNs();
     const double cpuPercent = cpu.percentOfMachine();
     const double cores = cpu.coresUsed();
     const auto gpuSelf = gpu.averages(true);
     const auto gpuSystem = gpu.averages(false);
     pattern.reset();
-    if (encoder) encoder->finish();
+    if (recording) recording->finish(endNs);
     if (input) {
         input->stop();
-        writeInput((a.out.empty() ? std::string("capture") : a.out) + ".input.jsonl", input->drain(), firstNs, display.bounds);
+        // Times relative to the recording's origin (or the first frame without a file), like the tracks.
+        writeInput((a.out.empty() ? std::string("capture") : a.out) + ".input.jsonl", input->drain(),
+                   recording ? originNs : firstNs, display.bounds);
     }
 
     if (!a.timestamps.empty()) {
@@ -486,31 +588,45 @@ int runCapture(const Args& a)
         ? 100.0 * static_cast<double>(s.lost + es.droppedBusy) / expectedFrames
         : 100.0;
     const double fpsRatio = s.averageFps / expectedFps;
-    const bool pass = lostPercent < kGateMaxMissedPercent && cpuPercent < kGateMaxCpuPercent && fpsRatio >= kGateMinFpsRatio;
+    const bool videoPass = !video || (lostPercent < kGateMaxMissedPercent && fpsRatio >= kGateMinFpsRatio);
+    std::vector<med::AudioTrackStats> audioStats;
+    bool audioPass = true;
+    for (const auto* t : tracks) {
+        audioStats.push_back(t->stats());
+        audioPass = audioPass && audioPasses(audioStats.back(), frameMs);
+    }
+    const bool pass = videoPass && audioPass && cpuPercent < kGateMaxCpuPercent;
 
     std::ostringstream gpuText;
     for (const auto& [k, v] : gpuSelf) gpuText << " " << k << "=" << v << "%";
     gpuText << " | system:";
     for (const auto& [k, v] : gpuSystem) gpuText << " " << k << "=" << v << "%";
 
-    std::cout << "source      " << sourceName << " "
-              << area.width << "x" << area.height << ", display " << display.refreshHz << " Hz, target " << a.fps
-              << " fps, expected " << expectedFps << " fps\n"
-              << "frames      delivered " << s.delivered << ", kept " << s.kept << ", skipped by pacing " << s.skipped
-              << ", source misses " << s.missed << " (" << s.missedPercent << "%), lost " << s.lost << "\n"
-              << "rate        " << s.averageFps << " fps over " << s.durationS << " s; interval p50 " << s.intervalP50Ms
-              << " ms, p99 " << s.intervalP99Ms << " ms, max " << s.intervalMaxMs << " ms\n";
+    if (video) {
+        std::cout << "source      " << sourceName << " "
+                  << area.width << "x" << area.height << ", display " << display.refreshHz << " Hz, target " << a.fps
+                  << " fps, expected " << expectedFps << " fps\n"
+                  << "frames      delivered " << s.delivered << ", kept " << s.kept << ", skipped by pacing " << s.skipped
+                  << ", source misses " << s.missed << " (" << s.missedPercent << "%), lost " << s.lost << "\n"
+                  << "rate        " << s.averageFps << " fps over " << s.durationS << " s; interval p50 " << s.intervalP50Ms
+                  << " ms, p99 " << s.intervalP99Ms << " ms, max " << s.intervalMaxMs << " ms\n";
+    }
     if (encoder) {
         std::cout << "encoder     " << es.encoderName << ": " << es.packets << " packets, " << es.droppedBusy
                   << " dropped (busy), " << (s.durationS > 0 ? es.bytes * 8 / s.durationS / 1e6 : 0) << " Mbit/s, "
                   << "GPU submit " << (submitCount ? submitMsTotal / submitCount : 0) << " ms/frame avg\n";
     }
+    for (const auto& t : audioStats) printAudio(t, frameMs);
     std::cout << "cpu         " << cpuPercent << "% of machine (" << cores << " cores)\n"
               << "gpu         self:" << gpuText.str() << "\n";
     if (a.gate) {
-        std::cout << "gate        " << (pass ? "PASS" : "FAIL") << " (lost " << lostPercent << "% < "
-                  << kGateMaxMissedPercent << "%, cpu " << cpuPercent << "% < " << kGateMaxCpuPercent << "%, fps "
-                  << fpsRatio * 100 << "% of expected >= " << kGateMinFpsRatio * 100 << "%)\n";
+        std::cout << "gate        " << (pass ? "PASS" : "FAIL") << " (";
+        if (video) {
+            std::cout << "lost " << lostPercent << "% < " << kGateMaxMissedPercent << "%, fps " << fpsRatio * 100
+                      << "% of expected >= " << kGateMinFpsRatio * 100 << "%, ";
+        }
+        if (!tracks.empty()) std::cout << "audio sync under " << frameMs << " ms on every track: " << (audioPass ? "yes" : "no") << ", ";
+        std::cout << "cpu " << cpuPercent << "% < " << kGateMaxCpuPercent << "%)\n";
     }
 
     if (!a.json.empty()) {
@@ -522,6 +638,21 @@ int runCapture(const Args& a)
             for (const auto& [k, v] : m) { o << (first ? "" : ",") << "\"" << jsonEscape(k) << "\":" << v; first = false; }
             return o.str() + "}";
         };
+        std::ostringstream tracksJson;
+        for (std::size_t i = 0; i < audioStats.size(); ++i) {
+            const auto& t = audioStats[i];
+            tracksJson << (i ? "," : "") << "{\"title\":\"" << jsonEscape(t.title) << "\",\"system\":" << (t.system ? "true" : "false")
+                       << ",\"codec\":\"" << t.codec << "\",\"inputRate\":" << t.inputRate << ",\"inputChannels\":" << t.inputChannels
+                       << ",\"packets\":" << t.packets << ",\"durationS\":" << t.durationS << ",\"peakDb\":" << t.peakDb
+                       << ",\"rmsDb\":" << t.rmsDb << ",\"deviceDriftPpm\":" << t.deviceDriftPpm << ",\"arrivalDriftPpm\":"
+                       << t.arrivalDriftPpm << ",\"driftSpanS\":" << t.driftSpanS << ",\"maxWindowErrorMs\":"
+                       << t.sync.maxWindowErrorMs << ",\"maxErrorMs\":" << t.sync.maxErrorMs << ",\"lastWindowErrorMs\":"
+                       << t.sync.lastWindowErrorMs << ",\"silenceInserted\":" << t.sync.silenceInserted << ",\"gapsFilled\":"
+                       << t.sync.gapsFilled << ",\"overlapsTrimmed\":" << t.sync.overlapsTrimmed << ",\"silenceFills\":"
+                       << t.silenceFills << ",\"discontinuities\":" << t.discontinuities << ",\"queueDrops\":" << t.queueDrops
+                       << ",\"driftCorrection\":" << (a.driftCorrection ? "true" : "false") << ",\"error\":\""
+                       << jsonEscape(t.error) << "\"}";
+        }
         j << "{\"source\":\"" << sourceName << "\",\"width\":" << area.width
           << ",\"height\":" << area.height << ",\"refreshHz\":" << display.refreshHz << ",\"targetFps\":" << a.fps
           << ",\"expectedFps\":" << expectedFps << ",\"delivered\":" << s.delivered << ",\"kept\":" << s.kept
@@ -531,6 +662,7 @@ int runCapture(const Args& a)
           << jsonEscape(es.encoderName) << "\",\"encoderDropped\":" << es.droppedBusy << ",\"bytes\":" << es.bytes
           << ",\"lostPercent\":" << lostPercent << ",\"cpuPercent\":" << cpuPercent << ",\"cpuCores\":" << cores
           << ",\"gpuSelf\":" << map(gpuSelf) << ",\"gpuSystem\":" << map(gpuSystem)
+          << ",\"audio\":[" << tracksJson.str() << "]"
           << ",\"pass\":" << (pass ? "true" : "false") << "}\n";
     }
     return a.gate && !pass ? 1 : 0;

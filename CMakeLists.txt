@@ -48,7 +48,7 @@ if(CAMAWESOME_WITH_FFMPEG)
     if(WIN32 AND NOT FFMPEG_ROOT AND EXISTS "${PROJECT_SOURCE_DIR}/third_party/ffmpeg/include")
         set(FFMPEG_ROOT "${PROJECT_SOURCE_DIR}/third_party/ffmpeg" CACHE PATH "FFmpeg shared build")
     endif()
-    find_package(FFmpeg REQUIRED COMPONENTS avcodec avformat avutil)
+    find_package(FFmpeg REQUIRED COMPONENTS avcodec avformat avutil swresample)
 endif()
 
 add_subdirectory(src/core)

@@ -10,6 +10,8 @@ Windows.Graphics.Capture ──BGRA texture──▶ D3D11 video processor ─�
 Raw Input ──cursor and clicks──▶ <file>.input.jsonl
 ```
 
+Microphones and system audio go into the same file on their own tracks: [audio.md](audio.md).
+
 - Frames never leave the GPU. The capture device is created with video support and shared with FFmpeg, so the colour conversion and the encoder read the capture texture directly.
 - The cursor is **not** drawn into the video by default. It is recorded as data with the same clock as the frames (QPC), so the editor can draw, enlarge, smooth or hide it and drive auto-zoom from clicks. `--draw-cursor` burns it in instead.
 - Region capture crops on the GPU in the video processor. Window capture follows window resizes; the output size stays fixed and the window is scaled to fit.
@@ -23,7 +25,7 @@ Raw Input ──cursor and clicks──▶ <file>.input.jsonl
 | `src/capture/include/camawesome/capture/Capture.hpp` | Platform-neutral interface: displays, windows, `ScreenCapture`, `InputRecorder` |
 | `src/capture/src/win/` | Windows backends: `WgcCapture.cpp`, `RawInputRecorder.cpp` |
 | `src/capture/src/Unsupported.cpp` | Stub for platforms without a backend. Linux (portal and PipeWire) replaces it in spike 3 |
-| `src/media/` | `VideoEncoder` interface; `win/D3D11FfmpegEncoder.cpp` needs `CAMAWESOME_WITH_FFMPEG=ON` |
+| `src/media/` | `VideoEncoder` interface; `win/D3D11FfmpegEncoder.cpp` needs `CAMAWESOME_WITH_FFMPEG=ON`. `Recording` puts video and audio tracks in one file ([audio.md](audio.md)) |
 | `src/cli/CaptureCommand.cpp` | `camawesome-cli capture` bench and `camawesome-cli pattern` test window |
 
 ## Measuring
