@@ -7,7 +7,7 @@ The app's Record tab: what a person uses to make a recording, and the code behin
 1. Pick the screen: a display, a region of a display, a window, or none (audio and webcam only), and the frame rate (30, 60 or 120). For a region, "Choose region…" covers the display; drag a rectangle (Esc or a right click cancels). Recording with no region chosen opens the picker first and starts once you let go.
 2. Tick the microphones to record. Each goes on its own track, named after the device. The default microphone starts ticked.
 3. Optionally record what the speakers play (its own track) and a webcam (its own video track).
-4. Record (or Ctrl+Shift+R), then Stop. The window stays responsive while the file is closed ("Saving…"). Files go to `Videos/CamAwesome` by default, named `Recording <date> <time>.mkv`; the folder is remembered. MKV keeps track names and survives crashes best; MP4 is offered for players that need it.
+4. Record (or Ctrl+Shift+R, which works from any application on Windows), then Stop. The window stays responsive while the file is closed ("Saving…"). Files go to `Videos/CamAwesome` by default, named `Recording <date> <time>.mkv`; the folder is remembered. MKV keeps track names and survives crashes best; MP4 is offered for players that need it.
 5. "Open in preview" loads the recording in the Preview tab.
 
 While recording, each track shows frames written and dropped, or how loud it has been. If the app or the computer stops mid-recording, the next start shows a banner: the file plays already, and Repair gives it its length and seek index (the cut-off original is kept as `<name>.cut-off.mkv`).
@@ -19,6 +19,7 @@ While recording, each track shows frames written and dropped, or how loud it has
 | `src/recorder/` | `recorder::Session`: one recording (screen, webcam, microphones, system audio, cursor data) on `capture` and `media`. `findUnfinished()`, `recoverUnfinished()`. Qt-free |
 | `src/app/RecorderController.*` | The Record tab's model: device lists, start/stop, live track status, unfinished recordings |
 | `src/app/qml/RecorderPage.qml` | The Record tab |
+| `src/app/GlobalShortcut.*` | QML `GlobalShortcut`: a shortcut that fires while other applications have focus (Windows `RegisterHotKey`; elsewhere `registered` is false and the window `Shortcut` takes over) |
 | `src/app/qml/RegionPicker.qml` | Full-screen overlay to drag a region; reports it in the display's physical pixels, sizes rounded down to even (4:2:0) and at least 16 px |
 
 - **Unfinished marker:** `Session::start()` writes `<file>.recording` before the first byte of the recording and `stop()` removes it. A marker left behind means the writer never closed the file. A marker whose file does not exist is removed when found.
@@ -38,3 +39,9 @@ build\windows-msvc-release\camawesome.exe --region-test picker.png
 ```
 
 Opens the region picker on the main display, selects 640 × 360 logical pixels at (200, 150), saves the overlay, prints the region in physical pixels (250,188,800,450 at 125 % scaling) and exits. Records nothing.
+
+```powershell
+build\windows-msvc-release\camawesome.exe --hotkey-test
+```
+
+Checks the record hotkey registered, presses Ctrl+Shift+F24 system-wide through `SendInput` and reports whether it arrived. Records nothing.
