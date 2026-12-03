@@ -11,6 +11,8 @@ The app's Record tab: what a person uses to make a recording, and the code behin
 5. Record (or Ctrl+Shift+R, which works from any application on Windows), then Stop. The window stays responsive while the file is closed ("Saving…"). Files go to `Videos/CamAwesome` by default, named `Recording <date> <time>.mkv`; the folder is remembered. MKV keeps track names and survives crashes best; MP4 is offered for players that need it.
 6. "Open in preview" loads the recording in the Preview tab.
 
+The notification-area icon is a grey ring when idle and a red dot while recording, with the elapsed time in its tooltip. Clicking it shows the window, and its menu starts or stops a recording or quits. Quitting mid-recording still closes the file properly.
+
 While recording, each track shows frames written and dropped, or how loud it has been. If the app or the computer stops mid-recording, the next start shows a banner: the file plays already, and Repair gives it its length and seek index (the cut-off original is kept as `<name>.cut-off.mkv`).
 
 ## Code
@@ -21,6 +23,7 @@ While recording, each track shows frames written and dropped, or how loud it has
 | `src/app/RecorderController.*` | The Record tab's model: device lists, start/stop, live track status, unfinished recordings |
 | `src/app/qml/RecorderPage.qml` | The Record tab |
 | `src/app/GlobalShortcut.*` | QML `GlobalShortcut`: a shortcut that fires while other applications have focus (Windows `RegisterHotKey`; elsewhere `registered` is false and the window `Shortcut` takes over) |
+| `src/app/RecordTray.*` | QML `RecordTray`: the notification-area icon (`QSystemTrayIcon`, so the app runs on `QApplication` and links Qt Widgets). `available` is false on desktops without a tray |
 | `src/app/qml/Countdown.qml` | The 3-2-1 overlay; closes, then waits 200 ms before `finished` so the count is not captured |
 | `src/app/qml/RegionPicker.qml` | Full-screen overlay to drag a region; reports it in the display's physical pixels, sizes rounded down to even (4:2:0) and at least 16 px |
 
@@ -46,7 +49,7 @@ Opens the region picker on the main display, selects 640 × 360 logical pixels a
 build\windows-msvc-release\camawesome.exe --hotkey-test
 ```
 
-Checks the record hotkey registered, presses Ctrl+Shift+F24 system-wide through `SendInput` and reports whether it arrived. Records nothing.
+Checks the record hotkey registered and the tray icon is shown, presses Ctrl+Shift+F24 system-wide through `SendInput` and reports whether it arrived. Records nothing.
 
 ```powershell
 build\windows-msvc-release\camawesome.exe --countdown-test count.png
