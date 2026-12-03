@@ -1,0 +1,48 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Hardware video encoder fed straight from capture textures. Qt-free.
+#pragma once
+
+#include "camawesome/capture/Capture.hpp"
+
+#include <cstdint>
+#include <memory>
+#include <string>
+
+namespace camawesome::media {
+
+struct EncoderOptions {
+    std::string path;            // container from the extension; .mkv survives a crash mid-recording
+    int width = 0;               // output size; frames are scaled to fit and letterboxed
+    int height = 0;
+    int fps = 120;               // nominal rate for rate control; timestamps stay variable
+    std::string codec = "h264";  // h264 or hevc
+    std::string encoder = "auto"; // auto, nvenc, amf, mf
+    std::int64_t bitrate = 0;    // bits per second, 0 = picked from size and fps
+};
+
+struct EncoderStats {
+    std::string encoderName;
+    std::uint64_t submitted = 0;      // frames accepted for encoding
+    std::uint64_t droppedBusy = 0;    // rejected because the encoder fell behind
+    std::uint64_t packets = 0;
+    std::uint64_t bytes = 0;
+};
+
+class VideoEncoder {
+public:
+    virtual ~VideoEncoder() = default;
+    // device: the capture backend's native device (ID3D11Device*). Throws std::runtime_error on failure.
+    virtual void open(const EncoderOptions& options, void* device) = 0;
+    // Called on the capture thread. Converts on the GPU and queues; never waits for the encoder.
+    // Returns false when the frame was dropped because the encoder is behind.
+    virtual bool submit(const capture::VideoFrame& frame) = 0;
+    // Drains the encoder and closes the file.
+    virtual void finish() = 0;
+    [[nodiscard]] virtual EncoderStats stats() const = 0;
+};
+
+// nullptr when this build has no hardware encode path (no FFmpeg, or not Windows yet).
+[[nodiscard]] std::unique_ptr<VideoEncoder> createHardwareEncoder();
+
+} // namespace camawesome::media

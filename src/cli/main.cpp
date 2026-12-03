@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CLI stub. Will drive the command bus (see the dev plan, Architecture).
+#include "CaptureCommand.hpp"
 #include "camawesome/core/BuildInfo.hpp"
 
 #include <iostream>
@@ -15,10 +16,17 @@ int main(int argc, char** argv)
         std::cout << "camawesome-cli " << info.version << " (" << info.channel << ")\n";
         return 0;
     }
+    if (arg == "capture") {
+        return camawesome::cli::runCaptureCommand(argc, argv);
+    }
+    if (arg == "pattern") {
+        return camawesome::cli::runPatternCommand(argc, argv);
+    }
     if (!arg.empty() && arg != "--help" && arg != "-h") {
         std::cerr << "unknown argument: " << arg << '\n';
         return 2;
     }
-    std::cout << "Usage: camawesome-cli [--version] [--help]\n";
+    std::cout << "Usage: camawesome-cli [--version] [--help]\n"
+                 "       camawesome-cli capture --help\n";
     return 0;
 }
