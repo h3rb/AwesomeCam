@@ -6,6 +6,7 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Added
 
+- A notification-area icon that turns red while recording; its menu starts and stops recording.
 - Record counts down 3, 2, 1 first, and can minimize the window until you stop. Both are options on the Record tab.
 - Ctrl+Shift+R starts and stops recording from any application (Windows).
 - Record part of the screen: choose Region on the Record tab and drag a rectangle over the display.
