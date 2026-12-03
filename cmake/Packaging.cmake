@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Entergalactic LC
 # SPDX-License-Identifier: GPL-3.0-or-later
 # CPack: NSIS installer and portable ZIP on Windows, TGZ and .deb on Linux.
+# The ZIP runs in portable mode: see cmake/PortableZip.cmake and src/app/PortableMode.hpp.
 # Per-generator file names are set in cmake/CPackProjectConfig.cmake.in.
 
 install(FILES
@@ -44,6 +45,14 @@ if(WIN32)
     set(CPACK_NSIS_HELP_LINK "${PROJECT_HOMEPAGE_URL}/issues")
     set(CPACK_NSIS_CONTACT "${CAMAWESOME_TEAM}")
     set(CPACK_NSIS_COMPRESSOR "/SOLID lzma")
+
+    # Portable ZIP: portable.txt and the top-level CamAwesome.exe launcher (cmake/PortableZip.cmake).
+    if(TARGET camawesome-launcher)
+        set(CPACK_CAMAWESOME_LAUNCHER_INFO "${PROJECT_BINARY_DIR}/CPackLauncher.cmake")
+        file(GENERATE OUTPUT "${CPACK_CAMAWESOME_LAUNCHER_INFO}"
+             CONTENT "set(CAMAWESOME_LAUNCHER \"$<TARGET_FILE:camawesome-launcher>\")\n")
+        set(CPACK_PRE_BUILD_SCRIPTS "${PROJECT_SOURCE_DIR}/cmake/PortableZip.cmake")
+    endif()
 else()
     set(CPACK_GENERATOR "TGZ;DEB")
     set(CPACK_DEBIAN_PACKAGE_MAINTAINER "${CAMAWESOME_TEAM}")
