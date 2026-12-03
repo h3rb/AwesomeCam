@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Entergalactic LC
 # SPDX-License-Identifier: GPL-3.0-or-later
 name: Install Qt
-description: Install a Qt 6 desktop kit with scripts/install-qt.py (cached) and set QT_ROOT_DIR.
+description: Install a Qt 6 desktop kit plus Qt Shader Tools with scripts/install-qt.py (cached) and set QT_ROOT_DIR.
 inputs:
   version:
     description: Exact Qt version, e.g. 6.12.1
@@ -30,5 +30,5 @@ runs:
       shell: bash
       run: |
         py=python3; command -v python3 >/dev/null || py=python
-        $py scripts/install-qt.py "${{ inputs.version }}" "${{ steps.kit.outputs.arch }}" "$RUNNER_TEMP/Qt"
+        $py scripts/install-qt.py "${{ inputs.version }}" "${{ steps.kit.outputs.arch }}" "$RUNNER_TEMP/Qt" qtshadertools
         echo "QT_ROOT_DIR=$RUNNER_TEMP/Qt/${{ inputs.version }}/${{ steps.kit.outputs.dir }}" >> "$GITHUB_ENV"

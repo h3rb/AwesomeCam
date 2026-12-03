@@ -7,10 +7,12 @@
 | Compiler | MSVC from Visual Studio 2022 or 2026 (C++ x64 tools) | GCC 13+ or Clang 18+ |
 | CMake | 3.28+ (Visual Studio bundles one) | 3.28+ (`apt install cmake` on Ubuntu 24.04) |
 | Generator | Ninja (Visual Studio bundles one) | `ninja-build` |
-| Qt | 6.8 minimum; CI pins 6.12.1. `python scripts/install-qt.py 6.12.1 win64_msvc2022_64 C:\Qt` | `scripts/setup-linux.sh` (runs `install-qt.py` for `linux_gcc_64`). Ubuntu's apt Qt (6.4) is too old |
+| Qt | 6.8 minimum, plus Qt Shader Tools; CI pins 6.12.1. `python scripts/install-qt.py 6.12.1 win64_msvc2022_64 C:\Qt qtshadertools` | `scripts/setup-linux.sh` (runs `install-qt.py` for `linux_gcc_64`). Ubuntu's apt Qt (6.4) is too old |
 | Installer | NSIS 3 (packaging only; `winget install NSIS.NSIS`) | – |
 
 `scripts/install-qt.py` downloads the prebuilt kit from download.qt.io and checks each archive's SHA-1. It replaces aqtinstall, whose 3.3.0 release cannot read the Qt 6.12 Windows repository layout; CI uses it too (`.github/actions/install-qt`). The Qt online installer works as well but needs a Qt account.
+
+Qt Shader Tools (`qsb`) compiles the compositor's shaders at build time. Add it to an existing kit by running `install-qt.py` again with `qtshadertools` on the end. If the kit's folder is not yours to change, `install-qt.py`'s `install()` can put the add-on in `third_party/qt-addons/<version>/<kit>` (ignored by git), which CMake also searches; there `qsb` needs Qt's Core and Gui libraries copied next to it.
 
 Point CMake at Qt with `QT_ROOT_DIR` (the kit folder, e.g. `C:\Qt\6.12.1\msvc2022_64`). The presets pass it as `CMAKE_PREFIX_PATH`.
 

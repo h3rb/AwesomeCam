@@ -1,0 +1,319 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "PreviewItem.hpp"
+
+#include "camawesome/render/Compositor.hpp"
+
+#include <QQuickWindow>
+#include <QScreen>
+#include <rhi/qrhi.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <stdexcept>
+
+namespace camawesome::app {
+
+namespace {
+
+std::int64_t toNs(PreviewItem::Clock::duration d)
+{
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(d).count();
+}
+
+// Where each track sits on a 16:9 canvas of the given size: track 1 full frame, the others as
+// picture-in-picture tiles (a third of the width), slightly rotated and translucent to exercise blending.
+render::Layer placeLayer(std::size_t index, QSizeF canvas, QPointF origin)
+{
+    render::Layer l;
+    if (index == 0) {
+        l.rect = QRectF(origin, canvas);
+        return l;
+    }
+    const double w = canvas.width() / 3.0;
+    const double h = canvas.height() / 3.0;
+    const double m = canvas.width() / 40.0;
+    static constexpr std::array<std::array<double, 2>, 3> corners = {{{1, 0}, {1, 1}, {0, 1}}};
+    const auto& c = corners[(index - 1) % 3];
+    l.rect = QRectF(origin.x() + (c[0] > 0 ? canvas.width() - w - m : m), origin.y() + (c[1] > 0 ? canvas.height() - h - m : m),
+                    w, h);
+    l.opacity = 0.85f;
+    l.rotationDeg = index == 2 ? -4.0f : 0.0f;
+    return l;
+}
+
+} // namespace
+
+class PreviewRenderer : public QQuickRhiItemRenderer {
+public:
+    void initialize(QRhiCommandBuffer*) override
+    {
+        if (compositor_ == nullptr || compositorRhi_ != rhi()) {
+            compositor_ = std::make_unique<render::Compositor>(rhi());
+            compositorRhi_ = rhi();
+        }
+    }
+
+    void synchronize(QQuickRhiItem* rhiItem) override
+    {
+        auto* item = static_cast<PreviewItem*>(rhiItem);
+        // Playback time starts at the first refresh after play(), so later refreshes land on whole periods.
+        if (item->playStartPending_) {
+            item->baseTime_ = PreviewItem::Clock::now();
+            item->playStartPending_ = false;
+        }
+        const std::int64_t t = item->playheadNs();
+        const QSize px = renderTarget() != nullptr ? renderTarget()->pixelSize() : QSize(1, 1);
+        // Letterbox a 16:9 canvas into the item.
+        QSizeF canvas(px.width(), px.width() * 9.0 / 16.0);
+        if (canvas.height() > px.height()) canvas = QSizeF(px.height() * 16.0 / 9.0, px.height());
+        const QPointF origin((px.width() - canvas.width()) / 2, (px.height() - canvas.height()) / 2);
+
+        layers_.clear();
+        bool allCover = !item->tracks_.empty();
+        std::lock_guard lock(item->logMutex);
+        auto& log = item->log;
+        ++log.syncs;
+        if (item->playing_) ++log.playingSyncs;
+        log.distinctFrames.resize(item->tracks_.size());
+        lastShown_.resize(item->tracks_.size());
+        // The frames on screen when a jump started, to tell when every track first shows something new.
+        if (item->seekId_ != seenSeekId_) {
+            seenSeekId_ = item->seekId_;
+            beforeSeek_ = lastShown_;
+        }
+        bool allResponded = !item->tracks_.empty();
+        for (std::size_t i = 0; i < item->tracks_.size(); ++i) {
+            render::Layer l = placeLayer(i, canvas, origin);
+            l.frame = item->tracks_[i]->frameAt(t);
+            const bool current = l.frame != nullptr && media::covers(*l.frame, t);
+            allCover = allCover && current;
+            allResponded = allResponded && l.frame != nullptr &&
+                           (current || i >= beforeSeek_.size() || l.frame != beforeSeek_[i]);
+            if (item->playing_) {
+                if (!current) ++log.notCovered;
+                if (l.frame != nullptr && l.frame != lastShown_[i]) ++log.distinctFrames[i];
+            }
+            lastShown_[i] = l.frame;
+            layers_.push_back(std::move(l));
+        }
+        if (!item->playing_ && log.seekFirstId != item->seekId_ && allResponded) {
+            log.seekFirstId = item->seekId_;
+            log.firstSwapPending = true;
+        }
+        if (!item->playing_ && log.seekShownId != item->seekId_ && allCover) {
+            log.seekShownId = item->seekId_;
+            log.seekShownSync = PreviewItem::Clock::now();
+            log.swapPending = true;
+        }
+        log.uploadedFrames = compositor_ != nullptr ? compositor_->uploadedFrames() : 0;
+        log.uploadedBytes = compositor_ != nullptr ? compositor_->uploadedBytes() : 0;
+    }
+
+    void render(QRhiCommandBuffer* cb) override
+    {
+        QRhiResourceUpdateBatch* updates = rhi()->nextResourceUpdateBatch();
+        compositor_->prepare(updates, renderTarget(), layers_);
+        cb->beginPass(renderTarget(), QColor(18, 18, 20), {1.0f, 0}, updates);
+        compositor_->draw(cb, renderTarget()->pixelSize());
+        cb->endPass();
+    }
+
+private:
+    std::unique_ptr<render::Compositor> compositor_;
+    QRhi* compositorRhi_ = nullptr;
+    std::vector<render::Layer> layers_;
+    std::vector<std::shared_ptr<const media::DecodedFrame>> lastShown_;
+    std::vector<std::shared_ptr<const media::DecodedFrame>> beforeSeek_;
+    std::uint64_t seenSeekId_ = 0;
+};
+
+PreviewItem::PreviewItem(QQuickItem* parent) : QQuickRhiItem(parent)
+{
+    connect(this, &QQuickItem::windowChanged, this, [this](QQuickWindow* w) {
+        if (w == nullptr) return;
+        // Once per presented frame, back on the GUI thread: advance the playhead and ask for the next frame.
+        // (An update() from afterAnimating does not schedule another frame with the threaded render loop.)
+        connect(w, &QQuickWindow::frameSwapped, this, &PreviewItem::onFrame, Qt::QueuedConnection);
+        // Emitted on the render thread after each frame is presented.
+        connect(
+            w, &QQuickWindow::frameSwapped, this,
+            [this] {
+                const auto now = Clock::now();
+                std::lock_guard lock(logMutex);
+                log.swaps.push_back(now);
+                if (log.firstSwapPending) {
+                    log.seekFirstSwap = now;
+                    log.firstSwapPending = false;
+                }
+                if (log.swapPending) {
+                    log.seekShownSwap = now;
+                    log.swapPending = false;
+                }
+            },
+            Qt::DirectConnection);
+    });
+}
+
+PreviewItem::~PreviewItem() = default;
+
+QQuickRhiItemRenderer* PreviewItem::createRenderer()
+{
+    return new PreviewRenderer;
+}
+
+void PreviewItem::setSources(const QStringList& paths)
+{
+    if (paths == paths_) return;
+    paths_ = paths;
+    openSources();
+    emit sourcesChanged();
+}
+
+void PreviewItem::setHardware(const QString& hw)
+{
+    if (hw == hardware_) return;
+    hardware_ = hw;
+    emit hardwareChanged();
+    if (!paths_.isEmpty()) openSources();
+}
+
+void PreviewItem::openSources()
+{
+    pause();
+    tracks_.clear();
+    durationNs_ = 0;
+    QStringList notes;
+    for (const QString& path : paths_.mid(0, 4)) {
+        try {
+            media::DecoderOptions opts;
+            opts.hardware = hardware_.toStdString();
+            // Software decoding threads per track (0: FFmpeg picks); a tuning knob for the bench.
+            opts.threads = qEnvironmentVariableIntValue("CAMAWESOME_DECODE_THREADS");
+            auto source = std::make_unique<media::FrameSource>(media::VideoDecoder::open(path.toStdString(), opts));
+            durationNs_ = std::max(durationNs_, source->info().durationNs);
+            notes << QStringLiteral("%1: %2x%3 %4 fps, %5")
+                         .arg(path.section(QLatin1Char('/'), -1).section(QLatin1Char('\\'), -1))
+                         .arg(source->info().width)
+                         .arg(source->info().height)
+                         .arg(source->info().frameRate, 0, 'f', 2)
+                         .arg(QString::fromStdString(source->describe()));
+            tracks_.push_back(std::move(source));
+        } catch (const std::exception& e) {
+            notes << QString::fromUtf8(e.what());
+        }
+    }
+    status_ = notes.join(QLatin1Char('\n'));
+    emit statusChanged();
+    seek(0);
+}
+
+double PreviewItem::frameRate() const
+{
+    return tracks_.empty() ? 60.0 : tracks_.front()->info().frameRate;
+}
+
+std::int64_t PreviewItem::playheadNs() const
+{
+    if (!playing_ || playStartPending_) return basePosNs_;
+    std::int64_t elapsed = toNs(Clock::now() - baseTime_);
+    // Advance in whole display refreshes: the time each refresh samples then steps evenly, so render-thread
+    // jitter cannot flip between two frames at a frame boundary (a skip followed by a repeat).
+    if (refreshNs_ > 0) elapsed = (elapsed + refreshNs_ / 2) / refreshNs_ * refreshNs_;
+    return std::min(durationNs_, basePosNs_ + elapsed);
+}
+
+double PreviewItem::position() const
+{
+    return static_cast<double>(playheadNs()) / 1e9;
+}
+
+double PreviewItem::duration() const
+{
+    return static_cast<double>(durationNs_) / 1e9;
+}
+
+void PreviewItem::play()
+{
+    if (playing_ || tracks_.empty()) return;
+    const auto frameNs = static_cast<std::int64_t>(1e9 / frameRate());
+    if (basePosNs_ >= durationNs_ - frameNs) basePosNs_ = 0;
+    // Start in the middle of the current frame, so whole-refresh steps sample frames away from their edges.
+    basePosNs_ = basePosNs_ / frameNs * frameNs + frameNs / 2;
+    const double hz = window() != nullptr && window()->screen() != nullptr ? window()->screen()->refreshRate() : 0;
+    refreshNs_ = hz >= 23 ? static_cast<std::int64_t>(1e9 / hz) : 0;
+    for (auto& t : tracks_) t->play(basePosNs_);
+    baseTime_ = Clock::now();
+    playStartPending_ = true;
+    playing_ = true;
+    emit playingChanged();
+    update();
+}
+
+void PreviewItem::pause()
+{
+    if (!playing_) return;
+    basePosNs_ = playheadNs();
+    playing_ = false;
+    for (auto& t : tracks_) t->pause();
+    emit playingChanged();
+    emit positionChanged();
+}
+
+void PreviewItem::seek(double seconds)
+{
+    const auto t = std::clamp(static_cast<std::int64_t>(seconds * 1e9), std::int64_t{0}, std::max<std::int64_t>(durationNs_ - 1, 0));
+    if (playing_) {
+        basePosNs_ = t;
+        baseTime_ = Clock::now();
+        playStartPending_ = true;
+        for (auto& tr : tracks_) tr->play(t);
+    } else {
+        basePosNs_ = t;
+        ++seekId_;
+        for (auto& tr : tracks_) tr->seek(t);
+    }
+    emit positionChanged();
+    update();
+}
+
+void PreviewItem::stepFrames(int count)
+{
+    pause();
+    const double step = 1.0 / frameRate();
+    // Aim at the middle of the frame so rounding never lands on the previous one.
+    const double frame = std::floor(static_cast<double>(basePosNs_) / 1e9 / step) + count;
+    seek((frame + 0.5) * step);
+}
+
+void PreviewItem::onFrame()
+{
+    if (playing_) {
+        if (playheadNs() >= durationNs_) {
+            pause();
+        }
+        emit positionChanged();
+        update();
+        return;
+    }
+    // Paused: keep presenting until every track shows the frame it was asked for.
+    bool waiting = false;
+    {
+        std::lock_guard lock(logMutex);
+        waiting = log.seekShownId != seekId_ || log.swapPending;
+    }
+    if (waiting) update();
+}
+
+void PreviewItem::resetLog()
+{
+    std::lock_guard lock(logMutex);
+    const auto seekShown = log.seekShownId;
+    const auto seekFirst = log.seekFirstId;
+    log = RenderLog{};
+    log.seekShownId = seekShown;
+    log.seekFirstId = seekFirst;
+}
+
+} // namespace camawesome::app

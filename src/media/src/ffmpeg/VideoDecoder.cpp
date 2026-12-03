@@ -1,0 +1,273 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+// File decoding for the timeline preview: FFmpeg demux and decode, hardware where the platform offers
+// it (D3D11VA on Windows, VA-API on Linux), frames handed over in system memory as NV12 or YUV 4:2:0.
+#include "camawesome/media/VideoDecoder.hpp"
+
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libavutil/hwcontext.h>
+#include <libavutil/imgutils.h>
+#include <libavutil/pixdesc.h>
+#include <libswscale/swscale.h>
+}
+
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace camawesome::media {
+
+namespace {
+
+std::string errorText(int err)
+{
+    char buf[AV_ERROR_MAX_STRING_SIZE]{};
+    av_strerror(err, buf, sizeof(buf));
+    return buf;
+}
+
+constexpr AVRational kNs{1, 1'000'000'000};
+
+std::shared_ptr<AVFrame> makeFrame()
+{
+    return {av_frame_alloc(), [](AVFrame* f) { av_frame_free(&f); }};
+}
+
+class FfmpegVideoDecoder final : public VideoDecoder {
+public:
+    FfmpegVideoDecoder(const std::string& path, const DecoderOptions& options)
+    {
+        if (int r = avformat_open_input(&format_, path.c_str(), nullptr, nullptr); r < 0) {
+            throw std::runtime_error("cannot open " + path + ": " + errorText(r));
+        }
+        if (int r = avformat_find_stream_info(format_, nullptr); r < 0) {
+            throw std::runtime_error("cannot read " + path + ": " + errorText(r));
+        }
+        const AVCodec* codec = nullptr;
+        streamIndex_ = av_find_best_stream(format_, AVMEDIA_TYPE_VIDEO, -1, -1, &codec, 0);
+        if (streamIndex_ < 0 || codec == nullptr) throw std::runtime_error(path + " has no decodable video");
+        stream_ = format_->streams[streamIndex_];
+
+        ctx_ = avcodec_alloc_context3(codec);
+        avcodec_parameters_to_context(ctx_, stream_->codecpar);
+        ctx_->pkt_timebase = stream_->time_base;
+
+        openHardware(codec, options.hardware);
+        if (hwDevice_ == nullptr) {
+            ctx_->thread_count = options.threads;
+            ctx_->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
+        }
+        if (int r = avcodec_open2(ctx_, codec, nullptr); r < 0) {
+            throw std::runtime_error("cannot open the " + std::string(codec->name) + " decoder: " + errorText(r));
+        }
+
+        info_.width = ctx_->width;
+        info_.height = ctx_->height;
+        AVRational rate = av_guess_frame_rate(format_, stream_, nullptr);
+        info_.frameRate = rate.num > 0 && rate.den > 0 ? av_q2d(rate) : 30.0;
+        frameDurationNs_ = static_cast<std::int64_t>(1e9 / info_.frameRate);
+        startPts_ = stream_->start_time != AV_NOPTS_VALUE ? stream_->start_time : 0;
+        if (stream_->duration != AV_NOPTS_VALUE) {
+            info_.durationNs = av_rescale_q(stream_->duration, stream_->time_base, kNs);
+        } else if (format_->duration != AV_NOPTS_VALUE) {
+            info_.durationNs = av_rescale_q(format_->duration, AVRational{1, AV_TIME_BASE}, kNs);
+        }
+        info_.codec = codec->name;
+        description_ = std::string(codec->name) + (hwDevice_ != nullptr
+                                                         ? " (" + std::string(av_hwdevice_get_type_name(hwType_)) + ")"
+                                                         : " (software, " + std::to_string(ctx_->thread_count) + " threads)");
+        packet_ = av_packet_alloc();
+        frame_ = av_frame_alloc();
+    }
+
+    ~FfmpegVideoDecoder() override
+    {
+        sws_freeContext(sws_);
+        av_frame_free(&frame_);
+        av_packet_free(&packet_);
+        avcodec_free_context(&ctx_);
+        av_buffer_unref(&hwDevice_);
+        avformat_close_input(&format_);
+    }
+
+    const StreamInfo& info() const override { return info_; }
+    std::string describe() const override { return description_; }
+
+    void seek(std::int64_t ptsNs) override
+    {
+        const std::int64_t ts = av_rescale_q(ptsNs, kNs, stream_->time_base) + startPts_;
+        if (int r = av_seek_frame(format_, streamIndex_, ts, AVSEEK_FLAG_BACKWARD); r < 0) {
+            av_seek_frame(format_, streamIndex_, startPts_, AVSEEK_FLAG_BACKWARD);
+        }
+        avcodec_flush_buffers(ctx_);
+        inputEnded_ = false;
+        lastPts_ = AV_NOPTS_VALUE;
+    }
+
+    std::shared_ptr<DecodedFrame> next(std::int64_t keepFromNs) override
+    {
+        for (;;) {
+            int r = avcodec_receive_frame(ctx_, frame_);
+            if (r == 0) return wrap(keepFromNs);
+            if (r == AVERROR_EOF) return nullptr;
+            if (r != AVERROR(EAGAIN)) throw std::runtime_error("decode failed: " + errorText(r));
+            if (inputEnded_) return nullptr;
+            r = av_read_frame(format_, packet_);
+            if (r < 0) {
+                avcodec_send_packet(ctx_, nullptr); // drain
+                inputEnded_ = true;
+                continue;
+            }
+            if (packet_->stream_index == streamIndex_) avcodec_send_packet(ctx_, packet_);
+            av_packet_unref(packet_);
+        }
+    }
+
+private:
+    void openHardware(const AVCodec* codec, const std::string& wanted)
+    {
+        if (wanted == "none" || wanted == "software") return;
+        std::vector<AVHWDeviceType> types;
+        if (wanted == "auto") {
+#ifdef _WIN32
+            types.push_back(AV_HWDEVICE_TYPE_D3D11VA);
+#else
+            types.push_back(AV_HWDEVICE_TYPE_VAAPI);
+#endif
+        } else {
+            const AVHWDeviceType t = av_hwdevice_find_type_by_name(wanted.c_str());
+            if (t == AV_HWDEVICE_TYPE_NONE) throw std::runtime_error("unknown hardware decoder " + wanted);
+            types.push_back(t);
+        }
+        for (AVHWDeviceType type : types) {
+            AVPixelFormat pixFmt = AV_PIX_FMT_NONE;
+            for (int i = 0;; ++i) {
+                const AVCodecHWConfig* config = avcodec_get_hw_config(codec, i);
+                if (config == nullptr) break;
+                if ((config->methods & AV_CODEC_HW_CONFIG_METHOD_HW_DEVICE_CTX) != 0 && config->device_type == type) {
+                    pixFmt = config->pix_fmt;
+                    break;
+                }
+            }
+            if (pixFmt == AV_PIX_FMT_NONE) continue;
+            if (av_hwdevice_ctx_create(&hwDevice_, type, nullptr, nullptr, 0) < 0) {
+                hwDevice_ = nullptr;
+                continue;
+            }
+            hwType_ = type;
+            hwPixFmt_ = pixFmt;
+            ctx_->hw_device_ctx = av_buffer_ref(hwDevice_);
+            ctx_->opaque = this;
+            ctx_->get_format = [](AVCodecContext* c, const AVPixelFormat* fmts) {
+                auto* self = static_cast<FfmpegVideoDecoder*>(c->opaque);
+                for (const AVPixelFormat* p = fmts; *p != AV_PIX_FMT_NONE; ++p) {
+                    if (*p == self->hwPixFmt_) return *p;
+                }
+                return fmts[0]; // this stream cannot use the hardware path; decode in software
+            };
+            // Decoders hold onto surfaces for reference frames; leave room for the read-ahead queue too.
+            ctx_->extra_hw_frames = 12;
+            return;
+        }
+        if (wanted != "auto") throw std::runtime_error(wanted + " decoding is not available for " + codec->name);
+    }
+
+    std::shared_ptr<DecodedFrame> wrap(std::int64_t keepFromNs)
+    {
+        auto out = std::make_shared<DecodedFrame>();
+        const std::int64_t pts = frame_->best_effort_timestamp != AV_NOPTS_VALUE ? frame_->best_effort_timestamp : frame_->pts;
+        if (pts == AV_NOPTS_VALUE) {
+            out->ptsNs = lastPts_ == AV_NOPTS_VALUE ? 0 : lastPts_ + frameDurationNs_;
+        } else {
+            out->ptsNs = av_rescale_q(pts - startPts_, stream_->time_base, kNs);
+        }
+        lastPts_ = out->ptsNs;
+        out->durationNs = frameDurationNs_;
+        out->width = frame_->width;
+        out->height = frame_->height;
+        if (out->ptsNs + frameDurationNs_ <= keepFromNs) {
+            av_frame_unref(frame_); // passed on the way to a seek target: timing only
+            return out;
+        }
+
+        std::shared_ptr<AVFrame> owned = makeFrame();
+        if (frame_->format == hwPixFmt_ && hwPixFmt_ != AV_PIX_FMT_NONE) {
+            owned->format = AV_PIX_FMT_NV12;
+            if (int r = av_hwframe_transfer_data(owned.get(), frame_, 0); r < 0) {
+                av_frame_unref(owned.get());
+                owned->format = AV_PIX_FMT_NONE;
+                if (int r2 = av_hwframe_transfer_data(owned.get(), frame_, 0); r2 < 0) {
+                    av_frame_unref(frame_);
+                    throw std::runtime_error("cannot read back a hardware frame: " + errorText(r2));
+                }
+            }
+            av_frame_copy_props(owned.get(), frame_);
+            av_frame_unref(frame_);
+        } else {
+            av_frame_move_ref(owned.get(), frame_);
+        }
+
+        auto fmt = static_cast<AVPixelFormat>(owned->format);
+        const bool jpegFormat = fmt == AV_PIX_FMT_YUVJ420P;
+        if (fmt != AV_PIX_FMT_NV12 && fmt != AV_PIX_FMT_YUV420P && fmt != AV_PIX_FMT_YUVJ420P) {
+            owned = convert(owned); // 10-bit, 4:2:2, 4:4:4, RGB: 8-bit 4:2:0 for the preview
+            fmt = AV_PIX_FMT_YUV420P;
+        }
+
+        out->width = owned->width;
+        out->height = owned->height;
+        out->layout = fmt == AV_PIX_FMT_NV12 ? PlaneLayout::Nv12 : PlaneLayout::Yuv420p;
+        out->fullRange = jpegFormat || owned->color_range == AVCOL_RANGE_JPEG;
+        out->bt601 = owned->colorspace == AVCOL_SPC_BT470BG || owned->colorspace == AVCOL_SPC_SMPTE170M ||
+                     (owned->colorspace == AVCOL_SPC_UNSPECIFIED && owned->height < 720);
+        for (int i = 0; i < 3; ++i) {
+            out->planes[i] = owned->data[i];
+            out->strides[i] = owned->linesize[i];
+        }
+        out->holder = owned;
+        return out;
+    }
+
+    std::shared_ptr<AVFrame> convert(const std::shared_ptr<AVFrame>& in)
+    {
+        sws_ = sws_getCachedContext(sws_, in->width, in->height, static_cast<AVPixelFormat>(in->format), in->width,
+                                    in->height, AV_PIX_FMT_YUV420P, SWS_BILINEAR, nullptr, nullptr, nullptr);
+        if (sws_ == nullptr) throw std::runtime_error("no conversion for this pixel format");
+        std::shared_ptr<AVFrame> out = makeFrame();
+        out->format = AV_PIX_FMT_YUV420P;
+        out->width = in->width;
+        out->height = in->height;
+        if (av_frame_get_buffer(out.get(), 0) < 0) throw std::runtime_error("out of memory");
+        sws_scale(sws_, in->data, in->linesize, 0, in->height, out->data, out->linesize);
+        av_frame_copy_props(out.get(), in.get());
+        return out;
+    }
+
+    AVFormatContext* format_ = nullptr;
+    AVStream* stream_ = nullptr;
+    int streamIndex_ = -1;
+    AVCodecContext* ctx_ = nullptr;
+    AVBufferRef* hwDevice_ = nullptr;
+    AVHWDeviceType hwType_ = AV_HWDEVICE_TYPE_NONE;
+    AVPixelFormat hwPixFmt_ = AV_PIX_FMT_NONE;
+    AVPacket* packet_ = nullptr;
+    AVFrame* frame_ = nullptr;
+    SwsContext* sws_ = nullptr;
+    StreamInfo info_;
+    std::string description_;
+    std::int64_t startPts_ = 0;
+    std::int64_t frameDurationNs_ = 0;
+    std::int64_t lastPts_ = AV_NOPTS_VALUE;
+    bool inputEnded_ = false;
+};
+
+} // namespace
+
+std::unique_ptr<VideoDecoder> VideoDecoder::open(const std::string& path, const DecoderOptions& options)
+{
+    return std::make_unique<FfmpegVideoDecoder>(path, options);
+}
+
+} // namespace camawesome::media

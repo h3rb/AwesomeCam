@@ -1,0 +1,35 @@
+#version 440
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+// YUV 4:2:0 (NV12 or three planes) to RGB, premultiplied by the layer's opacity.
+layout(location = 0) in vec2 uv;
+layout(location = 0) out vec4 fragColor;
+
+layout(std140, binding = 0) uniform Layer {
+    mat4 mvp;
+    vec4 params;
+} layer;
+
+layout(binding = 1) uniform sampler2D texY;
+layout(binding = 2) uniform sampler2D texU; // NV12: interleaved UV in .rg
+layout(binding = 3) uniform sampler2D texV;
+
+void main()
+{
+    float y = texture(texY, uv).r;
+    vec2 c = layer.params.y > 0.5 ? texture(texU, uv).rg : vec2(texture(texU, uv).r, texture(texV, uv).r);
+    if (layer.params.z > 0.5) {
+        c -= vec2(128.0 / 255.0);
+    } else {
+        y = (y - 16.0 / 255.0) * (255.0 / 219.0);
+        c = (c - vec2(128.0 / 255.0)) * (255.0 / 224.0);
+    }
+    vec3 rgb;
+    if (layer.params.w > 0.5) {
+        rgb = vec3(y + 1.402 * c.y, y - 0.344136 * c.x - 0.714136 * c.y, y + 1.772 * c.x);
+    } else {
+        rgb = vec3(y + 1.5748 * c.y, y - 0.187324 * c.x - 0.468124 * c.y, y + 1.8556 * c.x);
+    }
+    float a = layer.params.x;
+    fragColor = vec4(clamp(rgb, 0.0, 1.0) * a, a);
+}

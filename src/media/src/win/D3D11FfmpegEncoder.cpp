@@ -217,7 +217,9 @@ private:
             ctx->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
         }
         ctx->hw_frames_ctx = av_buffer_ref(framesRef_);
-        ctx->gop_size = options_.fps * 2;
+        // A keyframe every second: the editor seeks to any frame by decoding at most one second of video
+        // (decision 0012). Some compression efficiency is traded for that (not measured yet).
+        ctx->gop_size = options_.fps;
         ctx->max_b_frames = 0; // B-frames add latency and buy little for screen content
         // Rough rule: 0.08 bits per pixel per frame, enough for text-heavy screen content (guess, tune).
         ctx->bit_rate = options_.bitrate > 0

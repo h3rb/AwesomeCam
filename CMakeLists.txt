@@ -48,7 +48,7 @@ if(CAMAWESOME_WITH_FFMPEG)
     if(WIN32 AND NOT FFMPEG_ROOT AND EXISTS "${PROJECT_SOURCE_DIR}/third_party/ffmpeg/include")
         set(FFMPEG_ROOT "${PROJECT_SOURCE_DIR}/third_party/ffmpeg" CACHE PATH "FFmpeg shared build")
     endif()
-    find_package(FFmpeg REQUIRED COMPONENTS avcodec avformat avutil swresample)
+    find_package(FFmpeg REQUIRED COMPONENTS avcodec avformat avutil swresample swscale)
 endif()
 
 add_subdirectory(src/core)
@@ -57,8 +57,20 @@ add_subdirectory(src/media)
 add_subdirectory(src/cli)
 
 if(CAMAWESOME_BUILD_APP)
-    find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick)
+    # Shader Tools compiles the compositor's shaders. scripts/install-qt.py installs it into the Qt kit
+    # (module qtshadertools); a copy in third_party/qt-addons/<version>/<kit> is picked up too.
+    if(WIN32)
+        file(GLOB _qt_addons "${PROJECT_SOURCE_DIR}/third_party/qt-addons/*/msvc*")
+    else()
+        file(GLOB _qt_addons "${PROJECT_SOURCE_DIR}/third_party/qt-addons/*/gcc_64")
+    endif()
+    list(APPEND QT_ADDITIONAL_PACKAGES_PREFIX_PATH ${_qt_addons})
+    # QRhi's headers come with GuiPrivate. The app ships with the exact Qt it was built against, which is
+    # what that module's warning asks for.
+    set(QT_NO_PRIVATE_MODULE_WARNING ON)
+    find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 ShaderTools GuiPrivate)
     qt_standard_project_setup(REQUIRES 6.8)
+    add_subdirectory(src/render)
     add_subdirectory(src/app)
 endif()
 
