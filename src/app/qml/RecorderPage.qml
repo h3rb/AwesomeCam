@@ -21,6 +21,23 @@ Pane {
         return (h > 0 ? h + ":" : "") + String(m).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0")
     }
 
+    // The region picked on the chosen display, [x, y, width, height] in physical pixels, or [] for all of it.
+    property var region: []
+    property bool startAfterPick: false
+
+    function screenFor(display) {
+        const screens = Qt.application.screens
+        for (let i = 0; i < screens.length; ++i)
+            if (screens[i].name === display.name) return screens[i]
+        // Fall back to position: screens report logical pixels, displays physical ones.
+        for (let i = 0; i < screens.length; ++i) {
+            const s = screens[i]
+            if (Math.abs(s.virtualX * s.devicePixelRatio - display.x) < 2 && Math.abs(s.virtualY * s.devicePixelRatio - display.y) < 2)
+                return s
+        }
+        return screens.length > 0 ? screens[0] : null
+    }
+
     function selectedMics() {
         const ids = []
         for (let i = 0; i < micRepeater.count; ++i) {
@@ -35,10 +52,17 @@ Pane {
             rec.stop()
             return
         }
-        const target = sourceDisplay.checked ? "display" : sourceWindow.checked ? "window" : "none"
+        const target = sourceDisplay.checked || sourceRegion.checked ? "display" : sourceWindow.checked ? "window" : "none"
+        if (sourceRegion.checked && page.region.length !== 4) {
+            page.startAfterPick = true
+            regionPicker.targetScreen = page.screenFor(rec.displays[displayBox.currentIndex])
+            regionPicker.open()
+            return
+        }
         rec.start({
             target: target,
             display: displayBox.currentIndex >= 0 ? rec.displays[displayBox.currentIndex].index : 0,
+            region: sourceRegion.checked ? page.region : [],
             window: windowBox.currentIndex >= 0 && rec.windows.length > 0 ? rec.windows[windowBox.currentIndex].handle : "0",
             fps: parseInt(fpsBox.currentText),
             microphones: selectedMics(),
@@ -83,6 +107,7 @@ Pane {
             Label { text: qsTr("Screen") }
             RowLayout {
                 RadioButton { id: sourceDisplay; text: qsTr("Display"); checked: true }
+                RadioButton { id: sourceRegion; text: qsTr("Region") }
                 RadioButton { id: sourceWindow; text: qsTr("Window") }
                 RadioButton { id: sourceNone; text: qsTr("None") }
             }
@@ -90,7 +115,8 @@ Pane {
             Label { text: sourceWindow.checked ? qsTr("Window") : qsTr("Display"); visible: !sourceNone.checked }
             ComboBox {
                 id: displayBox
-                visible: sourceDisplay.checked
+                visible: sourceDisplay.checked || sourceRegion.checked
+                onActivated: page.region = []
                 Layout.fillWidth: true
                 model: rec.displays
                 textRole: "label"
@@ -105,6 +131,24 @@ Pane {
                 Layout.fillWidth: true
                 model: rec.windows
                 textRole: "label"
+            }
+
+            Label { text: qsTr("Region"); visible: sourceRegion.checked }
+            RowLayout {
+                visible: sourceRegion.checked
+                Button {
+                    text: page.region.length === 4 ? qsTr("Choose again…") : qsTr("Choose region…")
+                    onClicked: {
+                        regionPicker.targetScreen = page.screenFor(rec.displays[displayBox.currentIndex])
+                        regionPicker.open()
+                    }
+                }
+                Label {
+                    text: page.region.length === 4
+                          ? qsTr("%1 × %2 at %3, %4").arg(page.region[2]).arg(page.region[3]).arg(page.region[0]).arg(page.region[1])
+                          : qsTr("Not chosen yet: Record asks for it")
+                    color: "#8a8a90"
+                }
             }
 
             Label { text: qsTr("Frame rate"); visible: !sourceNone.checked }
@@ -211,6 +255,19 @@ Pane {
             color: "#c8c8cc"
         }
         Item { Layout.fillHeight: true }
+    }
+
+    RegionPicker {
+        id: regionPicker
+        objectName: "regionPicker"
+        onPicked: (x, y, w, h) => {
+            page.region = [x, y, w, h]
+            if (page.startAfterPick) {
+                page.startAfterPick = false
+                page.toggle()
+            }
+        }
+        onCancelled: page.startAfterPick = false
     }
 
     Shortcut { sequence: "Ctrl+Shift+R"; onActivated: page.toggle() }
