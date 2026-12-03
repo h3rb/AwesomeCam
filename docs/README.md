@@ -12,6 +12,7 @@ Sections:
   - [standards.md](dev/standards.md) – ownership, documentation, versioning, changelog, signing, releases, updates
   - [cla-setup.md](dev/cla-setup.md) – one-time CLA Assistant setup
   - [capture.md](dev/capture.md) – screen capture and encoding, and the capture bench
+  - [capture-linux.md](dev/capture-linux.md) – Linux capture (portal, PipeWire, VA-API) and testing it in WSL2
   - [audio.md](dev/audio.md) – microphones, system audio, clock drift correction
 
 Rules for writing here: [standards.md § Documentation](dev/standards.md#documentation).

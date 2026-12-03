@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-// `camawesome-cli capture`: records the screen and measures the pipeline (spike 2's pass/fail bench).
+// `camawesome-cli capture`: records the screen and measures the pipeline (spikes 2 and 3's pass/fail bench).
 // `camawesome-cli pattern`: a window that changes every vsync, so the bench can tell drops from idle.
+// Windows and Linux share the bench; the platform pieces (CPU and GPU meters, the test pattern, synthetic
+// frames) sit in the #ifdef blocks below.
 #include "CaptureCommand.hpp"
 
 #include "camawesome/capture/Audio.hpp"
@@ -12,8 +14,10 @@
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <map>
 #include <mutex>
@@ -30,6 +34,15 @@
 #    include <dwmapi.h>
 #    include <pdh.h>
 #    include <winrt/base.h>
+#else
+#    include <csignal>
+#    include <cstring>
+#    include <ctime>
+#    include <dirent.h>
+#    include <spawn.h>
+#    include <sys/wait.h>
+#    include <unistd.h>
+extern char** environ;
 #endif
 
 namespace camawesome::cli {
@@ -66,6 +79,9 @@ struct Args {
     bool driftCorrection = true;
     bool noVideo = false;
     std::string audioTimestamps;
+    std::string session = "portal"; // Linux
+    bool dmabuf = false;            // Linux
+    std::string convert = "auto";   // Linux
 };
 
 // "1,2,3,4" or "1920x1080" -> integers; throws on anything else.
@@ -126,6 +142,9 @@ std::optional<Args> parse(const std::vector<std::string>& argv)
         else if (k == "--no-drift-correction") a.driftCorrection = false;
         else if (k == "--no-video") a.noVideo = true;
         else if (k == "--audio-timestamps") a.audioTimestamps = next();
+        else if (k == "--session") a.session = next();
+        else if (k == "--dmabuf") a.dmabuf = true;
+        else if (k == "--convert") a.convert = next();
         else throw std::runtime_error("unknown option " + k);
     }
     return a;
@@ -142,7 +161,14 @@ void printUsage()
         "  --fps N                maximum frame rate (default 120)\n"
         "  --seconds S            duration (default 10)\n"
         "  --out FILE             encode to FILE (.mkv recommended); omit to measure capture only\n"
-        "  --codec h264|hevc      --encoder auto|nvenc|amf|mf   --bitrate BPS   --size WxH\n"
+        "  --codec h264|hevc      --bitrate BPS   --size WxH\n"
+        "  --encoder E            Windows: auto|nvenc|amf|mf. Linux: auto|vaapi|nvenc|software\n"
+        "Linux only:\n"
+        "  --session portal|mutter  portal (default): the desktop's ScreenCast portal and its picker.\n"
+        "                         mutter: GNOME's own API, no picker (benches, headless test desktops)\n"
+        "  --dmabuf               ask for DMA-BUF frames (zero copy into VA-API) instead of shared memory\n"
+        "  --convert auto|cpu     VA-API: RGB to NV12 on the GPU (auto) or with swscale (cpu)\n"
+        "Both:\n"
         "  --pattern              show a test pattern that changes every vsync (needed for drop counts)\n"
         "  --synthetic            skip the compositor: feed the encoder at --fps from a scrolling screenshot\n"
         "  --input                record cursor and clicks to FILE.input.jsonl (capture.input.jsonl without --out)\n"
@@ -159,12 +185,12 @@ void printUsage()
         "  --json FILE            write the measurements as JSON\n";
 }
 
-#ifdef _WIN32
-
-// Spike 2 pass gate (dev plan, "What to tackle first"). Thresholds are guesses until tuned.
+// Spike 2 and 3 pass gate (dev plan, "What to tackle first"). Thresholds are guesses until tuned.
 constexpr double kGateMaxMissedPercent = 0.5;
 constexpr double kGateMaxCpuPercent = 10.0;
 constexpr double kGateMinFpsRatio = 0.97;
+
+#ifdef _WIN32
 
 // Process CPU time as a share of the whole machine.
 class CpuMeter {
@@ -290,6 +316,142 @@ private:
     PROCESS_INFORMATION pi_{};
 };
 
+#else // Linux
+
+int machineCores()
+{
+    const long n = sysconf(_SC_NPROCESSORS_ONLN);
+    return n > 0 ? static_cast<int>(n) : 1;
+}
+
+// Process CPU time as a share of the whole machine.
+class CpuMeter {
+public:
+    CpuMeter() : start_(sample()), wallStart_(std::chrono::steady_clock::now()) {}
+    [[nodiscard]] double percentOfMachine() const
+    {
+        const double wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - wallStart_).count();
+        return wall > 0 ? 100.0 * (sample() - start_) / wall / machineCores() : 0.0;
+    }
+    [[nodiscard]] double coresUsed() const { return percentOfMachine() * machineCores() / 100.0; }
+
+private:
+    static double sample()
+    {
+        timespec ts{};
+        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts);
+        return static_cast<double>(ts.tv_sec) + static_cast<double>(ts.tv_nsec) / 1e9;
+    }
+    double start_;
+    std::chrono::steady_clock::time_point wallStart_;
+};
+
+// On Linux the compositor, PipeWire and the portal do part of the capture work in their own processes
+// (like dwm.exe on Windows). Their CPU time over the run, by process name, as a share of the machine.
+// There is no vendor-neutral GPU engine counter, so GPU use is not measured here.
+class GpuMeter {
+public:
+    GpuMeter() : start_(sample()), wallStart_(std::chrono::steady_clock::now()) {}
+    [[nodiscard]] std::map<std::string, double> averages(bool self) const
+    {
+        if (self) return {};
+        const double wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - wallStart_).count();
+        const double ticks = static_cast<double>(sysconf(_SC_CLK_TCK));
+        std::map<std::string, double> out;
+        for (const auto& [name, t] : sample()) {
+            const auto before = start_.find(name);
+            const double used = static_cast<double>(t - (before == start_.end() ? 0 : before->second)) / ticks;
+            if (wall > 0) out["cpu:" + name] = 100.0 * used / wall / machineCores();
+        }
+        return out;
+    }
+
+private:
+    static std::map<std::string, unsigned long long> sample()
+    {
+        static const char* kNames[] = {"gnome-shell", "sway", "pipewire", "wireplumber", "xdg-desktop-por",
+                                       "Xwayland", "kwin_wayland", "ffplay"};
+        std::map<std::string, unsigned long long> out;
+        DIR* proc = opendir("/proc");
+        if (proc == nullptr) return out;
+        while (dirent* e = readdir(proc)) {
+            if (e->d_name[0] < '0' || e->d_name[0] > '9') continue;
+            std::ifstream f(std::string("/proc/") + e->d_name + "/stat");
+            std::string line;
+            if (!std::getline(f, line)) continue;
+            const auto open = line.find('('), close = line.rfind(')');
+            if (open == std::string::npos || close == std::string::npos) continue;
+            const std::string comm = line.substr(open + 1, close - open - 1);
+            bool wanted = false;
+            for (const char* n : kNames) wanted = wanted || comm == n;
+            if (!wanted) continue;
+            // Fields after the command: state is 3rd, utime 14th, stime 15th.
+            std::istringstream rest(line.substr(close + 2));
+            std::string field;
+            unsigned long long utime = 0, stime = 0;
+            for (int i = 3; i <= 15 && rest >> field; ++i) {
+                if (i == 14) utime = std::stoull(field);
+                if (i == 15) stime = std::stoull(field);
+            }
+            out[comm] += utime + stime;
+        }
+        closedir(proc);
+        return out;
+    }
+    std::map<std::string, unsigned long long> start_;
+    std::chrono::steady_clock::time_point wallStart_;
+};
+
+// Test pattern on Wayland: ffplay showing FFmpeg's testsrc2 (a moving pattern and a frame counter) at the
+// display's rate, so every composition has new content. A child process keeps its cost out of our numbers.
+class PatternProcess {
+public:
+    PatternProcess(const cap::DisplayInfo& display, double fps, double seconds)
+    {
+        const int w = display.bounds.width > 0 ? display.bounds.width / 2 : 960;
+        const int h = display.bounds.height > 0 ? display.bounds.height / 2 : 540;
+        const std::string source = "testsrc2=size=" + std::to_string(w) + "x" + std::to_string(h) +
+                                   ":rate=" + std::to_string(static_cast<int>(fps + 0.5));
+        std::vector<std::string> args = {"ffplay", "-hide_banner", "-loglevel", "error", "-an", "-noborder",
+                                         "-window_title", "CamAwesome test pattern", "-left",
+                                         std::to_string(display.bounds.x + w / 2), "-top",
+                                         std::to_string(display.bounds.y + h / 2), "-t",
+                                         std::to_string(static_cast<int>(seconds) + 5), "-f", "lavfi", "-i", source};
+        std::vector<char*> argv;
+        for (auto& s : args) argv.push_back(s.data());
+        argv.push_back(nullptr);
+        // SDL prefers X11 when DISPLAY is set (WSLg sets it); the pattern must land on the captured desktop.
+        std::vector<std::string> env;
+        for (char** e = environ; *e; ++e) {
+            if (std::strncmp(*e, "SDL_VIDEODRIVER=", 16) != 0) env.emplace_back(*e);
+        }
+        env.emplace_back("SDL_VIDEODRIVER=wayland");
+        std::vector<char*> envp;
+        for (auto& s : env) envp.push_back(s.data());
+        envp.push_back(nullptr);
+        if (posix_spawnp(&pid_, "ffplay", nullptr, nullptr, argv.data(), envp.data()) != 0) {
+            pid_ = 0;
+            std::cerr << "test pattern: ffplay not found (install ffmpeg); drop counts will be meaningless\n";
+            return;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1500)); // window up and presenting
+    }
+    ~PatternProcess()
+    {
+        if (pid_ > 0) {
+            kill(pid_, SIGTERM);
+            waitpid(pid_, nullptr, 0);
+        }
+    }
+    PatternProcess(const PatternProcess&) = delete;
+    PatternProcess& operator=(const PatternProcess&) = delete;
+
+private:
+    pid_t pid_ = 0;
+};
+
+#endif
+
 std::string jsonEscape(const std::string& s)
 {
     std::string o;
@@ -319,6 +481,7 @@ void writeInput(const std::string& path, const std::vector<cap::InputEvent>& eve
 
 // Copies one real frame of the display, then replays it scrolling sideways at a fixed rate.
 // Isolates the convert+encode half of the pipeline from the compositor's refresh limit.
+#ifdef _WIN32
 void runSynthetic(cap::ScreenCapture& capture, const cap::CaptureOptions& opts, const Args& a,
                   const std::function<void(const cap::VideoFrame&)>& sink)
 {
@@ -383,6 +546,68 @@ void runSynthetic(cap::ScreenCapture& capture, const cap::CaptureOptions& opts, 
     }
     CloseHandle(timer);
 }
+#else
+void runSynthetic(cap::ScreenCapture& capture, const cap::CaptureOptions& opts, const Args& a,
+                  const std::function<void(const cap::VideoFrame&)>& sink)
+{
+    // One shared-memory frame from the stream (a DMA-BUF one cannot be copied here).
+    std::vector<std::uint8_t> base;
+    int width = 0, height = 0;
+    std::uint32_t format = 0;
+    std::mutex m;
+    std::condition_variable cv;
+    capture.start(opts, [&](const cap::VideoFrame& f) {
+        std::lock_guard lock(m);
+        if (!base.empty() || f.kind != cap::NativeKind::Memory) return;
+        width = f.width;
+        height = f.height;
+        format = f.drmFormat;
+        base.resize(static_cast<std::size_t>(width) * 4 * static_cast<std::size_t>(height));
+        for (int y = 0; y < height; ++y) {
+            std::memcpy(base.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(width) * 4, f.data + static_cast<std::ptrdiff_t>(y) * f.stride,
+                        static_cast<std::size_t>(width) * 4);
+        }
+        cv.notify_one();
+    });
+    {
+        std::unique_lock lock(m);
+        if (!cv.wait_for(lock, std::chrono::seconds(5), [&] { return !base.empty(); })) {
+            throw std::runtime_error("no shared-memory frame from the display within 5 s (drop --dmabuf)");
+        }
+    }
+    capture.stop();
+
+    const std::size_t row = static_cast<std::size_t>(width) * 4;
+    std::vector<std::uint8_t> frameBuf(base.size());
+    const std::int64_t periodNs = 1'000'000'000LL / a.fps;
+    const std::int64_t start = cap::monotonicNowNs();
+    std::int64_t next = start;
+    std::uint64_t index = 0;
+    while (cap::monotonicNowNs() - start < static_cast<std::int64_t>(a.seconds * 1e9)) {
+        next += periodNs;
+        const timespec due{static_cast<time_t>(next / 1'000'000'000LL), static_cast<long>(next % 1'000'000'000LL)};
+        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &due, nullptr);
+        const std::size_t shift = (index * 8 % static_cast<std::size_t>(width)) * 4; // 8 px per frame
+        for (int y = 0; y < height; ++y) {
+            const std::uint8_t* src = base.data() + static_cast<std::size_t>(y) * row;
+            std::uint8_t* dst = frameBuf.data() + static_cast<std::size_t>(y) * row;
+            std::memcpy(dst, src + shift, row - shift);
+            std::memcpy(dst + (row - shift), src, shift);
+        }
+        cap::VideoFrame f;
+        f.timestampNs = cap::monotonicNowNs();
+        f.index = index++;
+        f.width = width;
+        f.height = height;
+        f.kind = cap::NativeKind::Memory;
+        f.drmFormat = format;
+        f.data = frameBuf.data();
+        f.stride = width * 4;
+        f.crop = {0, 0, width, height};
+        sink(f);
+    }
+}
+#endif
 
 void printAudio(const med::AudioTrackStats& t, double frameMs)
 {
@@ -439,11 +664,17 @@ int runCapture(const Args& a)
         return 1;
     }
     const auto displays = cap::listDisplays();
+#ifdef _WIN32
     if (video && (a.display < 0 || a.display >= static_cast<int>(displays.size()))) {
         std::cerr << "no display " << a.display << " (see --list)\n";
         return 2;
     }
-    const cap::DisplayInfo display = video ? displays[static_cast<std::size_t>(a.display)] : cap::DisplayInfo{};
+#endif
+    // Linux: the portal picks the source, so an unknown display index (or none listed) is not an error.
+    cap::DisplayInfo display;
+    if (video && a.display >= 0 && a.display < static_cast<int>(displays.size())) {
+        display = displays[static_cast<std::size_t>(a.display)];
+    }
 
     cap::CaptureOptions opts;
     opts.kind = a.window ? cap::TargetKind::Window : cap::TargetKind::Display;
@@ -452,13 +683,25 @@ int runCapture(const Args& a)
     opts.region = a.region;
     opts.maxFps = a.fps;
     opts.drawCursor = a.drawCursor;
+    opts.session = a.session;
+    opts.allowDmaBuf = a.dmabuf;
 
     // What ends up in the video: the region, else the window, else the whole display.
     cap::Rect area = display.bounds;
+#ifdef _WIN32
     if (a.window) {
         RECT r{};
         DwmGetWindowAttribute(reinterpret_cast<HWND>(a.window), DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r));
         area = {r.left, r.top, r.right - r.left, r.bottom - r.top};
+    }
+#endif
+    // Linux: open the portal session now; the stream it negotiates decides the source and its size.
+    if (video) {
+        const cap::Rect source = capture->prepare(opts);
+        if (!source.empty()) {
+            area = source;
+            if (display.bounds.empty()) display.bounds = source;
+        }
     }
     if (!a.region.empty()) area = a.region;
     const std::string sourceName = !video ? "none" : a.synthetic ? "synthetic" : a.window ? "window" : "display " + std::to_string(a.display);
@@ -487,6 +730,7 @@ int runCapture(const Args& a)
             eo.codec = a.codec;
             eo.encoder = a.encoder;
             eo.bitrate = a.bitrate;
+            eo.convert = a.convert;
             encoder = &recording->addVideo(eo, capture->device());
         }
         std::vector<std::string> sources = a.mics;
@@ -512,7 +756,11 @@ int runCapture(const Args& a)
     }
 
     std::optional<PatternProcess> pattern;
+#ifdef _WIN32
     if (video && a.pattern && !a.synthetic) pattern.emplace(a.display, a.seconds);
+#else
+    if (video && a.pattern && !a.synthetic) pattern.emplace(display, std::max<double>(a.fps, display.refreshHz), a.seconds);
+#endif
 
     std::mutex statsMutex;
     std::int64_t firstNs = -1;
@@ -613,8 +861,8 @@ int runCapture(const Args& a)
     }
     if (encoder) {
         std::cout << "encoder     " << es.encoderName << ": " << es.packets << " packets, " << es.droppedBusy
-                  << " dropped (busy), " << (s.durationS > 0 ? es.bytes * 8 / s.durationS / 1e6 : 0) << " Mbit/s, "
-                  << "GPU submit " << (submitCount ? submitMsTotal / submitCount : 0) << " ms/frame avg\n";
+                  << " dropped (busy), " << (s.durationS > 0 ? static_cast<double>(es.bytes) * 8 / s.durationS / 1e6 : 0) << " Mbit/s, "
+                  << "submit " << (submitCount ? submitMsTotal / static_cast<double>(submitCount) : 0) << " ms/frame avg\n";
     }
     for (const auto& t : audioStats) printAudio(t, frameMs);
     std::cout << "cpu         " << cpuPercent << "% of machine (" << cores << " cores)\n"
@@ -667,6 +915,8 @@ int runCapture(const Args& a)
     }
     return a.gate && !pass ? 1 : 0;
 }
+
+#ifdef _WIN32
 
 // Test pattern: a borderless topmost window over a quarter of the display that changes colour and moves a
 // bar every vsync. Esc closes it.
@@ -759,12 +1009,8 @@ int runCaptureCommand(int argc, char** argv)
         }
 #ifdef _WIN32
         SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2); // physical pixels
-        return runCapture(*parse(args));
-#else
-        (void)parse(args);
-        std::cerr << "capture is not implemented on this platform yet\n";
-        return 1;
 #endif
+        return runCapture(*parse(args));
     } catch (const std::exception& e) {
         std::cerr << "capture: " << e.what() << "\n";
         return 1;
@@ -782,8 +1028,10 @@ int runPatternCommand(int argc, char** argv)
         return 1;
     }
 #else
+    // Linux: the bench starts ffplay itself (see PatternProcess); this just runs the same pattern by hand.
     (void)argc;
     (void)argv;
+    std::cerr << "on Linux run: ffplay -f lavfi -i testsrc2=size=960x540:rate=120\n";
     return 1;
 #endif
 }

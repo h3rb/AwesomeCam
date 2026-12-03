@@ -388,14 +388,14 @@ private:
 
 } // namespace
 
-std::unique_ptr<VideoEncoder> createD3D11Encoder(std::shared_ptr<Muxer> muxer, const Origin* origin)
+std::unique_ptr<VideoEncoder> createPlatformEncoder(std::shared_ptr<Muxer> muxer, const Origin* origin)
 {
     return std::make_unique<D3D11FfmpegEncoder>(std::move(muxer), origin);
 }
 
 std::unique_ptr<VideoEncoder> createHardwareEncoder()
 {
-    return createD3D11Encoder(nullptr, nullptr);
+    return createPlatformEncoder(nullptr, nullptr);
 }
 
 } // namespace camawesome::media

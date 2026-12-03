@@ -15,6 +15,15 @@ if(WIN32 AND CAMAWESOME_WITH_FFMPEG)
     target_link_libraries(camawesome_media PRIVATE FFmpeg::avcodec FFmpeg::avformat FFmpeg::avutil FFmpeg::swresample d3d11 windowsapp)
     # FFmpeg headers trip /W4 (C-style enum and conversion warnings); they are not our code.
     target_compile_options(camawesome_media PRIVATE /external:anglebrackets /external:W0)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CAMAWESOME_WITH_FFMPEG)
+    # The distribution's FFmpeg (pkg-config) and libva for the VA-API video processor.
+    find_package(FFmpeg REQUIRED COMPONENTS swscale)
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(CAMAWESOME_LIBVA REQUIRED IMPORTED_TARGET libva)
+    target_sources(camawesome_media PRIVATE src/linux/LinuxFfmpegEncoder.cpp src/ffmpeg/Muxer.cpp src/ffmpeg/AudioTrack.cpp
+        src/ffmpeg/Recording.cpp)
+    target_link_libraries(camawesome_media PRIVATE FFmpeg::avcodec FFmpeg::avformat FFmpeg::avutil FFmpeg::swresample
+        FFmpeg::swscale PkgConfig::CAMAWESOME_LIBVA)
 else()
     target_sources(camawesome_media PRIVATE src/NoEncoder.cpp)
 endif()
