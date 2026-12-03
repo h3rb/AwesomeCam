@@ -7,6 +7,7 @@ extern "C" {
 }
 
 #include <stdexcept>
+#include <string>
 
 namespace camawesome::media {
 
@@ -60,7 +61,21 @@ void Muxer::start()
     std::lock_guard lock(mutex_);
     if (started_) return;
     check(avio_open(&format_->pb, path_.c_str(), AVIO_FLAG_WRITE), "open output");
-    check(avformat_write_header(format_, nullptr), "write header");
+    // Crash safety: whatever is on disk when the app dies must play. Matroska closes a cluster every
+    // second and each closed cluster goes straight to the file; MP4 is written as one-second fragments
+    // (with one-second keyframes) instead of one index at the end. A crash loses about a second.
+    AVDictionary* options = nullptr;
+    const std::string name = format_->oformat->name;
+    if (name == "matroska" || name == "webm") {
+        av_dict_set(&options, "cluster_time_limit", "1000", 0);
+    } else if (name == "mp4" || name == "mov") {
+        av_dict_set(&options, "movflags", "frag_keyframe+empty_moov+default_base_moof", 0);
+    }
+    format_->flags |= AVFMT_FLAG_FLUSH_PACKETS;
+    format_->flush_packets = 1;
+    const int rc = avformat_write_header(format_, &options);
+    av_dict_free(&options);
+    check(rc, "write header");
     started_ = true;
 }
 

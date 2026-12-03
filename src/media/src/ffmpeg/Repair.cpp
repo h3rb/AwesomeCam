@@ -1,0 +1,110 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "camawesome/media/Repair.hpp"
+
+extern "C" {
+#include <libavcodec/avcodec.h>
+#include <libavformat/avformat.h>
+#include <libavutil/dict.h>
+}
+
+#include <algorithm>
+#include <memory>
+#include <stdexcept>
+
+namespace camawesome::media {
+
+namespace {
+
+void check(int code, const std::string& what)
+{
+    if (code < 0) {
+        char buf[AV_ERROR_MAX_STRING_SIZE]{};
+        av_strerror(code, buf, sizeof(buf));
+        throw std::runtime_error(what + ": " + buf);
+    }
+}
+
+struct InputCloser {
+    void operator()(AVFormatContext* f) const { avformat_close_input(&f); }
+};
+struct OutputCloser {
+    void operator()(AVFormatContext* f) const
+    {
+        if (f->pb != nullptr && (f->oformat->flags & AVFMT_NOFILE) == 0) avio_closep(&f->pb);
+        avformat_free_context(f);
+    }
+};
+struct PacketFree {
+    void operator()(AVPacket* p) const { av_packet_free(&p); }
+};
+
+} // namespace
+
+RepairReport repairRecording(const std::string& input, const std::string& output)
+{
+    AVFormatContext* rawIn = nullptr;
+    check(avformat_open_input(&rawIn, input.c_str(), nullptr, nullptr), "open " + input);
+    std::unique_ptr<AVFormatContext, InputCloser> in(rawIn);
+    check(avformat_find_stream_info(in.get(), nullptr), "read " + input);
+
+    RepairReport report;
+    // A recording closed properly carries its duration in the header (Matroska) or index (MP4). The
+    // value FFmpeg estimates from the bitrate when it is missing is flagged as an estimate.
+    report.wasFinished = in->duration != AV_NOPTS_VALUE && in->duration > 0 &&
+                         in->duration_estimation_method != AVFMT_DURATION_FROM_BITRATE;
+
+    AVFormatContext* rawOut = nullptr;
+    check(avformat_alloc_output_context2(&rawOut, nullptr, nullptr, output.c_str()), "output format");
+    std::unique_ptr<AVFormatContext, OutputCloser> out(rawOut);
+
+    std::vector<int> map(in->nb_streams, -1);
+    for (unsigned i = 0; i < in->nb_streams; ++i) {
+        const AVStream* s = in->streams[i];
+        const auto type = s->codecpar->codec_type;
+        if (type != AVMEDIA_TYPE_VIDEO && type != AVMEDIA_TYPE_AUDIO && type != AVMEDIA_TYPE_SUBTITLE) continue;
+        AVStream* o = avformat_new_stream(out.get(), nullptr);
+        check(avcodec_parameters_copy(o->codecpar, s->codecpar), "copy track");
+        o->codecpar->codec_tag = 0;
+        o->time_base = s->time_base;
+        o->disposition = s->disposition;
+        av_dict_copy(&o->metadata, s->metadata, 0);
+        map[i] = o->index;
+
+        RepairedTrack t;
+        t.kind = type == AVMEDIA_TYPE_VIDEO ? "video" : type == AVMEDIA_TYPE_AUDIO ? "audio" : "other";
+        if (const AVDictionaryEntry* e = av_dict_get(s->metadata, "title", nullptr, 0)) t.title = e->value;
+        t.codec = avcodec_get_name(s->codecpar->codec_id);
+        report.tracks.push_back(t);
+    }
+    av_dict_copy(&out->metadata, in->metadata, 0);
+    if (out->nb_streams == 0) throw std::runtime_error(input + ": no audio or video tracks");
+
+    if ((out->oformat->flags & AVFMT_NOFILE) == 0) check(avio_open(&out->pb, output.c_str(), AVIO_FLAG_WRITE), "open " + output);
+    check(avformat_write_header(out.get(), nullptr), "write header");
+
+    std::unique_ptr<AVPacket, PacketFree> pkt(av_packet_alloc());
+    for (;;) {
+        const int rc = av_read_frame(in.get(), pkt.get());
+        if (rc < 0) break; // end of file, or the cut-off end of an unfinished one
+        const int target = map[static_cast<std::size_t>(pkt->stream_index)];
+        if (target < 0 || (pkt->flags & AV_PKT_FLAG_CORRUPT) != 0 || pkt->pts == AV_NOPTS_VALUE) {
+            if (target >= 0) ++report.droppedPackets;
+            av_packet_unref(pkt.get());
+            continue;
+        }
+        const AVStream* s = in->streams[pkt->stream_index];
+        auto& track = report.tracks[static_cast<std::size_t>(target)];
+        ++track.packets;
+        track.seconds = std::max(track.seconds, static_cast<double>(pkt->pts + pkt->duration) * av_q2d(s->time_base));
+        AVStream* o = out->streams[target];
+        av_packet_rescale_ts(pkt.get(), s->time_base, o->time_base);
+        pkt->stream_index = target;
+        pkt->pos = -1;
+        check(av_interleaved_write_frame(out.get(), pkt.get()), "write");
+    }
+    check(av_write_trailer(out.get()), "finish " + output);
+    return report;
+}
+
+} // namespace camawesome::media

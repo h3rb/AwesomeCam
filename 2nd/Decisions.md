@@ -17,3 +17,4 @@ Numbered, never renumbered. Superseded decisions stay, marked as such.
 | [[decisions/0011 Linux capture pipeline\|0011]] | Linux capture pipeline | Accepted; native gate pending |
 | [[decisions/0012 Timeline preview pipeline\|0012]] | Timeline preview pipeline | Accepted |
 | [[decisions/0013 Plugin sandbox\|0013]] | Plugin sandbox | Accepted |
+| [[decisions/0014 Crash-safe recordings\|0014]] | Crash-safe recordings | Accepted |
