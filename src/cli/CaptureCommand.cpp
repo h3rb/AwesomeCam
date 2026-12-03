@@ -7,12 +7,16 @@
 #include "CaptureCommand.hpp"
 
 #include "camawesome/capture/Audio.hpp"
+#include "camawesome/capture/Camera.hpp"
 #include "camawesome/capture/Capture.hpp"
 #include "camawesome/capture/FrameStats.hpp"
 #include "camawesome/media/Recording.hpp"
 #include "camawesome/media/VideoEncoder.hpp"
 
+#include <algorithm>
 #include <atomic>
+#include <cctype>
+#include <cmath>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -82,7 +86,17 @@ struct Args {
     std::string session = "portal"; // Linux
     bool dmabuf = false;            // Linux
     std::string convert = "auto";   // Linux
+    std::string webcam;             // camera name, id or "default"
+    int webcamWidth = 1920;
+    int webcamHeight = 1080;
+    double webcamFps = 30;
 };
+
+std::string lower(std::string s)
+{
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return s;
+}
 
 // "1,2,3,4" or "1920x1080" -> integers; throws on anything else.
 std::vector<int> parseInts(const std::string& text, char sep, std::size_t count, const char* what)
@@ -136,6 +150,13 @@ std::optional<Args> parse(const std::vector<std::string>& argv)
         else if (k == "--json") a.json = next();
         else if (k == "--timestamps") a.timestamps = next();
         else if (k == "--mic") a.mics.push_back(next());
+        else if (k == "--webcam") a.webcam = next();
+        else if (k == "--webcam-size") {
+            const auto v = parseInts(next(), 'x', 2, "--webcam-size takes WxH");
+            a.webcamWidth = v[0];
+            a.webcamHeight = v[1];
+        }
+        else if (k == "--webcam-fps") a.webcamFps = std::stod(next());
         else if (k == "--system-audio") a.systemAudio = true;
         else if (k == "--system-device") { a.systemAudio = true; a.systemDevice = next(); }
         else if (k == "--audio-codec") a.audioCodec = next();
@@ -178,6 +199,10 @@ void printUsage()
         "  --system-audio         record what the default output device plays, on its own track\n"
         "  --system-device NAME   ...from another output device\n"
         "  --audio-codec C        flac (default, lossless), aac or opus\n"
+        "  --webcam NAME          Windows: record a camera on its own video track. NAME: default, an id, or\n"
+        "                         part of a name from --list\n"
+        "  --webcam-size WxH      wanted camera size (default 1920x1080); the closest mode is used\n"
+        "  --webcam-fps N         wanted camera rate (default 30)\n"
         "  --no-drift-correction  trust the sound cards' clocks (shows how far they drift)\n"
         "  --no-video             audio only: long drift runs without gigabytes of video\n"
         "  --audio-timestamps P   log every audio packet to P.N.txt (time, arrival, frames, device position)\n"
@@ -646,6 +671,9 @@ int runCapture(const Args& a)
         for (const auto& w : cap::listWindows()) {
             std::cout << "window 0x" << std::hex << w.nativeHandle << std::dec << ": " << w.title << "\n";
         }
+        for (const auto& c : cap::listCameras()) {
+            std::cout << "camera " << c.name << "\n       " << c.id << "\n";
+        }
         for (const auto& d : cap::listAudioDevices()) {
             std::cout << (d.system ? "output " : "mic    ") << d.name << ", " << d.sampleRate << " Hz " << d.channels
                       << " ch" << (d.isDefault ? ", default" : "") << "\n       " << d.id << "\n";
@@ -749,6 +777,51 @@ int runCapture(const Args& a)
         return 2;
     }
 
+    // Webcam: its own device, thread and video track, timed on the same clock as the screen.
+    std::unique_ptr<cap::CameraCapture> camera;
+    cap::CameraMode cameraMode;
+    std::string cameraName;
+    med::VideoEncoder* cameraEncoder = nullptr;
+    std::atomic<std::uint64_t> cameraFrames{0}, cameraDropped{0};
+    std::atomic<std::int64_t> cameraFirstNs{-1}, cameraLastNs{-1};
+    if (!a.webcam.empty()) {
+        const auto cameras = cap::listCameras();
+        const cap::CameraInfo* found = nullptr;
+        for (const auto& c : cameras) {
+            if (a.webcam == "default" || c.id == a.webcam || lower(c.name).find(lower(a.webcam)) != std::string::npos) {
+                found = &c;
+                break;
+            }
+        }
+        camera = found ? cap::createCameraCapture() : nullptr;
+        if (!camera) {
+            std::cerr << (cameras.empty() ? std::string("no camera found") : "no camera matches " + a.webcam + " (see --list)") << "\n";
+            return 2;
+        }
+        cameraName = found->name;
+        cap::CameraOptions co;
+        co.id = found->id;
+        co.width = a.webcamWidth;
+        co.height = a.webcamHeight;
+        co.fps = a.webcamFps;
+        try {
+            cameraMode = camera->open(co);
+        } catch (const std::exception& e) {
+            std::cerr << cameraName << ": " << e.what() << "\n";
+            return 1;
+        }
+        if (recording) {
+            med::EncoderOptions eo;
+            eo.width = cameraMode.width;
+            eo.height = cameraMode.height;
+            eo.fps = static_cast<int>(std::lround(std::max(cameraMode.fps, 1.0)));
+            eo.codec = a.codec;
+            eo.encoder = a.encoder;
+            eo.title = cameraName;
+            cameraEncoder = &recording->addVideo(eo, camera->device());
+        }
+    }
+
     std::unique_ptr<cap::InputRecorder> input;
     if (a.recordInput) {
         input = cap::createInputRecorder();
@@ -800,6 +873,16 @@ int runCapture(const Args& a)
     }
     const std::int64_t originNs = cap::monotonicNowNs();
     if (recording) recording->start(originNs);
+    if (camera) {
+        camera->start([&](const cap::VideoFrame& f) {
+            if (f.timestampNs < originNs) return;
+            std::int64_t expected = -1;
+            cameraFirstNs.compare_exchange_strong(expected, f.timestampNs);
+            cameraLastNs = f.timestampNs;
+            ++cameraFrames;
+            if (cameraEncoder && !cameraEncoder->submit(f)) ++cameraDropped;
+        });
+    }
     if (!video) {
         std::this_thread::sleep_for(std::chrono::duration<double>(a.seconds));
     } else if (a.synthetic) {
@@ -810,6 +893,7 @@ int runCapture(const Args& a)
         capture->stop();
     }
     for (auto& ac : audio) ac->stop();
+    if (camera) camera->stop();
     const std::int64_t endNs = cap::monotonicNowNs();
     const double cpuPercent = cpu.percentOfMachine();
     const double cores = cpu.coresUsed();
@@ -863,6 +947,21 @@ int runCapture(const Args& a)
         std::cout << "encoder     " << es.encoderName << ": " << es.packets << " packets, " << es.droppedBusy
                   << " dropped (busy), " << (s.durationS > 0 ? static_cast<double>(es.bytes) * 8 / s.durationS / 1e6 : 0) << " Mbit/s, "
                   << "submit " << (submitCount ? submitMsTotal / static_cast<double>(submitCount) : 0) << " ms/frame avg\n";
+    }
+    if (camera) {
+        const auto cs = camera->stats();
+        const double span = static_cast<double>(cameraLastNs.load() - cameraFirstNs.load()) / 1e9;
+        const auto frames = cameraFrames.load();
+        std::cout << "webcam      " << cameraName << ": " << cameraMode.width << "x" << cameraMode.height << " "
+                  << cameraMode.format << " at " << cameraMode.fps << " fps; " << frames << " frames, "
+                  << (span > 0 && frames > 1 ? static_cast<double>(frames - 1) / span : 0) << " fps, first frame "
+                  << (cameraFirstNs.load() >= 0 ? static_cast<double>(cameraFirstNs.load() - originNs) / 1e6 : -1)
+                  << " ms after start, clock " << cs.clock << " (" << cs.lagMs << " ms before arrival), gaps " << cs.gaps << ", read errors " << cs.readErrors;
+        if (cameraEncoder) {
+            const auto ce = cameraEncoder->stats();
+            std::cout << "; encoder " << ce.encoderName << " " << ce.packets << " packets, " << cameraDropped.load() << " dropped";
+        }
+        std::cout << "\n";
     }
     for (const auto& t : audioStats) printAudio(t, frameMs);
     std::cout << "cpu         " << cpuPercent << "% of machine (" << cores << " cores)\n"
