@@ -2,6 +2,8 @@
 2nd/raw/*
 !2nd/raw/README.md
 
+.claude/settings.local.json
+
 # Macusanite per-user view state and logs (vault, settings, colours, index cache, undo history are tracked)
 2nd/.macusanite/state.json
 2nd/.macusanite/backup.json
@@ -46,3 +48,6 @@ aqtinstall.log
 
 # Local third-party SDKs (FFmpeg build); see docs/dev/building.md
 /third_party/
+
+# Claude Code per-user settings
+.claude/settings.local.json
