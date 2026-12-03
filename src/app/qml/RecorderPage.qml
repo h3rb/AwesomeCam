@@ -62,9 +62,7 @@ Pane {
         function onRecordingChanged() {
             if (rec.recording || !page.minimizedForRecording) return
             page.minimizedForRecording = false
-            page.Window.window.showNormal()
-            page.Window.window.raise()
-            page.Window.window.requestActivate()
+            page.showWindow()
         }
     }
 
@@ -124,6 +122,24 @@ Pane {
             page.pendingConfig = null
             if (config) page.begin(config)
         }
+    }
+
+    function showWindow() {
+        const w = page.Window.window
+        w.showNormal()
+        w.raise()
+        w.requestActivate()
+    }
+
+    RecordTray {
+        id: tray
+        objectName: "tray"
+        recording: rec.recording
+        seconds: rec.seconds
+        onToggleRequested: page.toggle()
+        onShowRequested: page.showWindow()
+        // Quitting mid-recording still closes the file: the controller stops the session on its way out.
+        onQuitRequested: Qt.quit()
     }
 
     ColumnLayout {

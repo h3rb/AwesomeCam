@@ -27,5 +27,5 @@ A frameless, always-on-top overlay window per display (`RegionPicker.qml`), not 
 
 ## Not done yet (for 0.1)
 
-- A tray icon. (Countdown and minimizing while recording: done.)
+- (Countdown, minimizing while recording and the tray icon: done. The tray needs `QApplication` and Qt Widgets, about 6 MB more in the package, because the tray menu is a widget on Windows and Linux.)
 - ~~Moving `stop()` off the GUI thread~~: done; `RecorderController::stop()` drains on a worker thread and shows "Saving…".

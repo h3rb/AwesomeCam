@@ -3,12 +3,14 @@
 #include "GlobalShortcut.hpp"
 #include "PreviewBench.hpp"
 #include "PreviewItem.hpp"
+#include "RecordTray.hpp"
 #include "RecorderController.hpp"
 #include "camawesome/core/BuildInfo.hpp"
 
 #include <QCommandLineParser>
 #include <QElapsedTimer>
 #include <QScreen>
+#include <QApplication>
 #include <QGuiApplication>
 #include <QJSValue>
 #include <QQmlApplicationEngine>
@@ -28,7 +30,8 @@
 
 int main(int argc, char* argv[])
 {
-    QGuiApplication app(argc, argv);
+    // QApplication (not QGuiApplication) for the tray icon's menu, which is a widget.
+    QApplication app(argc, argv);
     const auto& info = camawesome::core::buildInfo();
     QGuiApplication::setApplicationName(QStringLiteral("CamAwesome"));
     QGuiApplication::setOrganizationName(QStringLiteral("Entergalactic LC"));
@@ -128,6 +131,8 @@ int main(int argc, char* argv[])
         auto* record = engine.rootObjects().constFirst()->findChild<camawesome::app::GlobalShortcut*>(QStringLiteral("recordHotkey"));
         if (record == nullptr) return 1;
         std::printf("record hotkey %s: %s\n", record->sequence().toUtf8().constData(), record->registered() ? "registered" : "not registered");
+        auto* tray = engine.rootObjects().constFirst()->findChild<camawesome::app::RecordTray*>(QStringLiteral("tray"));
+        std::printf("tray icon: %s\n", tray == nullptr ? "missing" : !tray->available() ? "no tray on this desktop" : tray->visible() ? "shown" : "hidden");
         auto* spare = new camawesome::app::GlobalShortcut(&app);
         spare->setSequence(QStringLiteral("Ctrl+Shift+F24"));
         QObject::connect(spare, &camawesome::app::GlobalShortcut::activated, &app, [] {
