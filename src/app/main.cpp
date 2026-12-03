@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "GlobalShortcut.hpp"
+#include "PortableMode.hpp"
 #include "PreviewBench.hpp"
 #include "ProjectController.hpp"
 #include "PreviewItem.hpp"
@@ -38,6 +39,8 @@ int main(int argc, char* argv[])
     QGuiApplication::setOrganizationName(QStringLiteral("Entergalactic LC"));
     QGuiApplication::setApplicationVersion(
         QString::fromUtf8(info.version.data(), static_cast<qsizetype>(info.version.size())));
+    // Before any QSettings or QML engine exists: both read the locations it sets.
+    const bool portable = !camawesome::app::enablePortableMode().isEmpty();
 
     // Fusion follows the palette set in Main.qml on every platform; the native styles ignore parts of it.
     QQuickStyle::setStyle(QStringLiteral("Fusion"));
@@ -92,6 +95,7 @@ int main(int argc, char* argv[])
     const QStringList size = parser.value(sizeOption).split(QLatin1Char('x'));
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("appVersion"), QGuiApplication::applicationVersion());
+    engine.rootContext()->setContextProperty(QStringLiteral("portableMode"), portable);
     engine.setInitialProperties({
         {QStringLiteral("initialFiles"), parser.positionalArguments()},
         {QStringLiteral("hardware"), parser.value(hwOption)},

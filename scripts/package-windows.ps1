@@ -6,7 +6,7 @@
 .EXAMPLE
   scripts\package-windows.ps1 -Channel github
 .NOTES
-  Needs QT_ROOT_DIR and NSIS 3 (makensis; CPack finds the default install folder).
+  Needs QT_ROOT_DIR and NSIS 3 (makensis; CPack finds the default install folder). Downloads FFmpeg if missing.
   Output: build\windows-msvc-release\dist\
 #>
 param(
@@ -20,8 +20,12 @@ $preset = "windows-msvc-release"
 $bin = Join-Path $root "build\$preset"
 $dist = Join-Path $bin "dist"
 
+# Packages must record to a file, which needs FFmpeg. fetch-ffmpeg.ps1 skips the download when the pinned build is present.
+& (Join-Path $PSScriptRoot "fetch-ffmpeg.ps1")
+
 & (Join-Path $PSScriptRoot "build.ps1") -Preset $preset `
-    -ConfigureArgs @("-DCAMAWESOME_CHANNEL=$Channel", "-DCAMAWESOME_VERSION_SUFFIX=$VersionSuffix", "-DCAMAWESOME_WARNINGS_AS_ERRORS=ON")
+    -ConfigureArgs @("-DCAMAWESOME_CHANNEL=$Channel", "-DCAMAWESOME_VERSION_SUFFIX=$VersionSuffix", "-DCAMAWESOME_WARNINGS_AS_ERRORS=ON",
+                     "-DCAMAWESOME_WITH_FFMPEG=ON")
 
 $generators = "ZIP"
 if ((Get-Command makensis.exe -ErrorAction SilentlyContinue) -or (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {

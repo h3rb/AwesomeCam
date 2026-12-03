@@ -1,0 +1,29 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <winver.h>
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION     @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+ PRODUCTVERSION  @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+ FILEOS          VOS_NT_WINDOWS32
+ FILETYPE        VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName",      "@CAMAWESOME_COMPANY@"
+      VALUE "FileDescription",  "CamAwesome"
+      VALUE "FileVersion",      "@CAMAWESOME_VERSION_FULL@"
+      VALUE "InternalName",     "camawesome-launcher"
+      VALUE "LegalCopyright",   "@CAMAWESOME_COPYRIGHT@"
+      VALUE "OriginalFilename", "CamAwesome.exe"
+      VALUE "ProductName",      "CamAwesome"
+      VALUE "ProductVersion",   "@CAMAWESOME_VERSION_FULL@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

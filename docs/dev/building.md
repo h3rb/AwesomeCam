@@ -95,4 +95,4 @@ On Windows the build copies FFmpeg's DLLs next to `camawesome-cli.exe`. Without 
 scripts\package-windows.ps1 -Channel github
 ```
 
-Produces the setup `.exe`, portable `.zip` and `SHA256SUMS-windows.txt` in `build/windows-msvc-release/dist/`. Linux: `cpack -B dist` in the Linux build directory gives `.tar.gz` and `.deb`. Release process: [standards.md § Releases](standards.md#releases).
+Fetches FFmpeg if needed, builds with it, and produces the setup `.exe`, portable `.zip` and `SHA256SUMS-windows.txt` in `build/windows-msvc-release/dist/`. The ZIP needs no install: [packaging/README.md § Portable ZIP](../../packaging/README.md#portable-zip). Linux: `cpack -B dist` in the Linux build directory gives `.tar.gz` and `.deb`. Release process: [standards.md § Releases](standards.md#releases).
