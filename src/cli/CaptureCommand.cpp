@@ -546,7 +546,9 @@ void runSynthetic(cap::ScreenCapture& capture, const cap::CaptureOptions& opts, 
         if (shift > 0) ctx->CopySubresourceRegion(src.get(), 0, d.Width - shift, 0, 0, base.get(), 0, &right);
 
         cap::VideoFrame f;
-        f.timestampNs = cap::monotonicNowNs();
+        // Its slot on the fixed grid, not the send time: a timer oversleep then a catch-up burst would read as
+        // pacing skips, and this mode measures the encoder, not the timer.
+        f.timestampNs = next;
         f.index = index++;
         f.width = static_cast<int>(d.Width);
         f.height = static_cast<int>(d.Height);
@@ -605,7 +607,7 @@ void runSynthetic(cap::ScreenCapture& capture, const cap::CaptureOptions& opts, 
             std::memcpy(dst + (row - shift), src, shift);
         }
         cap::VideoFrame f;
-        f.timestampNs = cap::monotonicNowNs();
+        f.timestampNs = next; // its slot on the fixed grid, as on Windows
         f.index = index++;
         f.width = width;
         f.height = height;
