@@ -29,7 +29,7 @@ While recording, each track shows frames written and dropped, or how loud it has
 
 - **Unfinished marker:** `Session::start()` writes `<file>.recording` before the first byte of the recording and `stop()` removes it. A marker left behind means the writer never closed the file. A marker whose file does not exist is removed when found.
 - **Cursor data:** `<file>.input.jsonl`, the same format as `camawesome-cli capture --input`, written at stop (a crash loses it; the video is what matters).
-- `camawesome-cli capture --out FILE` records through `Session` too, adding its CPU and GPU meters, pass gates and logs around it (`SessionOptions` observers `onScreenFrame` and `onAudioPacket`, and `Session::report()` after stop). Synthetic frames (`--synthetic`) and runs with no file still use the CLI's own pipeline, so changes to how the screen track is paced belong in both until those move too.
+- `camawesome-cli capture` runs every capture through `Session` too, adding its CPU and GPU meters, pass gates and logs around it (`SessionOptions` observers `onScreenFrame` and `onAudioPacket`, and `Session::report()` after stop). Without `--out` the session measures only (empty `path`: no file, no encoders); `--synthetic` swaps in its own frame source through `SessionOptions::screenSource`. There is one pipeline to change.
 
 ## Smoke test
 

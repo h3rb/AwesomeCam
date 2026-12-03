@@ -489,23 +489,6 @@ std::string jsonEscape(const std::string& s)
     return o;
 }
 
-void writeInput(const std::string& path, const std::vector<cap::InputEvent>& events, std::int64_t originNs,
-                const cap::Rect& display)
-{
-    std::ofstream f(path, std::ios::binary);
-    // Times are microseconds from the first video frame, matching the video's timestamps.
-    f << "{\"format\":\"camawesome-input/0\",\"originX\":" << display.x << ",\"originY\":" << display.y
-      << ",\"width\":" << display.width << ",\"height\":" << display.height << "}\n";
-    static const char* kTypes[] = {"move", "down", "up", "wheel"};
-    for (const auto& e : events) {
-        f << "{\"t\":" << (e.timestampNs - originNs) / 1000 << ",\"e\":\"" << kTypes[static_cast<int>(e.type)]
-          << "\",\"x\":" << e.x << ",\"y\":" << e.y;
-        if (e.button) f << ",\"b\":" << e.button;
-        if (e.wheelDelta) f << ",\"w\":" << e.wheelDelta;
-        f << "}\n";
-    }
-}
-
 // Copies one real frame of the display, then replays it scrolling sideways at a fixed rate.
 // Isolates the convert+encode half of the pipeline from the compositor's refresh limit.
 #ifdef _WIN32
@@ -785,7 +768,44 @@ int printResults(const Args& a, const rec::SessionReport& r, const Measured& m)
     return a.gate && !pass ? 1 : 0;
 }
 
-// Recording to a file: the same recorder::Session the app uses, with the measurements around it.
+// --synthetic: one real frame from the display, then that frame shifted 8 px every period at exactly --fps,
+// so encoder throughput is measured without depending on what the desktop is doing.
+class SyntheticCapture : public cap::ScreenCapture {
+public:
+    explicit SyntheticCapture(const Args& a) : a_(a), inner_(cap::createScreenCapture())
+    {
+        if (!inner_) throw std::runtime_error("screen capture is not supported on this system");
+    }
+    ~SyntheticCapture() override { stop(); }
+    SyntheticCapture(const SyntheticCapture&) = delete;
+    SyntheticCapture& operator=(const SyntheticCapture&) = delete;
+
+    [[nodiscard]] void* device() const override { return inner_->device(); }
+    cap::Rect prepare(const cap::CaptureOptions& options) override { return inner_->prepare(options); }
+    void start(const cap::CaptureOptions& options, cap::FrameCallback onFrame) override
+    {
+        thread_ = std::thread([this, options, onFrame = std::move(onFrame)] {
+            try {
+                runSynthetic(*inner_, options, a_, onFrame);
+            } catch (const std::exception& e) {
+                std::cerr << "synthetic source: " << e.what() << "\n";
+            }
+        });
+    }
+    // The source runs for --seconds by itself; stop waits for it.
+    void stop() override
+    {
+        if (thread_.joinable()) thread_.join();
+    }
+
+private:
+    const Args& a_;
+    std::unique_ptr<cap::ScreenCapture> inner_;
+    std::thread thread_;
+};
+
+// Every capture run: the same recorder::Session the app uses, with the measurements around it. Without --out
+// it measures only (no file, no encoders).
 int runRecording(const Args& a, bool video)
 {
     rec::SessionOptions o;
@@ -811,6 +831,11 @@ int runRecording(const Args& a, bool video)
     o.drawCursor = a.drawCursor;
     o.captureSession = a.session;
     o.allowDmaBuf = a.dmabuf;
+    if (a.out.empty()) o.inputPath = "capture.input.jsonl";
+    if (a.synthetic) {
+        o.screenSource = [&a] { return std::make_unique<SyntheticCapture>(a); };
+        o.sourceHz = a.fps;
+    }
 
     if (!a.webcam.empty()) {
         const auto cameras = cap::listCameras();
@@ -857,9 +882,9 @@ int runRecording(const Args& a, bool video)
     }
     std::optional<PatternProcess> pattern;
 #ifdef _WIN32
-    if (video && a.pattern) pattern.emplace(a.display, a.seconds);
+    if (video && a.pattern && !a.synthetic) pattern.emplace(a.display, a.seconds);
 #else
-    if (video && a.pattern) pattern.emplace(display, std::max<double>(a.fps, display.refreshHz), a.seconds);
+    if (video && a.pattern && !a.synthetic) pattern.emplace(display, std::max<double>(a.fps, display.refreshHz), a.seconds);
 #endif
 
     GpuMeter gpu;
@@ -875,19 +900,19 @@ int runRecording(const Args& a, bool video)
 
     Measured m;
     m.video = video;
-    m.sourceName = !video ? "none" : a.window ? "window" : "display " + std::to_string(a.display);
+    m.sourceName = !video ? "none" : a.synthetic ? "synthetic" : a.window ? "window" : "display " + std::to_string(a.display);
     m.cpuPercent = cpu.percentOfMachine();
     m.cores = cpu.coresUsed();
     m.gpuSelf = gpu.averages(true);
     m.gpuSystem = gpu.averages(false);
-    m.hasEncoder = video;
+    m.hasEncoder = video && !a.out.empty();
     m.hasCamera = !o.webcam.empty();
-    m.hasCameraEncoder = m.hasCamera;
+    m.hasCameraEncoder = m.hasCamera && !a.out.empty();
     session.stop();
     pattern.reset();
 
     const rec::SessionReport r = session.report();
-    const double refresh = r.refreshHz > 0 ? r.refreshHz : a.fps;
+    const double refresh = a.synthetic || r.refreshHz <= 0 ? a.fps : r.refreshHz;
     m.expectedFps = std::min<double>(a.fps, refresh);
     if (!a.timestamps.empty()) {
         std::ofstream t(a.timestamps, std::ios::binary);
@@ -921,262 +946,22 @@ int runCapture(const Args& a)
         return 2;
     }
     const bool video = !a.noVideo;
-    // Recording to a file goes through recorder::Session, like the app. Synthetic frames and runs with no
-    // file (measurement only) keep their own pipeline below.
-    if (!a.out.empty() && !a.synthetic) return runRecording(a, video);
-
-    auto capture = video ? cap::createScreenCapture() : nullptr;
-    if (video && !capture) {
-        std::cerr << "screen capture is not supported on this system\n";
-        return 1;
+    if (a.out.empty() && (!a.mics.empty() || a.systemAudio)) {
+        std::cerr << "audio needs --out\n";
+        return 2;
     }
-    const auto displays = cap::listDisplays();
 #ifdef _WIN32
-    if (video && (a.display < 0 || a.display >= static_cast<int>(displays.size()))) {
+    // Linux: the portal picks the source, so an unknown display index (or none listed) is not an error.
+    if (video && (a.display < 0 || a.display >= static_cast<int>(cap::listDisplays().size()))) {
         std::cerr << "no display " << a.display << " (see --list)\n";
         return 2;
     }
 #endif
-    // Linux: the portal picks the source, so an unknown display index (or none listed) is not an error.
-    cap::DisplayInfo display;
-    if (video && a.display >= 0 && a.display < static_cast<int>(displays.size())) {
-        display = displays[static_cast<std::size_t>(a.display)];
+    if (video && !cap::captureSupported()) {
+        std::cerr << "screen capture is not supported on this system\n";
+        return 1;
     }
-
-    cap::CaptureOptions opts;
-    opts.kind = a.window ? cap::TargetKind::Window : cap::TargetKind::Display;
-    opts.displayIndex = a.display;
-    opts.window = a.window;
-    opts.region = a.region;
-    opts.maxFps = a.fps;
-    opts.drawCursor = a.drawCursor;
-    opts.session = a.session;
-    opts.allowDmaBuf = a.dmabuf;
-
-    // What ends up in the video: the region, else the window, else the whole display.
-    cap::Rect area = display.bounds;
-#ifdef _WIN32
-    if (a.window) {
-        RECT r{};
-        DwmGetWindowAttribute(reinterpret_cast<HWND>(a.window), DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r));
-        area = {r.left, r.top, r.right - r.left, r.bottom - r.top};
-    }
-#endif
-    // Linux: open the portal session now; the stream it negotiates decides the source and its size.
-    if (video) {
-        const cap::Rect source = capture->prepare(opts);
-        if (!source.empty()) {
-            area = source;
-            if (display.bounds.empty()) display.bounds = source;
-        }
-    }
-    if (!a.region.empty()) area = a.region;
-    const std::string sourceName = !video ? "none" : a.synthetic ? "synthetic" : a.window ? "window" : "display " + std::to_string(a.display);
-
-    const double refresh = a.synthetic || display.refreshHz <= 0 ? a.fps : display.refreshHz;
-    const double expectedFps = std::min<double>(a.fps, refresh);
-    cap::FrameStats stats(refresh, a.fps);
-
-    // One file, one track per source, all timed from the same origin.
-    std::unique_ptr<med::Recording> recording;
-    med::VideoEncoder* encoder = nullptr;
-    std::vector<std::unique_ptr<cap::AudioCapture>> audio;
-    std::vector<med::AudioTrackEncoder*> tracks;
-    if (!a.out.empty()) {
-        recording = med::createRecording(a.out);
-        if (!recording) {
-            std::cerr << "this build has no encoder (configure with -DCAMAWESOME_WITH_FFMPEG=ON)\n";
-            return 1;
-        }
-        if (video) {
-            med::EncoderOptions eo;
-            eo.width = a.width ? a.width : area.width;
-            eo.height = a.height ? a.height : area.height;
-            eo.fps = a.fps;
-            eo.codec = a.codec;
-            eo.encoder = a.encoder;
-            eo.bitrate = a.bitrate;
-            eo.convert = a.convert;
-            encoder = &recording->addVideo(eo, capture->device());
-        }
-        std::vector<std::string> sources = a.mics;
-        if (a.systemAudio) sources.push_back(a.systemDevice);
-        for (const auto& id : sources) {
-            auto ac = cap::createAudioCapture(id);
-            med::AudioTrackOptions to;
-            to.title = ac->device().name;
-            to.codec = a.audioCodec;
-            to.driftCorrection = a.driftCorrection;
-            tracks.push_back(&recording->addAudio(to, ac->format(), ac->device().system));
-            audio.push_back(std::move(ac));
-        }
-    } else if (!a.mics.empty() || a.systemAudio) {
-        std::cerr << "audio needs --out\n";
-        return 2;
-    }
-
-    // Webcam: its own device, thread and video track, timed on the same clock as the screen.
-    std::unique_ptr<cap::CameraCapture> camera;
-    cap::CameraMode cameraMode;
-    std::string cameraName;
-    med::VideoEncoder* cameraEncoder = nullptr;
-    std::atomic<std::uint64_t> cameraFrames{0}, cameraDropped{0};
-    std::atomic<std::int64_t> cameraFirstNs{-1}, cameraLastNs{-1};
-    if (!a.webcam.empty()) {
-        const auto cameras = cap::listCameras();
-        const cap::CameraInfo* found = nullptr;
-        for (const auto& c : cameras) {
-            if (a.webcam == "default" || c.id == a.webcam || lower(c.name).find(lower(a.webcam)) != std::string::npos) {
-                found = &c;
-                break;
-            }
-        }
-        camera = found ? cap::createCameraCapture() : nullptr;
-        if (!camera) {
-            std::cerr << (cameras.empty() ? std::string("no camera found") : "no camera matches " + a.webcam + " (see --list)") << "\n";
-            return 2;
-        }
-        cameraName = found->name;
-        cap::CameraOptions co;
-        co.id = found->id;
-        co.width = a.webcamWidth;
-        co.height = a.webcamHeight;
-        co.fps = a.webcamFps;
-        try {
-            cameraMode = camera->open(co);
-        } catch (const std::exception& e) {
-            std::cerr << cameraName << ": " << e.what() << "\n";
-            return 1;
-        }
-        if (recording) {
-            med::EncoderOptions eo;
-            eo.width = cameraMode.width;
-            eo.height = cameraMode.height;
-            eo.fps = static_cast<int>(std::lround(std::max(cameraMode.fps, 1.0)));
-            eo.codec = a.codec;
-            eo.encoder = a.encoder;
-            eo.title = cameraName;
-            cameraEncoder = &recording->addVideo(eo, camera->device());
-        }
-    }
-
-    std::unique_ptr<cap::InputRecorder> input;
-    if (a.recordInput) {
-        input = cap::createInputRecorder();
-        if (input) input->start();
-    }
-
-    std::optional<PatternProcess> pattern;
-#ifdef _WIN32
-    if (video && a.pattern && !a.synthetic) pattern.emplace(a.display, a.seconds);
-#else
-    if (video && a.pattern && !a.synthetic) pattern.emplace(display, std::max<double>(a.fps, display.refreshHz), a.seconds);
-#endif
-
-    std::mutex statsMutex;
-    std::int64_t firstNs = -1;
-    double submitMsTotal = 0;
-    std::uint64_t submitCount = 0;
-    std::vector<std::pair<std::int64_t, bool>> delivered;
-    const auto sink = [&](const cap::VideoFrame& f) {
-        std::lock_guard lock(statsMutex);
-        const bool keep = stats.accept(f.timestampNs);
-        if (!a.timestamps.empty()) delivered.emplace_back(f.timestampNs, keep);
-        if (!keep) return;
-        if (firstNs < 0) firstNs = f.timestampNs;
-        if (encoder) {
-            const auto t0 = cap::monotonicNowNs();
-            encoder->submit(f);
-            submitMsTotal += static_cast<double>(cap::monotonicNowNs() - t0) / 1e6;
-            ++submitCount;
-        }
-    };
-
-    GpuMeter gpu;
-    CpuMeter cpu;
-    std::vector<std::unique_ptr<std::ofstream>> packetLogs;
-    for (std::size_t i = 0; i < audio.size(); ++i) {
-        std::ofstream* log = nullptr;
-        if (!a.audioTimestamps.empty()) {
-            packetLogs.push_back(std::make_unique<std::ofstream>(a.audioTimestamps + "." + std::to_string(i) + ".txt", std::ios::binary));
-            log = packetLogs.back().get();
-        }
-        audio[i]->start([track = tracks[i], log](const cap::AudioPacket& p) {
-            if (log) {
-                *log << p.timestampNs << " " << p.arrivalNs << " " << p.frames << " " << p.devicePosition
-                     << (p.discontinuity ? " d\n" : "\n");
-            }
-            track->submit(p);
-        });
-    }
-    const std::int64_t originNs = cap::monotonicNowNs();
-    if (recording) recording->start(originNs);
-    if (camera) {
-        camera->start([&](const cap::VideoFrame& f) {
-            if (f.timestampNs < originNs) return;
-            std::int64_t expected = -1;
-            cameraFirstNs.compare_exchange_strong(expected, f.timestampNs);
-            cameraLastNs = f.timestampNs;
-            ++cameraFrames;
-            if (cameraEncoder && !cameraEncoder->submit(f)) ++cameraDropped;
-        });
-    }
-    if (!video) {
-        std::this_thread::sleep_for(std::chrono::duration<double>(a.seconds));
-    } else if (a.synthetic) {
-        runSynthetic(*capture, opts, a, sink);
-    } else {
-        capture->start(opts, sink);
-        std::this_thread::sleep_for(std::chrono::duration<double>(a.seconds));
-        capture->stop();
-    }
-    for (auto& ac : audio) ac->stop();
-    if (camera) camera->stop();
-    const std::int64_t endNs = cap::monotonicNowNs();
-    Measured m;
-    m.video = video;
-    m.sourceName = sourceName;
-    m.expectedFps = expectedFps;
-    m.cpuPercent = cpu.percentOfMachine();
-    m.cores = cpu.coresUsed();
-    m.gpuSelf = gpu.averages(true);
-    m.gpuSystem = gpu.averages(false);
-    m.hasEncoder = encoder != nullptr;
-    m.hasCamera = camera != nullptr;
-    m.hasCameraEncoder = cameraEncoder != nullptr;
-    pattern.reset();
-    if (recording) recording->finish(endNs);
-    if (input) {
-        input->stop();
-        // Times relative to the recording's origin (or the first frame without a file), like the tracks.
-        writeInput((a.out.empty() ? std::string("capture") : a.out) + ".input.jsonl", input->drain(),
-                   recording ? originNs : firstNs, display.bounds);
-    }
-    if (!a.timestamps.empty()) {
-        std::ofstream t(a.timestamps, std::ios::binary);
-        for (const auto& [ns, kept] : delivered) t << ns << (kept ? " k\n" : " s\n");
-    }
-
-    rec::SessionReport r;
-    r.area = area;
-    r.refreshHz = display.refreshHz;
-    r.screen = stats.summary();
-    if (encoder) r.screenEncoder = encoder->stats();
-    r.submitMsAverage = submitCount ? submitMsTotal / static_cast<double>(submitCount) : 0;
-    if (camera) {
-        r.cameraName = cameraName;
-        r.cameraMode = cameraMode;
-        r.camera = camera->stats();
-        r.cameraDropped = cameraDropped.load();
-        r.cameraFrames = cameraFrames.load() - r.cameraDropped;
-        r.cameraFirstNs = cameraFirstNs.load();
-        r.cameraLastNs = cameraLastNs.load();
-        if (cameraEncoder) r.cameraEncoder = cameraEncoder->stats();
-    }
-    for (const auto* t : tracks) r.audio.push_back(t->stats());
-    r.originNs = originNs;
-    r.endNs = endNs;
-    return printResults(a, r, m);
+    return runRecording(a, video);
 }
 
 #ifdef _WIN32
