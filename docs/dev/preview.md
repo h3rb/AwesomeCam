@@ -14,7 +14,7 @@ file ─▶ VideoDecoder (FFmpeg) ─▶ FrameSource (one thread per track) ─�
 - **`media::VideoDecoder`** (`src/media/src/ffmpeg/VideoDecoder.cpp`): demux and decode one file. Output is 8-bit 4:2:0 in system memory (NV12 from hardware, three planes from software; other formats go through swscale). `--hw software` is the default because frame-threaded software decoding reaches a seek target about four times faster than D3D11VA with read-back. Frames passed over on the way to a seek target come back without pixels, so hardware decoding skips their read-back.
 - **`media::FrameSource`** (`src/media/src/FrameSource.cpp`): owns a decoder and a worker thread. Playing: keeps up to 8 frames decoded ahead. Paused: `seek(t)` decodes to the frame on screen at `t`. A jump up to 1 s ahead decodes forward instead of seeking. After a keyframe seek the keyframe is queued at once, so the picture changes after one decode while the exact frame follows. A newer seek replaces an older one mid-decode. `frameAt(t)` never waits.
 - **`render::Compositor`** (`src/render`): one QRhi pipeline. Each layer uploads its frame's planes once (R8 for Y, RG8 or R8 for chroma), converts BT.709 or BT.601, limited or full range, in `shaders/layer.frag`, and blends premultiplied. Shaders are GLSL compiled by Qt Shader Tools to Direct3D, Vulkan, Metal and OpenGL variants. The same code will serve the headless render worker.
-- **`PreviewItem`** (`src/app`, a `QQuickRhiItem`): up to four tracks. Track 1 fills a 16:9 canvas, and tracks 2 to 4 are picture-in-picture layers, one of them rotated, at 85% opacity. During playback the playhead advances in whole display refreshes from the first refresh after Play and starts mid-frame, so a 60 fps clip on a 60 Hz display shows each frame exactly once.
+- **`PreviewItem`** (`src/app`, a `QQuickRhiItem`): shows the project's clips (`clips`: id, path, track, start, in, duration) on up to four video tracks, with one `FrameSource` per clip (at most eight). A clip shows `[in, in + duration)` of its file at `[start, start + duration)`; outside that window it draws nothing and its source waits on its first frame, so playback reaches it without a seek. An edit that keeps a clip's id and path keeps its decoder. Track 1 fills a 16:9 canvas, and tracks 2 to 4 are picture-in-picture layers, one of them rotated, at 85% opacity. During playback the playhead advances in whole display refreshes from the first refresh after Play and starts mid-frame, so a 60 fps clip on a 60 Hz display shows each frame exactly once.
 
 ## Running it
 
@@ -22,7 +22,7 @@ file ─▶ VideoDecoder (FFmpeg) ─▶ FrameSource (one thread per track) ─�
 build\windows-msvc-release\camawesome.exe a.mkv b.mkv c.mkv d.mkv
 ```
 
-Space plays and pauses, the arrow keys step one frame, and the slider scrubs. `--hw auto|d3d11va|vaapi|software` picks the decoder. Qt's `bin` folder must be on `PATH` when running from the build folder.
+Each file becomes a clip on a track of its own, from 0 s. Space plays and pauses, the arrow keys step one frame, and the slider or the timeline strip scrubs. S splits the clips under the playhead, dragging a clip sideways moves it, Ctrl+Z and Ctrl+Y undo and redo, and Ctrl+S and Ctrl+O save and open a project (`.camawesome`). `--hw auto|d3d11va|vaapi|software` picks the decoder. Qt's `bin` folder must be on `PATH` when running from the build folder.
 
 ## Bench
 
