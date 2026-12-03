@@ -13,6 +13,17 @@ if(WIN32)
     # C++/WinRT ships with the Windows SDK (10.0.26100+ for MinUpdateInterval).
     target_compile_definitions(camawesome_capture PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_link_libraries(camawesome_capture PRIVATE d3d11 dxgi dwmapi windowsapp ole32 avrt)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # Portal and GNOME ScreenCast over D-Bus (GIO), frames and audio from PipeWire, outputs from Wayland.
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(CAMAWESOME_LINUX_CAPTURE REQUIRED IMPORTED_TARGET
+        libpipewire-0.3 gio-2.0 gio-unix-2.0 wayland-client)
+    target_sources(camawesome_capture PRIVATE src/linux/ScreenCastSession.cpp src/linux/PipeWireCapture.cpp
+        src/linux/PipeWireAudio.cpp src/linux/WaylandOutputs.cpp)
+    target_link_libraries(camawesome_capture PRIVATE PkgConfig::CAMAWESOME_LINUX_CAPTURE)
+    # PipeWire's SPA headers build pods with C compound literals and narrow freely: their style, not ours.
+    set_source_files_properties(src/linux/PipeWireCapture.cpp src/linux/PipeWireAudio.cpp PROPERTIES
+        COMPILE_OPTIONS "-Wno-pedantic;-Wno-conversion;-Wno-sign-conversion;-Wno-missing-field-initializers")
 else()
     target_sources(camawesome_capture PRIVATE src/Unsupported.cpp)
 endif()

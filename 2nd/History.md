@@ -4,6 +4,7 @@ Milestones only. Day-to-day detail lives in the [[Dev Log]].
 
 | Date | Milestone |
 |---|---|
+| 2026-12-03 | Spike 3: Linux capture (portal, PipeWire, VA-API/NVENC) built and running in WSL2 with headless GNOME; the 1080p60 gate needs native hardware ([[decisions/0011 Linux capture pipeline\|0011]]). |
 | 2026-12-03 | Spike 2b passes: two microphones and system audio on their own tracks, under 3.6 ms sync error after 30 minutes ([[decisions/0010 Audio capture and drift correction\|0010]]). |
 | 2026-12-03 | Spike 2: Windows screen capture and hardware encode pass at 30 and 60 fps; 120 fps at 96% on a virtual display ([[decisions/0009 Windows capture and encode pipeline\|0009]]). |
 | 2026-12-02 | Qt 6 Quick / C++20 stack approved ([[decisions/0004 Qt 6 Quick and C++20 stack\|0004]]). License GPL-3.0-or-later with a CLA to Entergalactic LC ([[decisions/0008 GPL-3.0-or-later with CLA Assistant\|0008]]). Build scaffold, packaging, distribution layout, ownership, and development standards added. |

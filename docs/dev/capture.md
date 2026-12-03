@@ -24,7 +24,8 @@ Microphones and system audio go into the same file on their own tracks: [audio.m
 |---|---|
 | `src/capture/include/camawesome/capture/Capture.hpp` | Platform-neutral interface: displays, windows, `ScreenCapture`, `InputRecorder` |
 | `src/capture/src/win/` | Windows backends: `WgcCapture.cpp`, `RawInputRecorder.cpp` |
-| `src/capture/src/Unsupported.cpp` | Stub for platforms without a backend. Linux (portal and PipeWire) replaces it in spike 3 |
+| `src/capture/src/linux/` | Linux backends (portal and PipeWire): [capture-linux.md](capture-linux.md) |
+| `src/capture/src/Unsupported.cpp` | Stub for platforms without a backend (macOS) |
 | `src/media/` | `VideoEncoder` interface; `win/D3D11FfmpegEncoder.cpp` needs `CAMAWESOME_WITH_FFMPEG=ON`. `Recording` puts video and audio tracks in one file ([audio.md](audio.md)) |
 | `src/cli/CaptureCommand.cpp` | `camawesome-cli capture` bench and `camawesome-cli pattern` test window |
 
@@ -58,4 +59,4 @@ Limits of the numbers:
 - **Synthetic runs time frames with a high-resolution timer**, so their source-miss count is timer jitter. Judge them by encoder drops and encoder load.
 - **Some capture work is billed to dwm.exe**, not to the recorder. The `system:` GPU figures include it, along with everything else running.
 - **The CPU limit is for ordinary laptops.** A desktop with a fast CPU passes it easily; run the gate on a mid-range laptop before treating it as met.
-- Capture is not testable in CI or WSL2. Unit tests cover `FrameStats` only.
+- Windows capture is not testable in CI. Unit tests cover `FrameStats` only. Linux capture runs in WSL2 inside a headless test desktop: [capture-linux.md](capture-linux.md).
