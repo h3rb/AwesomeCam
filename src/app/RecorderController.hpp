@@ -1,0 +1,86 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <QObject>
+#include <QStringList>
+#include <QTimer>
+#include <QVariantList>
+#include <QVariantMap>
+#include <QtQml/qqmlregistration.h>
+
+#include <memory>
+
+namespace camawesome::recorder {
+class Session;
+}
+
+namespace camawesome::app {
+
+// The recorder page's model: what can be recorded (displays, windows, microphones, cameras), one
+// recording at a time through recorder::Session, and recordings a crash left unfinished.
+class RecorderController : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(QVariantList displays READ displays NOTIFY devicesChanged)
+    Q_PROPERTY(QVariantList windows READ windows NOTIFY devicesChanged)
+    Q_PROPERTY(QVariantList microphones READ microphones NOTIFY devicesChanged)
+    Q_PROPERTY(QVariantList cameras READ cameras NOTIFY devicesChanged)
+    Q_PROPERTY(QString outputFolder READ outputFolder WRITE setOutputFolder NOTIFY outputFolderChanged)
+    Q_PROPERTY(bool recording READ recording NOTIFY recordingChanged)
+    Q_PROPERTY(double seconds READ seconds NOTIFY statusChanged)
+    Q_PROPERTY(QVariantList tracks READ tracks NOTIFY statusChanged)
+    Q_PROPERTY(QString message READ message NOTIFY messageChanged)
+    Q_PROPERTY(QString lastFile READ lastFile NOTIFY lastFileChanged)
+    Q_PROPERTY(QStringList unfinished READ unfinished NOTIFY unfinishedChanged)
+
+public:
+    explicit RecorderController(QObject* parent = nullptr);
+    ~RecorderController() override;
+
+    QVariantList displays() const { return displays_; }
+    QVariantList windows() const { return windows_; }
+    QVariantList microphones() const { return microphones_; }
+    QVariantList cameras() const { return cameras_; }
+    QString outputFolder() const { return outputFolder_; }
+    void setOutputFolder(const QString& folder);
+    bool recording() const { return recording_; }
+    double seconds() const { return seconds_; }
+    QVariantList tracks() const { return tracks_; }
+    QString message() const { return message_; }
+    QString lastFile() const { return lastFile_; }
+    QStringList unfinished() const { return unfinished_; }
+
+    Q_INVOKABLE void refresh();
+    // config: target ("display", "window" or "none"), display (index), window (handle as a string), fps,
+    // microphones (list of ids), systemAudio (bool), camera (id or ""), format ("mkv" or "mp4").
+    Q_INVOKABLE bool start(const QVariantMap& config);
+    Q_INVOKABLE void stop();
+    Q_INVOKABLE void recoverUnfinished();
+
+signals:
+    void devicesChanged();
+    void outputFolderChanged();
+    void recordingChanged();
+    void statusChanged();
+    void messageChanged();
+    void lastFileChanged();
+    void unfinishedChanged();
+
+private:
+    void poll();
+    void setMessage(const QString& m);
+    void scanUnfinished();
+
+    QVariantList displays_, windows_, microphones_, cameras_, tracks_;
+    QString outputFolder_;
+    bool recording_ = false;
+    double seconds_ = 0;
+    QString message_;
+    QString lastFile_;
+    QStringList unfinished_;
+    std::unique_ptr<recorder::Session> session_;
+    QTimer timer_;
+};
+
+} // namespace camawesome::app

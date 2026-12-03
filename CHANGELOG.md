@@ -6,6 +6,7 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Added
 
+- A Record tab in the app: pick a display or window, frame rate, microphones, computer audio and a webcam, then Record and Stop. Each source gets its own track. If the app stops mid-recording, the next start offers to repair the file.
 - Webcam recording on Windows: `camawesome-cli capture --webcam NAME` records a camera on its own video track beside the screen and microphones, in step with them. `--list` shows the cameras.
 - Recordings survive a crash: if the recorder is killed or the computer stops, the file keeps everything but the last second and plays. `camawesome-cli repair FILE` restores its length and seek index. MP4 recordings no longer become unreadable when cut off.
 - JavaScript plugins that draw animated shapes and text over the video, run in a sandbox with no access to files or the network. The first is a Callout; `camawesome --callouts 50` draws fifty over the preview.
