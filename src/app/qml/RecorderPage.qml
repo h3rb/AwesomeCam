@@ -4,6 +4,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtCore
 import CamAwesome
 
 Pane {
@@ -47,7 +48,42 @@ Pane {
         return ids
     }
 
+    // Before-recording preferences, kept between runs.
+    Settings {
+        category: "recorder"
+        property alias countdown: countdownBox.checked
+        property alias minimize: minimizeBox.checked
+    }
+
+    // Brings the window back once the file is closed, if it was minimized for the recording.
+    property bool minimizedForRecording: false
+    Connections {
+        target: rec
+        function onRecordingChanged() {
+            if (rec.recording || !page.minimizedForRecording) return
+            page.minimizedForRecording = false
+            page.Window.window.showNormal()
+            page.Window.window.raise()
+            page.Window.window.requestActivate()
+        }
+    }
+
+    property var pendingConfig: null
+
+    function begin(config) {
+        if (!rec.start(config)) return
+        if (minimizeBox.checked) {
+            page.minimizedForRecording = true
+            page.Window.window.showMinimized()
+        }
+    }
+
     function toggle() {
+        if (countdown.running) {
+            countdown.cancel()
+            page.pendingConfig = null
+            return
+        }
         if (rec.recording) {
             rec.stop()
             return
@@ -59,7 +95,7 @@ Pane {
             regionPicker.open()
             return
         }
-        rec.start({
+        const config = {
             target: target,
             display: displayBox.currentIndex >= 0 ? rec.displays[displayBox.currentIndex].index : 0,
             region: sourceRegion.checked ? page.region : [],
@@ -69,7 +105,25 @@ Pane {
             systemAudio: systemAudio.checked,
             camera: cameraBox.currentIndex > 0 ? rec.cameras[cameraBox.currentIndex - 1].id : "",
             format: formatBox.currentText
-        })
+        }
+        if (!countdownBox.checked) {
+            page.begin(config)
+            return
+        }
+        page.pendingConfig = config
+        countdown.targetScreen = target === "none" ? page.Window.window.screen
+                                                   : page.screenFor(rec.displays[Math.max(0, displayBox.currentIndex)])
+        countdown.start()
+    }
+
+    Countdown {
+        id: countdown
+        objectName: "countdown"
+        onFinished: {
+            const config = page.pendingConfig
+            page.pendingConfig = null
+            if (config) page.begin(config)
+        }
     }
 
     ColumnLayout {
@@ -183,6 +237,12 @@ Pane {
                 id: cameraBox
                 Layout.fillWidth: true
                 model: [qsTr("None")].concat(rec.cameras.map(c => c.label))
+            }
+
+            Label { text: qsTr("When I press Record") }
+            RowLayout {
+                CheckBox { id: countdownBox; text: qsTr("Count down 3, 2, 1"); checked: true }
+                CheckBox { id: minimizeBox; text: qsTr("Minimize this window until I stop") }
             }
 
             Label { text: qsTr("Save to") }
