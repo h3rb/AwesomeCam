@@ -1,0 +1,71 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+// One recording file with a track per source: the screen, each microphone, system audio. Every track is
+// timed from the same origin on the capture clock, so the editor can line them up without guessing. Qt-free.
+#pragma once
+
+#include "camawesome/capture/Audio.hpp"
+#include "camawesome/media/AudioSync.hpp"
+#include "camawesome/media/VideoEncoder.hpp"
+
+#include <cstdint>
+#include <memory>
+#include <string>
+
+namespace camawesome::media {
+
+struct AudioTrackOptions {
+    std::string title;            // track name stored in the file, e.g. the device's name
+    std::string codec = "flac";   // flac (lossless, the default for editing), aac, opus
+    int sampleRate = 48000;
+    int channels = 0;             // 0: a mono source stays mono, anything else becomes stereo
+    bool driftCorrection = true;  // off: only gaps are filled, the device clock is trusted
+};
+
+struct AudioTrackStats {
+    std::string title;
+    std::string codec;
+    bool system = false;
+    int inputRate = 0;
+    int inputChannels = 0;
+    std::uint64_t packets = 0;          // packets written (after the origin)
+    std::uint64_t discontinuities = 0;  // the device reported lost data
+    std::uint64_t queueDrops = 0;       // packets dropped because the writer fell 10 s behind
+    std::uint64_t silenceFills = 0;     // silence written while the device sent nothing (quiet system audio)
+    std::int64_t samplesOut = 0;
+    double durationS = 0;
+    double peakDb = -120;               // loudest sample, dBFS: shows the device really captured sound
+    double rmsDb = -120;
+    double deviceDriftPpm = 0;          // device clock against the capture clock, from device timestamps
+    double arrivalDriftPpm = 0;         // the same from packet arrival times: a cross-check on the timestamps
+    double driftSpanS = 0;              // 0: not measured (lost data, or system audio went quiet)
+    AudioSyncStats sync;
+    std::string error;                  // set when the track stopped early (encoder failure)
+};
+
+class AudioTrackEncoder {
+public:
+    virtual ~AudioTrackEncoder() = default;
+    // Called on the capture thread. Copies the samples and returns at once.
+    virtual void submit(const capture::AudioPacket& packet) = 0;
+    [[nodiscard]] virtual AudioTrackStats stats() const = 0;
+};
+
+class Recording {
+public:
+    virtual ~Recording() = default;
+    // Add every track before start(). options.path is ignored; the recording's path is used.
+    virtual VideoEncoder& addVideo(const EncoderOptions& options, void* device) = 0;
+    virtual AudioTrackEncoder& addAudio(const AudioTrackOptions& options, const capture::AudioFormat& format,
+                                        bool system) = 0;
+    // Writes the file header. originNs (capture clock) is time zero for every track; anything captured
+    // earlier is dropped.
+    virtual void start(std::int64_t originNs) = 0;
+    // Drains every encoder, pads audio tracks to endNs and closes the file.
+    virtual void finish(std::int64_t endNs) = 0;
+};
+
+// nullptr when this build has no FFmpeg.
+[[nodiscard]] std::unique_ptr<Recording> createRecording(const std::string& path);
+
+} // namespace camawesome::media
