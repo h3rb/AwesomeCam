@@ -139,7 +139,7 @@ Behaviour:
 ## Dependencies
 
 - Qt: the newest Qt 6 release, pinned to an exact version in CI (`QT_VERSION`) and in `THIRD_PARTY_NOTICES.md`. Bump in its own PR, within a month of a new minor release. Minimum supported: 6.8.
-- FFmpeg: LGPL shared build only, introduced with the capture spike. Windows source to be decided then (vcpkg manifest or a pinned prebuilt LGPL build).
+- FFmpeg: LGPL shared build only. Windows: a pinned prebuilt from BtbN/FFmpeg-Builds on a release branch (not master), fetched by `scripts/fetch-ffmpeg.ps1` with a SHA-256 check. Bump in its own PR.
 - Catch2: fetched by CMake for tests; moves to vcpkg with FFmpeg.
 
 ## Where this differs from the dev plan

@@ -43,3 +43,6 @@ config.vdf
 
 # Tool logs
 aqtinstall.log
+
+# Local third-party SDKs (FFmpeg build); see docs/dev/building.md
+/third_party/

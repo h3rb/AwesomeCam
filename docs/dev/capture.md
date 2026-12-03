@@ -1,0 +1,59 @@
+# Screen capture
+
+How recording gets pixels from the screen into a file, and how to measure it. Why it is built this way: [decision 0009](../../2nd/decisions/0009%20Windows%20capture%20and%20encode%20pipeline.md).
+
+## Pipeline (Windows)
+
+```
+Windows.Graphics.Capture ──BGRA texture──▶ D3D11 video processor ──NV12 texture──▶ FFmpeg encoder ──▶ .mkv
+   (src/capture)            same ID3D11Device      (src/media)         FFmpeg pool     NVENC / AMF / MF
+Raw Input ──cursor and clicks──▶ <file>.input.jsonl
+```
+
+- Frames never leave the GPU. The capture device is created with video support and shared with FFmpeg, so the colour conversion and the encoder read the capture texture directly.
+- The cursor is **not** drawn into the video by default. It is recorded as data with the same clock as the frames (QPC), so the editor can draw, enlarge, smooth or hide it and drive auto-zoom from clicks. `--draw-cursor` burns it in instead.
+- Region capture crops on the GPU in the video processor. Window capture follows window resizes; the output size stays fixed and the window is scaled to fit.
+- Frames arrive on a system thread. `FrameStats` drops frames that arrive faster than the requested rate (a 240 Hz display recorded at 120 fps) and counts frames that never arrived.
+- The encoder queue holds 8 frames. When it is full, new frames are dropped and counted, so a slow encoder never stalls capture.
+
+## Code
+
+| Path | What |
+|---|---|
+| `src/capture/include/camawesome/capture/Capture.hpp` | Platform-neutral interface: displays, windows, `ScreenCapture`, `InputRecorder` |
+| `src/capture/src/win/` | Windows backends: `WgcCapture.cpp`, `RawInputRecorder.cpp` |
+| `src/capture/src/Unsupported.cpp` | Stub for platforms without a backend. Linux (portal and PipeWire) replaces it in spike 3 |
+| `src/media/` | `VideoEncoder` interface; `win/D3D11FfmpegEncoder.cpp` needs `CAMAWESOME_WITH_FFMPEG=ON` |
+| `src/cli/CaptureCommand.cpp` | `camawesome-cli capture` bench and `camawesome-cli pattern` test window |
+
+## Measuring
+
+```powershell
+camawesome-cli capture --list
+camawesome-cli capture --display 1 --seconds 600 --out rec.mkv --input --gate --json gate.json
+```
+
+Gate on the primary display (`--list` marks it; on REMORSE it is display 1). `--gate` opens the test pattern (a window over the middle quarter of the display that changes every vsync, run as a child process so its cost is not counted) and applies spike 2's pass criteria:
+
+| Measure | Pass |
+|---|---|
+| Lost frames: holes in the recording (output slots with no frame), plus frames the encoder refused | under 0.5% |
+| CPU of the recording process, share of all logical cores | under 10% |
+| Kept frame rate | at least 97% of min(requested fps, display refresh) |
+
+Other modes:
+
+- No `--out`: capture only, no encoding.
+- `--synthetic`: skips the compositor and feeds the encoder at `--fps` from a scrolling screenshot of the display. Use it to prove the encoder keeps up at 120 fps on a 60 Hz monitor.
+- `--timestamps FILE`: every delivered frame's time, for checking pacing by hand.
+
+Limits of the numbers:
+
+- **Frame rate is capped by the display.** Windows composes once per refresh, so a 60 Hz monitor delivers at most 60 fps whatever is requested. A real 120 fps test needs a 120 Hz+ display. The [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) gives a 120 Hz virtual screen; on REMORSE it reached 115 fps, so treat it as a stand-in, not proof.
+- **The test pattern presents unthrottled.** A vsynced window on a non-primary display paces to the primary's refresh, which capped a 120 Hz virtual screen at 60.
+- **Source misses are reported separately from losses.** A vsync with no frame only becomes a lost frame when no other frame fills that output slot; at 30 fps from a 60 Hz display it usually costs nothing. The bench cannot tell a compositor miss from the test pattern failing to present.
+- **Non-primary displays deliver duplicate frames and miss more vsyncs** than the primary one on REMORSE. Gate on the primary display, and report the others separately.
+- **Synthetic runs time frames with a high-resolution timer**, so their source-miss count is timer jitter. Judge them by encoder drops and encoder load.
+- **Some capture work is billed to dwm.exe**, not to the recorder. The `system:` GPU figures include it, along with everything else running.
+- **The CPU limit is for ordinary laptops.** A desktop with a fast CPU passes it easily; run the gate on a mid-range laptop before treating it as met.
+- Capture is not testable in CI or WSL2. Unit tests cover `FrameStats` only.
