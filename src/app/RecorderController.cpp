@@ -1,0 +1,191 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "RecorderController.hpp"
+
+#include "camawesome/capture/Audio.hpp"
+#include "camawesome/capture/Camera.hpp"
+#include "camawesome/capture/Capture.hpp"
+#include "camawesome/recorder/Session.hpp"
+
+#include <QDateTime>
+#include <QDir>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QUrl>
+
+#include <exception>
+
+namespace camawesome::app {
+
+namespace cap = camawesome::capture;
+
+RecorderController::RecorderController(QObject* parent) : QObject(parent)
+{
+    QSettings settings;
+    const QString videos = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
+    outputFolder_ = settings.value(QStringLiteral("recorder/folder"), QDir(videos).filePath(QStringLiteral("CamAwesome"))).toString();
+    timer_.setInterval(250);
+    connect(&timer_, &QTimer::timeout, this, &RecorderController::poll);
+    refresh();
+}
+
+RecorderController::~RecorderController()
+{
+    if (session_) session_->stop();
+}
+
+void RecorderController::setOutputFolder(const QString& folder)
+{
+    QString f = folder;
+    if (f.startsWith(QStringLiteral("file:"))) f = QUrl(f).toLocalFile();
+    if (f == outputFolder_ || f.isEmpty()) return;
+    outputFolder_ = f;
+    QSettings().setValue(QStringLiteral("recorder/folder"), f);
+    emit outputFolderChanged();
+    scanUnfinished();
+}
+
+void RecorderController::refresh()
+{
+    displays_.clear();
+    windows_.clear();
+    microphones_.clear();
+    cameras_.clear();
+    try {
+        for (const auto& d : cap::listDisplays()) {
+            displays_.append(QVariantMap{
+                {QStringLiteral("index"), d.index},
+                {QStringLiteral("label"), QStringLiteral("Display %1: %2×%3, %4 Hz%5")
+                                              .arg(d.index + 1)
+                                              .arg(d.bounds.width)
+                                              .arg(d.bounds.height)
+                                              .arg(qRound(d.refreshHz))
+                                              .arg(d.primary ? tr(", main") : QString())},
+            });
+        }
+        for (const auto& w : cap::listWindows()) {
+            windows_.append(QVariantMap{{QStringLiteral("handle"), QString::number(w.nativeHandle)},
+                                        {QStringLiteral("label"), QString::fromStdString(w.title)}});
+        }
+        for (const auto& a : cap::listAudioDevices()) {
+            if (a.system || a.id.rfind("default-", 0) == 0) continue;
+            microphones_.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(a.id)},
+                                            {QStringLiteral("label"), QString::fromStdString(a.name)},
+                                            {QStringLiteral("isDefault"), a.isDefault}});
+        }
+        for (const auto& c : cap::listCameras()) {
+            cameras_.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(c.id)},
+                                        {QStringLiteral("label"), QString::fromStdString(c.name)}});
+        }
+    } catch (const std::exception& e) {
+        setMessage(tr("Could not list devices: %1").arg(QString::fromUtf8(e.what())));
+    }
+    emit devicesChanged();
+    scanUnfinished();
+}
+
+bool RecorderController::start(const QVariantMap& config)
+{
+    if (recording_) return false;
+    QDir().mkpath(outputFolder_);
+    const QString format = config.value(QStringLiteral("format"), QStringLiteral("mkv")).toString();
+    const QString name = QStringLiteral("Recording %1.%2")
+                             .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss")), format);
+    const QString path = QDir(outputFolder_).filePath(name);
+
+    recorder::SessionOptions o;
+    o.path = QDir::toNativeSeparators(path).toStdString();
+    const QString target = config.value(QStringLiteral("target"), QStringLiteral("display")).toString();
+    o.screen = target != QStringLiteral("none");
+    o.target = target == QStringLiteral("window") ? cap::TargetKind::Window : cap::TargetKind::Display;
+    o.display = config.value(QStringLiteral("display"), 0).toInt();
+    o.window = static_cast<std::uintptr_t>(config.value(QStringLiteral("window")).toString().toULongLong());
+    o.fps = config.value(QStringLiteral("fps"), 60).toInt();
+    for (const QVariant& m : config.value(QStringLiteral("microphones")).toList()) o.mics.push_back(m.toString().toStdString());
+    o.systemAudio = config.value(QStringLiteral("systemAudio")).toBool();
+    o.webcam = config.value(QStringLiteral("camera")).toString().toStdString();
+
+    auto session = std::make_unique<recorder::Session>();
+    try {
+        session->start(o);
+    } catch (const std::exception& e) {
+        setMessage(tr("Could not start recording: %1").arg(QString::fromUtf8(e.what())));
+        return false;
+    }
+    session_ = std::move(session);
+    lastFile_ = path;
+    emit lastFileChanged();
+    recording_ = true;
+    emit recordingChanged();
+    setMessage(tr("Recording to %1").arg(QDir::toNativeSeparators(path)));
+    timer_.start();
+    poll();
+    return true;
+}
+
+void RecorderController::stop()
+{
+    if (!recording_) return;
+    timer_.stop();
+    poll();
+    session_->stop();
+    recording_ = false;
+    emit recordingChanged();
+    setMessage(tr("Saved %1 (%2 s)").arg(QDir::toNativeSeparators(lastFile_)).arg(seconds_, 0, 'f', 1));
+}
+
+void RecorderController::poll()
+{
+    if (!session_) return;
+    const auto s = session_->status();
+    seconds_ = s.seconds;
+    tracks_.clear();
+    for (const auto& t : s.tracks) {
+        tracks_.append(QVariantMap{{QStringLiteral("title"), QString::fromStdString(t.title)},
+                                   {QStringLiteral("kind"), QString::fromStdString(t.kind)},
+                                   {QStringLiteral("frames"), static_cast<qulonglong>(t.frames)},
+                                   {QStringLiteral("dropped"), static_cast<qulonglong>(t.dropped)},
+                                   {QStringLiteral("peakDb"), t.peakDb}});
+    }
+    if (!s.error.empty()) setMessage(QString::fromStdString(s.error));
+    emit statusChanged();
+}
+
+void RecorderController::scanUnfinished()
+{
+    QStringList found;
+    for (const auto& p : recorder::findUnfinished(outputFolder_.toStdWString())) {
+        if (recording_ && QString::fromStdWString(p.wstring()) == QDir::toNativeSeparators(lastFile_)) continue;
+        found << QString::fromStdWString(p.wstring());
+    }
+    if (found != unfinished_) {
+        unfinished_ = found;
+        emit unfinishedChanged();
+    }
+}
+
+void RecorderController::recoverUnfinished()
+{
+    int ok = 0;
+    QStringList failed;
+    for (const QString& f : unfinished_) {
+        try {
+            recorder::recoverUnfinished(f.toStdWString());
+            ++ok;
+        } catch (const std::exception& e) {
+            failed << QStringLiteral("%1: %2").arg(f, QString::fromUtf8(e.what()));
+        }
+    }
+    scanUnfinished();
+    setMessage(failed.isEmpty() ? tr("Repaired %n recording(s).", nullptr, ok)
+                                : tr("Repaired %1; could not repair %2").arg(ok).arg(failed.join(QStringLiteral("; "))));
+}
+
+void RecorderController::setMessage(const QString& m)
+{
+    if (m == message_) return;
+    message_ = m;
+    emit messageChanged();
+}
+
+} // namespace camawesome::app
