@@ -11,9 +11,11 @@
 
 namespace camawesome::app {
 
+#ifdef _WIN32
 namespace {
 int nextId = 1;
 }
+#endif
 
 GlobalShortcut::GlobalShortcut(QObject* parent) : QObject(parent)
 {
