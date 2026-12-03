@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CLI stub. Will drive the command bus (see the dev plan, Architecture).
 #include "CaptureCommand.hpp"
+#include "RepairCommand.hpp"
 #include "camawesome/core/BuildInfo.hpp"
 
 #include <iostream>
@@ -19,6 +20,9 @@ int main(int argc, char** argv)
     if (arg == "capture") {
         return camawesome::cli::runCaptureCommand(argc, argv);
     }
+    if (arg == "repair") {
+        return camawesome::cli::runRepairCommand(argc, argv);
+    }
     if (arg == "pattern") {
         return camawesome::cli::runPatternCommand(argc, argv);
     }
@@ -27,6 +31,7 @@ int main(int argc, char** argv)
         return 2;
     }
     std::cout << "Usage: camawesome-cli [--version] [--help]\n"
-                 "       camawesome-cli capture --help\n";
+                 "       camawesome-cli capture --help\n"
+                 "       camawesome-cli repair IN [OUT]\n";
     return 0;
 }

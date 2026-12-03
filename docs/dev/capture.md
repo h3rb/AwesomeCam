@@ -28,6 +28,7 @@ Microphones and system audio go into the same file on their own tracks: [audio.m
 | `src/capture/src/Unsupported.cpp` | Stub for platforms without a backend (macOS) |
 | `src/media/` | `VideoEncoder` interface; `win/D3D11FfmpegEncoder.cpp` needs `CAMAWESOME_WITH_FFMPEG=ON`. `Recording` puts video and audio tracks in one file ([audio.md](audio.md)) |
 | `src/cli/CaptureCommand.cpp` | `camawesome-cli capture` bench and `camawesome-cli pattern` test window |
+| `src/media/src/ffmpeg/Repair.cpp`, `src/cli/RepairCommand.cpp` | `camawesome-cli repair`: closes a recording that was cut off |
 
 ## Measuring
 
@@ -60,3 +61,19 @@ Limits of the numbers:
 - **Some capture work is billed to dwm.exe**, not to the recorder. The `system:` GPU figures include it, along with everything else running.
 - **The CPU limit is for ordinary laptops.** A desktop with a fast CPU passes it easily; run the gate on a mid-range laptop before treating it as met.
 - Windows capture is not testable in CI. Unit tests cover `FrameStats` only. Linux capture runs in WSL2 inside a headless test desktop: [capture-linux.md](capture-linux.md).
+
+## If the recorder dies mid-recording
+
+Recordings are written so that whatever is on disk when the app crashes, is killed or loses power plays ([decision 0014](../../2nd/decisions/0014%20Crash-safe%20recordings.md)):
+
+- **Matroska (`.mkv`, recommended):** a cluster closes every second and goes straight to the file. A cut-off file plays in VLC, mpv and FFmpeg but has no length, so players cannot show a duration or seek well until it is repaired.
+- **MP4 (`.mp4`):** written as one-second fragments (`frag_keyframe+empty_moov`) instead of one index at the end. A plain MP4 cut off before its index is unreadable. MP4 does not keep track names (each microphone's name), so Matroska stays the default.
+
+About a second is lost: the cluster or fragment being written. Power loss can also lose what Windows had not yet written to the disk.
+
+```powershell
+camawesome-cli repair rec.mkv            # writes rec.repaired.mkv with its length and seek index
+scripts/crash-test.ps1 -Seconds 8 -Mic   # records, kills the recorder, reports what survived, repairs
+```
+
+`repair` copies the tracks without re-encoding and stops at the last whole packet. `scripts/crash-test.ps1` needs FFmpeg's `ffprobe` in `third_party/ffmpeg/bin` and plays no sound.
