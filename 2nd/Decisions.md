@@ -19,3 +19,4 @@ Numbered, never renumbered. Superseded decisions stay, marked as such.
 | [[decisions/0013 Plugin sandbox\|0013]] | Plugin sandbox | Accepted |
 | [[decisions/0014 Crash-safe recordings\|0014]] | Crash-safe recordings | Accepted |
 | [[decisions/0015 Webcam capture on Windows\|0015]] | Webcam capture on Windows | Accepted |
+| [[decisions/0016 Recorder session and window\|0016]] | Recorder session and window | Accepted |

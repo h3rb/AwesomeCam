@@ -4,6 +4,7 @@
 // killed app leaves) must play, and repairRecording() must turn it into a closed file. FFmpeg builds only.
 #include "../../src/media/src/ffmpeg/Muxer.hpp"
 #include "camawesome/media/Repair.hpp"
+#include "camawesome/recorder/Session.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -114,4 +115,28 @@ TEST_CASE("repair refuses a file that is not a recording")
     const fs::path junk = dir / "junk.mkv";
     std::ofstream(junk, std::ios::binary) << "not a video";
     CHECK_THROWS(repairRecording(junk.string(), (dir / "junk-out.mkv").string()));
+}
+
+TEST_CASE("the recorder finds a recording a crash left open and repairs it in place")
+{
+    const fs::path dir = fs::temp_directory_path() / "camawesome-recover-test";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    const fs::path whole = dir / "whole.mkv";
+    const fs::path rec = dir / "Recording.mkv";
+    writeAndSnapshot(whole, rec, 4);
+    std::ofstream(fs::path(rec.string() + ".recording")) << "recording started";
+    std::ofstream(fs::path((dir / "gone.mkv").string() + ".recording")) << "recording started"; // no file
+
+    const auto found = camawesome::recorder::findUnfinished(dir);
+    REQUIRE(found.size() == 1);
+    CHECK(found[0] == rec);
+    CHECK_FALSE(fs::exists(dir / "gone.mkv.recording")); // a marker without a file is cleared
+
+    camawesome::recorder::recoverUnfinished(rec);
+    CHECK(camawesome::recorder::findUnfinished(dir).empty());
+    CHECK(fs::exists(dir / "Recording.cut-off.mkv"));
+    const RepairReport r = repairRecording(rec.string(), (dir / "check.mkv").string());
+    CHECK(r.wasFinished);
+    CHECK(r.tracks[0].seconds >= 2.9);
 }
