@@ -13,7 +13,7 @@ The recorder 0.1 (M2 in the [dev plan](https://claude.ai/artifact/3Fio2kpAxDZQFU
 - **The CLI keeps its own pipeline for now.** Its capture command measures pacing, CPU, GPU and sync and applies pass gates; moving it onto `Session` risks the spike 2 and 3 numbers for no user gain. Track setup is duplicated until it moves.
 - **Unfinished-recording marker:** `<file>.recording`, written before recording starts and removed when the file is closed. The app looks for markers in its output folder and offers to repair (decision [[decisions/0014 Crash-safe recordings|0014]]). A marker is cheaper and surer than opening every file to look for a missing duration.
 - **App layout:** two tabs, Record and Preview. Record is the default unless files are given on the command line. Fusion style with a dark palette, so the look is the same on Windows and Linux.
-- **Defaults:** `Videos/CamAwesome`, `Recording <date> <time>.mkv`, 60 fps, the default microphone ticked. Hotkey Ctrl+Shift+R while the window has focus (global hotkeys later).
+- **Defaults:** `Videos/CamAwesome`, `Recording <date> <time>.mkv`, 60 fps, the default microphone ticked. Hotkey Ctrl+Shift+R, global on Windows (`RegisterHotKey`; if another program holds it, only while the window has focus). Linux needs the GlobalShortcuts portal (later).
 - `camawesome --record SECONDS [--grab FILE]` drives the Record tab for smoke tests.
 
 ## Checked
@@ -27,5 +27,5 @@ A frameless, always-on-top overlay window per display (`RegionPicker.qml`), not 
 
 ## Not done yet (for 0.1)
 
-- Global hotkeys, a countdown, a tray icon, and hiding the window while recording.
+- A countdown, a tray icon, and hiding the window while recording.
 - ~~Moving `stop()` off the GUI thread~~: done; `RecorderController::stop()` drains on a worker thread and shows "Saving…".
