@@ -125,6 +125,14 @@ ApplicationWindow {
                 if (c.id === id) return c.clicks === true ? c : null
         return null
     }
+    // The selected clip when its recording saved the cursor ({id, show, scale, smooth, clickRings, ...}), else null.
+    readonly property var selectedCursor: {
+        const id = timeline.selectedClip
+        if (id === "") return null
+        for (const c of project.cursors)
+            if (c.id === id) return c
+        return null
+    }
     function addZoom() {
         const r = project.run("zoom.add", { start: preview.position, duration: 3 })
         if (r !== undefined && r !== null) timeline.selectedClip = r.id
@@ -323,6 +331,31 @@ ApplicationWindow {
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Zoom in where this recording was clicked (one undo step)")
                     }
+                    // How the selected recording's cursor is drawn; each change is one undo step.
+                    RowLayout {
+                        visible: window.selectedCursor !== null
+                        spacing: 0
+                        Repeater {
+                            model: [{ param: "show", key: "show", label: qsTr("Cursor"), tip: qsTr("Draw the recorded cursor") },
+                                    { param: "smooth", key: "smooth", label: qsTr("Smooth"), tip: qsTr("Smooth the cursor's path (averaged over a quarter second)") },
+                                    { param: "clickRings", key: "clickRings", label: qsTr("Click rings"), tip: qsTr("Show a ring at each click") }]
+                            delegate: CheckBox {
+                                required property var modelData
+                                objectName: "cursor_" + modelData.param
+                                text: modelData.label
+                                enabled: modelData.param === "show" || (window.selectedCursor !== null && window.selectedCursor.show)
+                                checked: window.selectedCursor !== null && (modelData.param === "smooth" ? window.selectedCursor.smooth > 0
+                                                                                                        : window.selectedCursor[modelData.key] === true)
+                                onToggled: {
+                                    const a = { clip: window.selectedCursor.id }
+                                    a[modelData.param] = modelData.param === "smooth" ? (checked ? 0.25 : 0) : checked
+                                    project.run("clip.set-cursor", a)
+                                }
+                                ToolTip.visible: hovered
+                                ToolTip.text: modelData.tip
+                            }
+                        }
+                    }
                     RowLayout {
                         visible: window.selectedZoom !== null
                         spacing: 4
@@ -483,6 +516,7 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 hardware: window.hardware
                 clips: project.clips
+                cursors: project.cursors
                 overlays: project.overlays
                 // A selected zoom is edited on the whole picture, with its frame drawn over it.
                 zooms: window.selectedZoom !== null ? [] : project.zooms

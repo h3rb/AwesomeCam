@@ -1,0 +1,142 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "camawesome/core/AutoZoom.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace camawesome::core {
+
+// The recorded cursor. Recordings leave the cursor out of the video (capture::CaptureOptions::drawCursor)
+// and save its path in `<video>.input.jsonl` instead, so the editor draws it: smoothed, scaled, with a ring
+// at each click, or not at all. The preview and the export both draw through cursorAt(), so they agree.
+
+struct CursorSample {
+    Micros t = 0;  // in the recording
+    double x = 0;  // canvas units (1920 x 1080 over the captured area)
+    double y = 0;
+};
+
+struct CursorPath {
+    std::vector<CursorSample> samples; // every event's position, in time order
+    std::vector<Click> clicks;         // left-button presses
+    [[nodiscard]] bool empty() const { return samples.empty(); }
+};
+
+// How a clip draws its recording's cursor: its params "cursor" (shown, default true), "cursorScale"
+// (default 1), "cursorSmooth" (seconds averaged, default 0) and "clickRings" (default true).
+struct CursorStyle {
+    bool show = true;
+    double scale = 1;
+    double smooth = 0;
+    bool rings = true;
+    static CursorStyle fromParams(const Json& p)
+    {
+        CursorStyle s;
+        if (!p.is_object()) return s;
+        s.show = p.value("cursor", true);
+        s.scale = std::clamp(p.value("cursorScale", 1.0), 0.25, 8.0);
+        s.smooth = std::clamp(p.value("cursorSmooth", 0.0), 0.0, 1.0);
+        s.rings = p.value("clickRings", true);
+        return s;
+    }
+};
+
+// The cursor positions and clicks of an input log. Throws std::invalid_argument for a file that is not one.
+inline CursorPath parseCursorPath(const std::string& text)
+{
+    std::istringstream in(text);
+    std::string line;
+    if (!std::getline(in, line)) throw std::invalid_argument("empty input log");
+    const Json header = Json::parse(line, nullptr, false);
+    if (header.is_discarded() || header.value("format", std::string()) != "camawesome-input/0") {
+        throw std::invalid_argument("not a camawesome-input/0 log");
+    }
+    const double ox = header.value("originX", 0.0);
+    const double oy = header.value("originY", 0.0);
+    const double w = header.value("width", 0.0);
+    const double h = header.value("height", 0.0);
+    if (w <= 0 || h <= 0) throw std::invalid_argument("the input log has no captured area");
+    CursorPath out;
+    while (std::getline(in, line)) {
+        const Json e = Json::parse(line, nullptr, false);
+        if (e.is_discarded() || !e.is_object() || !e.contains("x") || !e.contains("y")) continue;
+        CursorSample s;
+        s.t = e.value("t", Micros{0});
+        // Off the captured area the cursor is drawn on its edge, as for clicks.
+        s.x = std::clamp((e.value("x", 0.0) - ox) / w * kCanvasWidth, 0.0, kCanvasWidth);
+        s.y = std::clamp((e.value("y", 0.0) - oy) / h * kCanvasHeight, 0.0, kCanvasHeight);
+        out.samples.push_back(s);
+        if (e.value("e", std::string()) == "down" && e.value("b", 1) == 1) out.clicks.push_back({s.t, s.x, s.y});
+    }
+    std::stable_sort(out.samples.begin(), out.samples.end(), [](const CursorSample& a, const CursorSample& b) { return a.t < b.t; });
+    return out;
+}
+
+struct CursorState {
+    bool visible = false; // false before the first event of the recording
+    double x = 0;
+    double y = 0;
+};
+
+// Where the cursor is at `t` (recording time): the last recorded position, or with `smoothSeconds` > 0 the
+// average over that long around `t`, which irons out jitter and turns jumps into glides.
+inline CursorState cursorAt(const CursorPath& path, Micros t, double smoothSeconds = 0)
+{
+    const auto at = [&path](Micros when) -> const CursorSample* {
+        const auto it = std::upper_bound(path.samples.begin(), path.samples.end(), when,
+                                         [](Micros v, const CursorSample& s) { return v < s.t; });
+        return it == path.samples.begin() ? nullptr : &*(it - 1);
+    };
+    CursorState st;
+    const CursorSample* now = at(t);
+    if (now == nullptr) return st;
+    st.visible = true;
+    if (smoothSeconds <= 0) {
+        st.x = now->x;
+        st.y = now->y;
+        return st;
+    }
+    constexpr int kTaps = 15;
+    const double span = smoothSeconds * 1e6;
+    double sx = 0, sy = 0;
+    int n = 0;
+    for (int i = 0; i < kTaps; ++i) {
+        const auto when = static_cast<Micros>(std::llround(static_cast<double>(t) - span / 2 + span * i / (kTaps - 1)));
+        const CursorSample* s = at(when);
+        if (s == nullptr) s = &path.samples.front(); // before the first event: where it first was
+        sx += s->x;
+        sy += s->y;
+        ++n;
+    }
+    st.x = sx / n;
+    st.y = sy / n;
+    return st;
+}
+
+// A ring that grows and fades from each click for this long.
+inline constexpr Micros kClickRing = 500'000;
+
+struct ClickRing {
+    double x = 0;
+    double y = 0;
+    double progress = 0; // 0 at the click, 1 when it has faded
+};
+
+inline std::vector<ClickRing> clickRingsAt(const CursorPath& path, Micros t)
+{
+    std::vector<ClickRing> out;
+    for (const Click& c : path.clicks) {
+        if (t < c.t || t >= c.t + kClickRing) continue;
+        out.push_back({c.x, c.y, static_cast<double>(t - c.t) / static_cast<double>(kClickRing)});
+    }
+    return out;
+}
+
+} // namespace camawesome::core

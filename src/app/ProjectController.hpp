@@ -34,6 +34,9 @@ class ProjectController : public QObject {
     Q_PROPERTY(QVariantList overlays READ overlays NOTIFY changed)
     // For PreviewItem.zooms: the zoom track, [{id, start, duration, scale, x, y, ease}].
     Q_PROPERTY(QVariantList zooms READ zooms NOTIFY changed)
+    // For PreviewItem.cursors: video clips whose recording saved its cursor,
+    // [{id, log, track, start, in, duration, show, scale, smooth, clickRings}].
+    Q_PROPERTY(QVariantList cursors READ cursors NOTIFY changed)
     // Media whose file is not where the project says: [{id, path, name}]. Relink them with relink().
     Q_PROPERTY(QVariantList missingMedia READ missingMedia NOTIFY changed)
     // Goes up each time a media file's waveform is ready: bind to it to ask peaks() again.
@@ -68,6 +71,7 @@ public:
     QVariantList tracks() const;
     QVariantList overlays() const;
     QVariantList zooms() const;
+    QVariantList cursors() const;
     double duration() const;
     bool canUndo() const { return bus_.canUndo(); }
     bool canRedo() const { return bus_.canRedo(); }

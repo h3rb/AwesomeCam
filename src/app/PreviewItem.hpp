@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "camawesome/core/Cursor.hpp"
 #include "camawesome/core/Zoom.hpp"
 
 #include "camawesome/media/FrameSource.hpp"
@@ -12,6 +13,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <chrono>
+#include <map>
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -42,6 +44,8 @@ class PreviewItem : public QQuickRhiItem {
     Q_PROPERTY(QVariantList overlays READ overlays WRITE setOverlays NOTIFY overlaysChanged)
     // The zoom track (ProjectController.zooms): [{start, duration, scale, x, y, ease}], seconds and canvas units.
     Q_PROPERTY(QVariantList zooms READ zooms WRITE setZooms NOTIFY zoomsChanged)
+    // Recorded cursors to draw (ProjectController.cursors): [{log, track, start, in, duration, show, scale, smooth, clickRings}].
+    Q_PROPERTY(QVariantList cursors READ cursors WRITE setCursors NOTIFY cursorsChanged)
 
 public:
     using Clock = std::chrono::steady_clock;
@@ -65,6 +69,8 @@ public:
     void setOverlays(const QVariantList& overlays);
     QVariantList zooms() const { return zooms_; }
     void setZooms(const QVariantList& zooms);
+    QVariantList cursors() const { return cursors_; }
+    void setCursors(const QVariantList& cursors);
     void setCallouts(int n);
 
     Q_INVOKABLE void play();
@@ -121,6 +127,7 @@ signals:
     void calloutsChanged();
     void overlaysChanged();
     void zoomsChanged();
+    void cursorsChanged();
 
 protected:
     QQuickRhiItemRenderer* createRenderer() override;
@@ -163,6 +170,17 @@ private:
     int overlaysVersion_ = 0;
     QVariantList zooms_;
     std::vector<core::ZoomRegion> zoomRegions_; // read by the renderer while the GUI thread is blocked
+    QVariantList cursors_;
+    struct CursorClip {
+        std::shared_ptr<const core::CursorPath> path;
+        int track = 0;
+        std::int64_t startNs = 0;
+        std::int64_t inNs = 0;
+        std::int64_t durationNs = 0;
+        core::CursorStyle style;
+    };
+    std::vector<CursorClip> cursorClips_; // read by the renderer while the GUI thread is blocked
+    std::map<QString, std::shared_ptr<const core::CursorPath>> cursorLogs_; // parsed once per file
 };
 
 } // namespace camawesome::app

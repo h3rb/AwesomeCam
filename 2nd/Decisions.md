@@ -27,3 +27,4 @@ Numbered, never renumbered. Superseded decisions stay, marked as such.
 | [[decisions/0021 Callouts as plugin clips\|0021]] | Callouts as plugin clips | Accepted |
 | [[decisions/0022 Project-relative media paths\|0022]] | Project-relative media paths | Accepted |
 | [[decisions/0023 Zoom clips\|0023]] | Zoom clips | Accepted |
+| [[decisions/0024 Cursor drawn by the editor\|0024]] | Cursor drawn by the editor | Accepted |

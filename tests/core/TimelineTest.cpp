@@ -295,3 +295,29 @@ TEST_CASE("zooms live on one zoom track and are edited like clips", "[core][time
     const Json saved = p.toJson();
     CHECK(Project::fromJson(saved).toJson() == saved);
 }
+
+TEST_CASE("a recording's cursor settings are saved in its clip and kept by a split", "[core][timeline][cursor]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 10.0}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {{"name", "Screen"}})["id"].get<std::string>();
+    const std::string c = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 0.0}})["id"].get<std::string>();
+    CHECK(clipJsonHasNo(p.toJson(), "params")); // nothing set, nothing saved
+
+    bus.execute("clip.set-cursor", {{"clip", c}, {"smooth", 0.25}, {"clickRings", false}});
+    CHECK(p.tracks[0].clips[0].params["cursorSmooth"] == 0.25);
+    CHECK(p.tracks[0].clips[0].params["clickRings"] == false);
+    const Json saved = p.toJson();
+    CHECK(Project::fromJson(saved).toJson() == saved);
+
+    bus.execute("clip.split", {{"clip", c}, {"at", 5.0}});
+    CHECK(p.tracks[0].clips[1].params["cursorSmooth"] == 0.25);
+    bus.undo();
+    bus.undo();
+    CHECK(p.tracks[0].clips[0].params.empty());
+
+    const auto callout = bus.execute("callout.add", {{"start", 1.0}})["id"].get<std::string>();
+    CHECK(failure(bus, "clip.set-cursor", {{"clip", callout}, {"show", false}}).find("no cursor") != std::string::npos);
+}

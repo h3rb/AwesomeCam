@@ -5,6 +5,7 @@
 #include "PortableMode.hpp"
 
 #include "camawesome/core/AutoZoom.hpp"
+#include "camawesome/core/Cursor.hpp"
 #include "camawesome/media/AudioReader.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
 
@@ -397,6 +398,33 @@ QVariantList ProjectController::zooms() const
                                    {QStringLiteral("x"), c.params.value("x", 960.0)},
                                    {QStringLiteral("y"), c.params.value("y", 540.0)},
                                    {QStringLiteral("ease"), c.params.value("ease", 0.4)}});
+        }
+    }
+    return out;
+}
+
+QVariantList ProjectController::cursors() const
+{
+    QVariantList out;
+    for (std::size_t t = 0; t < project_.tracks.size(); ++t) {
+        const auto& track = project_.tracks[t];
+        if (track.kind != "video") continue;
+        for (const auto& c : track.clips) {
+            const core::Media* m = project_.findMedia(c.media);
+            if (m == nullptr || !m->video) continue;
+            const QString log = inputLogFor(QString::fromStdString(m->path));
+            if (!QFileInfo::exists(log)) continue;
+            const core::CursorStyle s = core::CursorStyle::fromParams(c.params);
+            out.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(c.id)},
+                                   {QStringLiteral("log"), log},
+                                   {QStringLiteral("track"), static_cast<int>(t)},
+                                   {QStringLiteral("start"), seconds(c.start)},
+                                   {QStringLiteral("in"), seconds(c.in)},
+                                   {QStringLiteral("duration"), seconds(c.duration)},
+                                   {QStringLiteral("show"), s.show},
+                                   {QStringLiteral("scale"), s.scale},
+                                   {QStringLiteral("smooth"), s.smooth},
+                                   {QStringLiteral("clickRings"), s.rings}});
         }
     }
     return out;
