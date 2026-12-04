@@ -116,6 +116,15 @@ ApplicationWindow {
         if (z !== null && (preview.position < z.start || preview.position >= z.start + z.duration))
             preview.seek(z.start + z.duration / 2)
     }
+    // The selected clip when it is a recording with its clicks saved, for Auto zoom; else null.
+    readonly property var selectedClicks: {
+        const id = timeline.selectedClip
+        if (id === "") return null
+        for (const t of project.tracks)
+            for (const c of t.clips)
+                if (c.id === id) return c.clicks === true ? c : null
+        return null
+    }
     function addZoom() {
         const r = project.run("zoom.add", { start: preview.position, duration: 3 })
         if (r !== undefined && r !== null) timeline.selectedClip = r.id
@@ -305,6 +314,14 @@ ApplicationWindow {
                         onClicked: window.addZoom()
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Zoom in at the playhead for 3 s; drag the frame on the preview to aim it (Z)")
+                    }
+                    ToolButton {
+                        objectName: "autoZoomButton"
+                        text: qsTr("Auto zoom")
+                        visible: window.selectedClicks !== null
+                        onClicked: project.run("zoom.auto", { clip: window.selectedClicks.id })
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Zoom in where this recording was clicked (one undo step)")
                     }
                     RowLayout {
                         visible: window.selectedZoom !== null
