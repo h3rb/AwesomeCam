@@ -60,23 +60,37 @@ inline std::vector<ZoomRegion> zoomRegions(const Project& p)
 }
 
 // What is on screen at `tNs`: the whole canvas outside every zoom; inside one, its scale and point, eased
-// (smoothstep) over `ease` seconds at each end. The view never leaves the canvas, so a point near an edge
-// is shown off-centre rather than with a border.
+// (smoothstep) over `ease` seconds at each end. Two zooms that touch (the second starts where the first
+// ends) pan straight from one to the other instead of zooming out and back in. The view never leaves the
+// canvas, so a point near an edge is shown off-centre rather than with a border.
 inline ZoomView zoomViewAt(std::span<const ZoomRegion> zooms, std::int64_t tNs)
 {
+    constexpr std::int64_t kTouch = 1'000'000; // 1 ms: zooms this close count as touching
+    const auto smooth = [](double p) {
+        p = std::clamp(p, 0.0, 1.0);
+        return p * p * (3 - 2 * p);
+    };
     ZoomView v;
-    for (const auto& z : zooms) {
+    for (std::size_t i = 0; i < zooms.size(); ++i) {
+        const ZoomRegion& z = zooms[i];
         if (tNs < z.startNs || tNs >= z.endNs || z.scale <= 1) continue;
-        double p = 1;
-        if (z.ease > 0) {
-            const double easeNs = z.ease * 1e9;
-            p = std::min({1.0, static_cast<double>(tNs - z.startNs) / easeNs, static_cast<double>(z.endNs - tNs) / easeNs});
-            p = std::clamp(p, 0.0, 1.0);
-        }
-        const double s = p * p * (3 - 2 * p);
-        const double scale = 1 + (z.scale - 1) * s;
-        const double cx = kCanvasWidth / 2 + (z.x - kCanvasWidth / 2) * s;
-        const double cy = kCanvasHeight / 2 + (z.y - kCanvasHeight / 2) * s;
+        const ZoomRegion* prev = i > 0 && z.startNs - zooms[i - 1].endNs <= kTouch && zooms[i - 1].scale > 1 ? &zooms[i - 1] : nullptr;
+        const bool nextTouches = i + 1 < zooms.size() && zooms[i + 1].startNs - z.endNs <= kTouch && zooms[i + 1].scale > 1;
+        const double easeNs = z.ease * 1e9;
+        const double in = easeNs > 0 ? smooth(static_cast<double>(tNs - z.startNs) / easeNs) : 1.0;
+        // Easing out only toward the whole picture; into a touching zoom, that zoom's ease in pans instead.
+        const double out = easeNs > 0 && !nextTouches ? smooth(static_cast<double>(z.endNs - tNs) / easeNs) : 1.0;
+        // Where the ease in starts from: the whole picture, or the zoom before.
+        const double fromScale = prev != nullptr ? prev->scale : 1.0;
+        const double fromX = prev != nullptr ? prev->x : kCanvasWidth / 2;
+        const double fromY = prev != nullptr ? prev->y : kCanvasHeight / 2;
+        double scale = fromScale + (z.scale - fromScale) * in;
+        double cx = fromX + (z.x - fromX) * in;
+        double cy = fromY + (z.y - fromY) * in;
+        // Then the ease out, toward the whole picture.
+        scale = 1 + (scale - 1) * out;
+        cx = kCanvasWidth / 2 + (cx - kCanvasWidth / 2) * out;
+        cy = kCanvasHeight / 2 + (cy - kCanvasHeight / 2) * out;
         v.w = kCanvasWidth / scale;
         v.h = kCanvasHeight / scale;
         v.x = std::clamp(cx - v.w / 2, 0.0, kCanvasWidth - v.w);

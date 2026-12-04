@@ -24,6 +24,6 @@ Zoom-and-pan is the next milestone feature after callouts in the [dev plan](http
 
 ## Limits
 
-- Linear zoom between "whole picture" and one view: two zooms back to back zoom out and in again rather than panning straight across.
+- Two zooms that touch (the second starts where the first ends, within 1 ms) pan straight from one to the other over the second one's ease; zooms with any gap between them zoom out and back in.
 - Auto zoom assumes the recording fills the canvas (track 0); a picture-in-picture recording's clicks would aim at the wrong place.
 - Zoomed text in callouts is scaled up from its rasterised size, so it can look soft at high scales.

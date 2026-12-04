@@ -49,3 +49,19 @@ TEST_CASE("the zoom map makes the view fill the canvas", "[core][zoom]")
     CHECK(m.mapY(50 + 270 * 0.5) == Approx(50));
     CHECK(m.mapX(100 + 1440 * 0.5) == Approx(100 + 960));
 }
+
+TEST_CASE("touching zooms pan from one to the next without zooming out", "[core][zoom]")
+{
+    const std::vector<ZoomRegion> zooms = {{0, 2'000'000'000, 2.0, 600, 400, 0.5}, {2'000'000'000, 4'000'000'000, 2.0, 1300, 700, 0.5}};
+    // The end of the first: still fully in, on its point.
+    const ZoomView end1 = zoomViewAt(zooms, 1'999'000'000);
+    CHECK(end1.w == Approx(960));
+    CHECK(end1.x + end1.w / 2 == Approx(600));
+    // Halfway through the second's ease in: still at 2x, halfway across.
+    const ZoomView mid = zoomViewAt(zooms, 2'250'000'000);
+    CHECK(mid.w == Approx(960));
+    CHECK(mid.x + mid.w / 2 == Approx(950));
+    CHECK(mid.y + mid.h / 2 == Approx(550));
+    // The second still eases out at its own end.
+    CHECK(zoomViewAt(zooms, 3'999'999'999).w > 1919);
+}
