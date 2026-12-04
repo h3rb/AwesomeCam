@@ -3,6 +3,7 @@
 #pragma once
 
 #include "camawesome/core/CommandBus.hpp"
+#include "camawesome/core/Journal.hpp"
 #include "camawesome/core/Timeline.hpp"
 
 #include <QObject>
@@ -12,6 +13,9 @@
 #include <QtQml/qqmlregistration.h>
 
 #include <functional>
+#include <memory>
+
+class QLockFile;
 
 namespace camawesome::app {
 
@@ -33,6 +37,9 @@ class ProjectController : public QObject {
     Q_PROPERTY(QString filePath READ filePath NOTIFY changed)
     // The last refusal or failure, for a status line; cleared by the next success.
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
+    // Journals that another run left behind (it crashed or was killed) with changes in them:
+    // [{path, file, entries, modified}], newest first. See recover() and discardRecovery().
+    Q_PROPERTY(QVariantList recoverable READ recoverable NOTIFY recoverableChanged)
 
 public:
     // How a file's duration and streams are found; the app probes with FFmpeg, tests pass their own.
@@ -44,6 +51,7 @@ public:
     using Prober = std::function<Probe(const QString& path)>;
 
     explicit ProjectController(QObject* parent = nullptr);
+    ~ProjectController() override;
     void setProber(Prober prober) { prober_ = std::move(prober); }
 
     QVariantList clips() const;
@@ -56,6 +64,7 @@ public:
     bool modified() const { return modified_; }
     QString filePath() const { return filePath_; }
     QString error() const { return error_; }
+    QVariantList recoverable() const { return recoverable_; }
 
     // Runs a command by name; returns its result, or an invalid QVariant (and sets error) when refused.
     Q_INVOKABLE QVariant run(const QString& name, const QVariantMap& params = {});
@@ -77,6 +86,11 @@ public:
     Q_INVOKABLE bool saveUrl(const QUrl& url) { return save(url.toLocalFile()); }
     Q_INVOKABLE bool load(const QString& path);
     Q_INVOKABLE bool loadUrl(const QUrl& url) { return load(url.toLocalFile()); }
+    // Replays a journal from `recoverable` into this project (replacing it) and keeps journaling into it;
+    // the undo history comes back too. The project counts as modified until it is saved.
+    Q_INVOKABLE bool recover(const QString& journal);
+    Q_INVOKABLE void discardRecovery(const QString& journal);
+    QString journalPath() const { return journalPath_; }
 
     core::CommandBus& bus() { return bus_; }
     const core::Project& project() const { return project_; }
@@ -84,9 +98,13 @@ public:
 signals:
     void changed();
     void errorChanged();
+    void recoverableChanged();
 
 private:
     void setError(const QString& e);
+    // A new journal whose base is the project as it is now (after new, open, save or a recovery).
+    void restartJournal();
+    void scanRecoverable();
 
     core::Project project_;
     core::CommandBus bus_;
@@ -94,6 +112,12 @@ private:
     bool modified_ = false;
     QString filePath_;
     QString error_;
+    core::Journal journal_;
+    QString autosaveDir_;
+    QString journalPath_;
+    std::unique_ptr<QLockFile> lock_; // held while this run owns journalPath_
+    bool replaying_ = false;
+    QVariantList recoverable_;
 };
 
 } // namespace camawesome::app

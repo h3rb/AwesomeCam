@@ -166,6 +166,12 @@ bool CommandBus::has(const std::string& name) const
     return d_->commands.count(name) != 0;
 }
 
+bool CommandBus::undoable(const std::string& name) const
+{
+    const auto it = d_->commands.find(name);
+    return it != d_->commands.end() && it->second.spec.undoable;
+}
+
 Json CommandBus::describe() const
 {
     Json out = Json::array();
