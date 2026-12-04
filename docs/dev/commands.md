@@ -85,7 +85,7 @@ The saved form is `Project::toJson()` (`"format": "camawesome-project/0"`). `Pro
 
 ## Project commands
 
-`ProjectController` registers these. They are not undoable themselves. `project.add-files` and `project.append` run timeline commands as one undo step, and `project.open` and `project.new` clear the history.
+`ProjectController` registers these. They are not undoable themselves. A saved project stores each media path absolute and relative to the project file; opening falls back to the relative one when a file has moved (decision 0022). `project.add-files` and `project.append` run timeline commands as one undo step, and `project.open` and `project.new` clear the history.
 
 | Command | Params | Returns |
 |---|---|---|
