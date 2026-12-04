@@ -55,6 +55,18 @@ Tests: `tests/core/CommandBusTest.cpp`.
 
 Clips on a track never overlap; a change that would overlap is refused and changes nothing. Trimming the start edge moves the clip's start and in point together, so the end stays put. Each change is one undo step that restores the whole project as it was. That's simple and always correct, and per-command inverses can replace it if large projects make snapshots slow.
 
+## Recording commands
+
+`RecorderController` registers these on the project's bus once QML sets its `project`. They change no project state, so they are not undoable and leave the history alone.
+
+| Command | Params | Returns |
+|---|---|---|
+| `record.start` | `target` (`display`, `window` or `none`), `display` (index), `region` ([x, y, w, h], physical pixels), `window` (handle), `fps` (1 to 240, 60), `microphones` (ids), `systemAudio`, `camera` (id), `format` (`mkv` or `mp4`) | `{recording: true}`; refused while recording |
+| `record.stop` | none | `{saving: true}`: returns at once while the file closes |
+| `record.status` | none | `{recording, saving, seconds, lastFile, message}` |
+
+When a recording closes without an error, the Record tab puts it at the end of the first video track (`ProjectController::appendFile`, one undo step), unless "Add the recording to the end of the timeline" is off. `camawesome --record SECONDS` starts and stops through these commands and checks that the recording landed on the timeline.
+
 ## In the app
 
 `ProjectController` (`src/app`, a QML element) owns the `Project` and the bus. QML calls `run(name, params)`, `undo()`, `redo()`, and helpers built on commands: `addFiles` (probes each file with FFmpeg, then `media.add`, `track.add` and `clip.add` as one step) and `splitAt` (every clip under the playhead, one step). It exposes `clips` for the preview, `tracks` for the timeline strip, and `canUndo`, `undoText`, `modified`, `filePath` and `error`. `save` and `load` write and read the project document; loading clears the history. The timeline strip (`TimelineStrip.qml`) turns each gesture into one command when the mouse is released: `clip.move` (with `track` when dropped on another row) and `clip.trim`. It runs the command on the next event-loop turn, because the change rebuilds the delegate that handled the gesture. `camawesome --strip-test FILE a.mp4 b.mp4` drives the strip with synthetic mouse input: select, split, trim, move, a refused move, delete, a move to another track, then undo everything. `camawesome --edit-test FILE a.mp4 b.mp4` runs a split, a move, a refused overlap, undo, redo, save and open, and prints each step.

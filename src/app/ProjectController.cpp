@@ -178,6 +178,55 @@ bool ProjectController::addFiles(const QStringList& paths)
     return failures.isEmpty();
 }
 
+QString ProjectController::appendFile(const QString& given)
+{
+    const QString path = QFileInfo(given).absoluteFilePath();
+    Probe probe;
+    try {
+        probe = prober_(path);
+    } catch (const std::exception& e) {
+        setError(QStringLiteral("%1: %2").arg(QFileInfo(path).fileName(), QString::fromUtf8(e.what())));
+        return {};
+    }
+    bus_.beginGroup("Add " + QFileInfo(path).fileName().toStdString());
+    QString clipId;
+    const QVariant media = run(QStringLiteral("media.add"), {{QStringLiteral("path"), path},
+                                                             {QStringLiteral("duration"), probe.seconds},
+                                                             {QStringLiteral("video"), probe.video},
+                                                             {QStringLiteral("audio"), probe.audio}});
+    if (media.isValid()) {
+        QString track;
+        double end = 0;
+        for (const auto& t : project_.tracks) {
+            if (t.kind != "video") continue;
+            track = QString::fromStdString(t.id);
+            if (!t.clips.empty()) end = seconds(t.clips.back().end());
+            break;
+        }
+        if (track.isEmpty()) {
+            track = run(QStringLiteral("track.add"), {{QStringLiteral("name"), tr("Screen")}}).toMap().value(QStringLiteral("id")).toString();
+        }
+        if (!track.isEmpty()) {
+            clipId = run(QStringLiteral("clip.add"), {{QStringLiteral("track"), track},
+                                                      {QStringLiteral("media"), media.toMap().value(QStringLiteral("id"))},
+                                                      {QStringLiteral("start"), end}})
+                         .toMap()
+                         .value(QStringLiteral("id"))
+                         .toString();
+        }
+    }
+    bus_.endGroup();
+    return clipId;
+}
+
+bool ProjectController::hasMedia(const QString& path) const
+{
+    const QString abs = QFileInfo(path).absoluteFilePath();
+    for (const auto& m : project_.media)
+        if (QString::fromStdString(m.path) == abs) return true;
+    return false;
+}
+
 bool ProjectController::addUrls(const QList<QUrl>& urls)
 {
     QStringList paths;
