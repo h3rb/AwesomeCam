@@ -701,7 +701,7 @@ int printResults(const Args& a, const rec::SessionReport& r, const Measured& m)
     if (m.hasEncoder) {
         std::cout << "encoder     " << es.encoderName << ": " << es.packets << " packets, " << es.droppedBusy
                   << " dropped (busy), " << es.coalesced << " skipped (same ms), " << (s.durationS > 0 ? static_cast<double>(es.bytes) * 8 / s.durationS / 1e6 : 0) << " Mbit/s, "
-                  << "submit " << (submitCount ? submitMsTotal / static_cast<double>(submitCount) : 0) << " ms/frame avg\n";
+                  << "submit " << r.submitMsAverage << " ms/frame avg\n";
     }
     if (m.hasCamera) {
         const auto& cs = r.camera;
