@@ -83,6 +83,9 @@ Json clipJson(const Clip& c)
         j["plugin"] = c.plugin;
         j["params"] = c.params;
     }
+    if (c.volume != 1.0) j["volume"] = c.volume;
+    if (c.fadeIn != 0) j["fadeIn"] = toSeconds(c.fadeIn);
+    if (c.fadeOut != 0) j["fadeOut"] = toSeconds(c.fadeOut);
     return j;
 }
 
@@ -196,6 +199,9 @@ Project Project::fromJson(const Json& j)
                     throw std::invalid_argument("clip " + clip.id + " uses unknown media " + clip.media);
                 }
                 if (!clip.plugin.empty()) clip.params = c.value("params", Json::object());
+                clip.volume = c.value("volume", 1.0);
+                if (c.contains("fadeIn")) clip.fadeIn = toMicros(c.at("fadeIn"));
+                if (c.contains("fadeOut")) clip.fadeOut = toMicros(c.at("fadeOut"));
                 place(t, std::move(clip));
             }
             p.tracks.push_back(std::move(t));
@@ -338,7 +344,9 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     second.start = at;
                     second.in = first.in + (at - first.start);
                     second.duration = first.end() - at;
+                    second.fadeIn = 0;
                     first.duration = at - first.start;
+                    first.fadeOut = 0;
                     Json out = {{"left", first.id}, {"right", second.id}};
                     place(*ref.track, std::move(second));
                     return out;
@@ -386,6 +394,24 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
                     if (c.plugin.empty()) refuse(c.id + " is not a callout");
                     c.params.update(calloutParams(a));
+                    return clipJson(c);
+                });
+            });
+
+    bus.add({"clip.set-audio", "Change a clip's volume (1 as recorded, 0 silent, up to 4) or its fade in and fade out (seconds)",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},"volume":{"type":"number","minimum":0,"maximum":4},
+                        "fadeIn":{"type":"number","minimum":0},"fadeOut":{"type":"number","minimum":0}},
+                        "required":["clip"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
+                    if (!c.plugin.empty()) refuse(c.id + " is a callout and has no sound");
+                    const Micros fadeIn = a.contains("fadeIn") ? toMicros(a["fadeIn"]) : c.fadeIn;
+                    const Micros fadeOut = a.contains("fadeOut") ? toMicros(a["fadeOut"]) : c.fadeOut;
+                    if (fadeIn + fadeOut > c.duration) refuse("the fades are longer than the clip (" + std::to_string(toSeconds(c.duration)) + " s)");
+                    if (a.contains("volume")) c.volume = a["volume"].get<double>();
+                    c.fadeIn = fadeIn;
+                    c.fadeOut = fadeOut;
                     return clipJson(c);
                 });
             });

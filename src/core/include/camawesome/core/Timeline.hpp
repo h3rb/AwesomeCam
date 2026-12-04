@@ -34,6 +34,11 @@ struct Clip {
     // A plugin clip (a callout) draws shapes instead of media. It lives on an "overlay" track.
     std::string plugin;
     Json params = Json::object();
+    // Sound: a gain (1 is as recorded, 0 silent, up to 4) and fades from silence at the start and to silence
+    // at the end. Saved only when changed.
+    double volume = 1.0;
+    Micros fadeIn = 0;
+    Micros fadeOut = 0;
     [[nodiscard]] Micros end() const { return start + duration; }
 };
 

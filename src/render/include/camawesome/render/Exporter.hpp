@@ -22,6 +22,10 @@ struct ExportClip {
     // A plugin clip (a callout): drawn by the plugin with these params (a JSON object) instead of media.
     std::string plugin;
     std::string paramsJson = "{}";
+    // Sound: gain, and linear fades from silence at the start and to silence at the end of the clip.
+    double volume = 1.0;
+    std::int64_t fadeInNs = 0;
+    std::int64_t fadeOutNs = 0;
 };
 
 struct ExportOptions {

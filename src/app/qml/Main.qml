@@ -102,6 +102,21 @@ ApplicationWindow {
             if (o.id === id) return o
         return null
     }
+    // The selected clip when it is media with sound ({id, volume, fadeIn, fadeOut, duration, ...}), else null.
+    readonly property var selectedSound: {
+        const id = timeline.selectedClip
+        if (id === "") return null
+        for (const t of project.tracks)
+            for (const c of t.clips)
+                if (c.id === id) return c.plugin === "" && c.audio === true ? c : null
+        return null
+    }
+    // One clip.set-audio step for the selected clip; false (and the project's error) when it is refused.
+    function setSound(params) {
+        if (selectedSound === null) return false
+        const r = project.run("clip.set-audio", Object.assign({ clip: selectedSound.id }, params))
+        return r !== undefined && r !== null
+    }
     // A callout selected while the playhead is outside it: show it (after its pop-in) so it can be placed.
     onSelectedCalloutChanged: {
         const c = selectedCallout
@@ -243,6 +258,57 @@ ApplicationWindow {
                         onEditingFinished: {
                             if (window.selectedCallout !== null && text !== (window.selectedCallout.params.text || ""))
                                 project.run("callout.set", { clip: window.selectedCallout.id, text: text })
+                        }
+                    }
+                    // The selected clip's sound: each release of the slider and each fade change is one undo step.
+                    RowLayout {
+                        visible: window.selectedSound !== null
+                        spacing: 4
+                        Label { text: qsTr("Volume") }
+                        Slider {
+                            id: volumeSlider
+                            objectName: "volumeSlider"
+                            Layout.preferredWidth: 110
+                            from: 0
+                            to: 2
+                            stepSize: 0.05
+                            value: window.selectedSound !== null ? window.selectedSound.volume : 1
+                            // Mouse: on release. Keys: each step.
+                            onPressedChanged: if (!pressed && window.selectedSound !== null && Math.abs(value - window.selectedSound.volume) > 1e-6)
+                                                  window.setSound({ volume: value })
+                            onMoved: if (!pressed) window.setSound({ volume: value })
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Volume of the selected clip in exports (100% is as recorded)")
+                        }
+                        Label { text: Math.round(volumeSlider.value * 100) + "%"; Layout.preferredWidth: 38 }
+                        Repeater {
+                            model: [{ param: "fadeIn", label: qsTr("Fade in") }, { param: "fadeOut", label: qsTr("out") }]
+                            delegate: RowLayout {
+                                id: fadeRow
+                                required property var modelData
+                                spacing: 4
+                                Label { text: fadeRow.modelData.label }
+                                SpinBox {
+                                    id: fade
+                                    objectName: fadeRow.modelData.param + "Box"
+                                    readonly property real current: window.selectedSound !== null ? window.selectedSound[fadeRow.modelData.param] : 0
+                                    // Tenths of a second.
+                                    from: 0
+                                    to: 100
+                                    stepSize: 5
+                                    editable: true
+                                    Layout.preferredWidth: 96
+                                    value: Math.round(current * 10)
+                                    textFromValue: (v, locale) => Number(v / 10).toLocaleString(locale, "f", 1) + " s"
+                                    valueFromText: (text, locale) => Math.round(Number.fromLocaleString(locale, text.replace(/\s*s$/, "")) * 10)
+                                    onValueModified: {
+                                        const p = {}
+                                        p[fadeRow.modelData.param] = value / 10
+                                        // Refused (longer than the clip): back to the clip's value.
+                                        if (!window.setSound(p)) value = Qt.binding(() => Math.round(fade.current * 10))
+                                    }
+                                }
+                            }
                         }
                     }
                     ToolSeparator {}

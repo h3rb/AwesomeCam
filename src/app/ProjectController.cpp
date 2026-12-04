@@ -349,6 +349,9 @@ QVariantList ProjectController::tracks() const
                                      {QStringLiteral("media"), QString::fromStdString(c.media)},
                                      {QStringLiteral("audio"), m != nullptr && m->audio},
                                      {QStringLiteral("in"), seconds(c.in)},
+                                     {QStringLiteral("volume"), c.volume},
+                                     {QStringLiteral("fadeIn"), seconds(c.fadeIn)},
+                                     {QStringLiteral("fadeOut"), seconds(c.fadeOut)},
                                      {QStringLiteral("start"), seconds(c.start)},
                                      {QStringLiteral("duration"), seconds(c.duration)}});
         }
