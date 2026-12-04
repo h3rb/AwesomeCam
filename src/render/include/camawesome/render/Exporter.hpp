@@ -19,6 +19,9 @@ struct ExportClip {
     std::int64_t startNs = 0; // on the timeline
     std::int64_t inNs = 0;    // in the file
     std::int64_t durationNs = 0;
+    // A plugin clip (a callout): drawn by the plugin with these params (a JSON object) instead of media.
+    std::string plugin;
+    std::string paramsJson = "{}";
 };
 
 struct ExportOptions {
@@ -32,6 +35,7 @@ struct ExportOptions {
     bool audio = true;          // false: video only
     std::int64_t fromNs = 0;    // the part of the timeline to export
     std::int64_t toNs = -1;     // -1: to the end of the last clip
+    std::string pluginsDir;     // folder holding the built-in plugins (callout/ ...); needed for plugin clips
 };
 
 struct ExportProgress {

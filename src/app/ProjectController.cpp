@@ -269,6 +269,26 @@ QVariantList ProjectController::clips() const
     return out;
 }
 
+QVariantList ProjectController::overlays() const
+{
+    QVariantList out;
+    for (const auto& track : project_.tracks) {
+        if (track.kind != "overlay") continue;
+        for (const auto& c : track.clips) {
+            if (c.plugin.empty()) continue;
+            out.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(c.id)},
+                                   {QStringLiteral("plugin"), QString::fromStdString(c.plugin)},
+                                   {QStringLiteral("params"), QJsonDocument::fromJson(QByteArray::fromStdString(c.params.dump()))
+                                                                  .object()
+                                                                  .toVariantMap()},
+                                   {QStringLiteral("start"), seconds(c.start)},
+                                   {QStringLiteral("in"), seconds(c.in)},
+                                   {QStringLiteral("duration"), seconds(c.duration)}});
+        }
+    }
+    return out;
+}
+
 QVariantList ProjectController::tracks() const
 {
     QVariantList out;
@@ -277,7 +297,11 @@ QVariantList ProjectController::tracks() const
         for (const auto& c : track.clips) {
             const core::Media* m = project_.findMedia(c.media);
             clips.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(c.id)},
-                                     {QStringLiteral("name"), m != nullptr ? QFileInfo(QString::fromStdString(m->path)).fileName() : QString()},
+                                     {QStringLiteral("name"), !c.plugin.empty()
+                                                                  ? QStringLiteral("\u201c%1\u201d").arg(QString::fromStdString(c.params.value("text", std::string())))
+                                                                  : m != nullptr ? QFileInfo(QString::fromStdString(m->path)).fileName() : QString()},
+                                     {QStringLiteral("plugin"), QString::fromStdString(c.plugin)},
+                                     {QStringLiteral("text"), QString::fromStdString(c.params.value("text", std::string()))},
                                      {QStringLiteral("start"), seconds(c.start)},
                                      {QStringLiteral("duration"), seconds(c.duration)}});
         }

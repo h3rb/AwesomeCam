@@ -36,6 +36,8 @@ class PreviewItem : public QQuickRhiItem {
     Q_PROPERTY(double duration READ duration NOTIFY sourcesChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(int callouts READ callouts WRITE setCallouts NOTIFY calloutsChanged)
+    // Plugin clips drawn over the video (ProjectController.overlays): [{id, plugin, params, start, in, duration}].
+    Q_PROPERTY(QVariantList overlays READ overlays WRITE setOverlays NOTIFY overlaysChanged)
 
 public:
     using Clock = std::chrono::steady_clock;
@@ -55,6 +57,8 @@ public:
     QString status() const { return status_; }
     // How many instances of the built-in Callout plugin to draw over the tracks (spike 5's load test).
     int callouts() const { return callouts_; }
+    QVariantList overlays() const { return overlays_; }
+    void setOverlays(const QVariantList& overlays);
     void setCallouts(int n);
 
     Q_INVOKABLE void play();
@@ -109,6 +113,7 @@ signals:
     void positionChanged();
     void statusChanged();
     void calloutsChanged();
+    void overlaysChanged();
 
 protected:
     QQuickRhiItemRenderer* createRenderer() override;
@@ -147,6 +152,8 @@ private:
     std::int64_t refreshNs_ = 0;   // display refresh period while playing (0: unknown, use the raw clock)
     std::uint64_t seekId_ = 0;
     int callouts_ = 0;
+    QVariantList overlays_;
+    int overlaysVersion_ = 0;
 };
 
 } // namespace camawesome::app

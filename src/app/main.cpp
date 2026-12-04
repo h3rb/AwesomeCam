@@ -145,6 +145,7 @@ int main(int argc, char* argv[])
         o.width = wh.value(0).toInt();
         o.height = wh.value(1).toInt();
         o.fps = parser.value(exportFpsOption).toInt();
+        o.pluginsDir = camawesome::app::ExportController::pluginsDir().toStdString();
         try {
             int lastPercent = -1;
             const auto r = camawesome::render::exportTimeline(
