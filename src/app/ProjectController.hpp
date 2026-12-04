@@ -6,6 +6,8 @@
 #include "camawesome/core/Journal.hpp"
 #include "camawesome/core/Timeline.hpp"
 
+#include "Waveforms.hpp"
+
 #include <QObject>
 #include <QStringList>
 #include <QUrl>
@@ -30,6 +32,8 @@ class ProjectController : public QObject {
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY changed)
     // For PreviewItem.overlays: plugin clips (callouts) on overlay tracks, [{id, plugin, params, start, in, duration}].
     Q_PROPERTY(QVariantList overlays READ overlays NOTIFY changed)
+    // Goes up each time a media file's waveform is ready: bind to it to ask peaks() again.
+    Q_PROPERTY(int waveformVersion READ waveformVersion NOTIFY waveformsChanged)
     Q_PROPERTY(double duration READ duration NOTIFY changed)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY changed)
@@ -81,6 +85,10 @@ public:
     // a finished recording goes. One undo step. Returns the new clip's id, or "" (and sets error).
     Q_INVOKABLE QString appendFile(const QString& path);
     Q_INVOKABLE bool hasMedia(const QString& path) const;
+    // A media file's loudness over [from, to) seconds of the file, as `count` values from 0 to 1 (Waveforms).
+    // Empty while the file is still being read, and for media without sound.
+    Q_INVOKABLE QVariantList peaks(const QString& mediaId, double from, double to, int count);
+    int waveformVersion() const { return waveformVersion_; }
     // Splits whichever clips run under `seconds`: one undo step.
     Q_INVOKABLE bool splitAt(double seconds);
     Q_INVOKABLE void newProject();
@@ -102,6 +110,7 @@ signals:
     void changed();
     void errorChanged();
     void recoverableChanged();
+    void waveformsChanged();
 
 private:
     void setError(const QString& e);
@@ -122,6 +131,8 @@ private:
     std::unique_ptr<QLockFile> lock_; // held while this run owns journalPath_
     bool replaying_ = false;
     QVariantList recoverable_;
+    Waveforms waveforms_;
+    int waveformVersion_ = 0;
 };
 
 } // namespace camawesome::app
