@@ -38,6 +38,20 @@ inline std::vector<Caption> projectCaptions(const Project& p)
     return out;
 }
 
+// The captions that show in [from, to) (to < 0: to the end), cut to it and timed from `from`: for the .srt
+// that goes with an export of part of the timeline.
+inline std::vector<Caption> captionsInRange(const std::vector<Caption>& captions, Micros from, Micros to = -1)
+{
+    std::vector<Caption> out;
+    for (Caption c : captions) {
+        if (c.end <= from || (to >= 0 && c.start >= to)) continue;
+        c.start = std::max(c.start, from) - from;
+        c.end = (to >= 0 ? std::min(c.end, to) : c.end) - from;
+        out.push_back(std::move(c));
+    }
+    return out;
+}
+
 inline std::string srtTime(Micros t)
 {
     if (t < 0) t = 0;

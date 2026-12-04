@@ -20,7 +20,7 @@ clips ─▶ VideoDecoder per clip ─▶ Compositor (QRhi, headless D3D11) ─�
 
 - App: **Export…** in the Preview toolbar writes 1920×1080 at 60 fps. A progress bar and **Cancel export** show while it runs.
 - Headless: `camawesome --export out.mp4 [--export-size 1280x720] [--export-fps 30] project.camawesome` (or video files, one per track). It prints progress and a summary, then exits with 0, 1 for a failed export, or 2 for bad input.
-- Commands: `export.start {path, width, height, fps, codec, audio, from, to}`, `export.status`, `export.cancel` (see [commands](commands.md)). For example, `camawesome-cli call export.start '{"path":"C:/tmp/out.mp4"}'`.
+- Commands: `export.start {path, width, height, fps, codec, audio, from, to, captions}`, `export.status`, `export.cancel` (see [commands](commands.md)). For example, `camawesome-cli call export.start '{"path":"C:/tmp/out.mp4"}'`.
 
 ## Measured (REMORSE, RTX, h264_nvenc)
 

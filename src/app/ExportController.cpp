@@ -2,8 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ExportController.hpp"
 
+#include "camawesome/core/Captions.hpp"
+
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QMetaObject>
 
@@ -101,7 +104,8 @@ void ExportController::setProject(ProjectController* project)
                  "codec":{"enum":["h264","hevc"],"default":"h264"},
                  "audio":{"type":"boolean","default":true},
                  "from":{"type":"number","minimum":0,"default":0},
-                 "to":{"type":"number","minimum":0}},
+                 "to":{"type":"number","minimum":0},
+                 "captions":{"enum":["burn","file","both","none"],"default":"burn"}},
                  "required":["path"],"additionalProperties":false})"),
              false},
             [this](const core::Json& a) {
@@ -114,10 +118,13 @@ void ExportController::setProject(ProjectController* project)
                 o.audio = a.value("audio", true);
                 o.fromNs = static_cast<std::int64_t>(a.value("from", 0.0) * 1e9);
                 if (a.contains("to")) o.toNs = static_cast<std::int64_t>(a["to"].get<double>() * 1e9);
+                const std::string captions = a.value("captions", std::string("burn"));
+                o.burnCaptions = captions == "burn" || captions == "both";
                 QString why;
-                if (!begin(o, &why)) throw std::runtime_error(why.toStdString());
+                if (!begin(o, captions == "file" || captions == "both", &why)) throw std::runtime_error(why.toStdString());
                 core::CommandResult r;
                 r.value = {{"exporting", true}, {"path", o.path}, {"frames", totalFrames_}};
+                if (!srt_.empty()) r.value["captionsFile"] = srtPathFor(QString::fromStdString(o.path)).toStdString();
                 return r;
             });
     bus.add({"export.status", "Export progress", core::Json::parse(R"({"type":"object","additionalProperties":false})"), false},
@@ -140,15 +147,22 @@ void ExportController::setProject(ProjectController* project)
             });
 }
 
-bool ExportController::start(const QString& path, int width, int height, int fps)
+QString ExportController::srtPathFor(const QString& videoPath)
+{
+    const QFileInfo f(videoPath);
+    return f.dir().filePath(f.completeBaseName() + QStringLiteral(".srt"));
+}
+
+bool ExportController::start(const QString& path, int width, int height, int fps, const QString& captions)
 {
     render::ExportOptions o;
     o.path = QFileInfo(path).absoluteFilePath().toStdString();
     o.width = width;
     o.height = height;
     o.fps = fps;
+    o.burnCaptions = captions == QStringLiteral("burn") || captions == QStringLiteral("both");
     QString why;
-    if (!begin(o, &why)) {
+    if (!begin(o, captions == QStringLiteral("file") || captions == QStringLiteral("both"), &why)) {
         status_ = why;
         emit stateChanged();
         return false;
@@ -156,7 +170,7 @@ bool ExportController::start(const QString& path, int width, int height, int fps
     return true;
 }
 
-bool ExportController::begin(const render::ExportOptions& options, QString* why)
+bool ExportController::begin(const render::ExportOptions& options, bool captionsFile, QString* why)
 {
     if (running_) {
         *why = tr("An export is already running");
@@ -184,6 +198,13 @@ bool ExportController::begin(const render::ExportOptions& options, QString* why)
     render::ExportOptions withPlugins = options;
     if (withPlugins.pluginsDir.empty()) withPlugins.pluginsDir = pluginsDir().toStdString();
     withPlugins.zooms = core::zoomRegions(project_->project());
+    // The captions file is written when the video is done, from the timeline as it is now.
+    srt_.clear();
+    if (captionsFile) {
+        const auto captions = core::captionsInRange(core::projectCaptions(project_->project()), options.fromNs / 1000,
+                                                    options.toNs < 0 ? -1 : options.toNs / 1000);
+        if (!captions.empty()) srt_ = core::toSrt(captions);
+    }
     cancel_ = false;
     running_ = true;
     frames_ = 0;
@@ -223,6 +244,13 @@ void ExportController::done(const render::ExportResult& result, const QString& e
     join();
     running_ = false;
     const QString path = QDir::toNativeSeparators(QString::fromStdString(result.path));
+    if (error.isEmpty() && !srt_.empty()) {
+        QFile f(srtPathFor(QString::fromStdString(result.path)));
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) || f.write(QByteArray::fromStdString(srt_)) < 0) {
+            status_ = tr("Exported, but could not write %1").arg(QDir::toNativeSeparators(f.fileName()));
+        }
+    }
+    srt_.clear();
     if (error.isEmpty()) {
         frames_ = result.frames;
         lastFile_ = path;
