@@ -23,3 +23,4 @@ Numbered, never renumbered. Superseded decisions stay, marked as such.
 | [[decisions/0017 Command bus\|0017]] | Command bus | Accepted |
 | [[decisions/0018 Autosave journal\|0018]] | Autosave journal | Accepted |
 | [[decisions/0019 Agent socket\|0019]] | Agent socket | Accepted |
+| [[decisions/0020 Export pipeline\|0020]] | Export pipeline | Accepted |

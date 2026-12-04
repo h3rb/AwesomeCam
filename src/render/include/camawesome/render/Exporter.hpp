@@ -1,0 +1,62 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <atomic>
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace camawesome::render {
+
+// One clip of the timeline, as the exporter needs it. Times in nanoseconds.
+struct ExportClip {
+    std::string path;
+    int track = 0;            // index of its track in the project; decides where it is drawn (Layout.hpp)
+    bool video = true;        // drawn (on a video track, from a file with video)
+    bool audio = false;       // heard (the file's audio streams, all of them mixed)
+    std::int64_t startNs = 0; // on the timeline
+    std::int64_t inNs = 0;    // in the file
+    std::int64_t durationNs = 0;
+};
+
+struct ExportOptions {
+    std::string path;           // .mp4 or .mkv
+    int width = 1920;
+    int height = 1080;
+    int fps = 60;
+    std::string codec = "h264"; // h264 or hevc
+    std::string encoder = "auto";
+    std::int64_t bitrate = 0;   // 0: picked from the size and rate
+    bool audio = true;          // false: video only
+    std::int64_t fromNs = 0;    // the part of the timeline to export
+    std::int64_t toNs = -1;     // -1: to the end of the last clip
+};
+
+struct ExportProgress {
+    std::int64_t frames = 0;       // video frames written so far
+    std::int64_t totalFrames = 0;
+    double elapsedS = 0;           // wall time so far
+};
+
+struct ExportResult {
+    std::string path;
+    std::int64_t frames = 0;
+    double durationS = 0;          // of the exported video
+    double elapsedS = 0;           // wall time it took
+    std::string encoder;           // e.g. h264_nvenc
+    std::string backend;           // the graphics API that composited, e.g. D3D11
+    bool cancelled = false;
+};
+
+// Renders the timeline through the preview's compositor (render::Compositor) on a headless GPU device and
+// encodes it with the hardware encoder, plus one audio track mixing every clip's sound. Runs on the calling
+// thread and needs no window, so it works in a worker thread or a command-line run. `progress` is called
+// after each frame. Setting `cancel` stops at the next frame and keeps what was written. Throws
+// std::runtime_error when the export cannot start or fails.
+ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOptions& options,
+                            const std::function<void(const ExportProgress&)>& progress = {},
+                            const std::atomic<bool>* cancel = nullptr);
+
+} // namespace camawesome::render

@@ -15,6 +15,7 @@ Sections:
   - [capture-linux.md](dev/capture-linux.md) – Linux capture (portal, PipeWire, VA-API) and testing it in WSL2
   - [audio.md](dev/audio.md) – microphones, system audio, clock drift correction
   - [preview.md](dev/preview.md) – timeline preview: decoding, the GPU compositor, the preview bench
+  - [export.md](dev/export.md) – export: the compositor on a headless device into the hardware encoder, mixed sound, `--export`
   - [recorder.md](dev/recorder.md) – the app's Record tab and `recorder::Session`
   - [commands.md](dev/commands.md) – the command bus: how to add a command, params, undo, errors
   - [plugins.md](dev/plugins.md) – JavaScript plugins: the API, the sandbox, how shapes are drawn
