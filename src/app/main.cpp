@@ -7,6 +7,7 @@
 #include "PreviewItem.hpp"
 #include "RecordTray.hpp"
 #include "RecorderController.hpp"
+#include "StripTest.hpp"
 #include "camawesome/core/BuildInfo.hpp"
 
 #include <QCommandLineParser>
@@ -89,6 +90,11 @@ int main(int argc, char* argv[])
                                             QStringLiteral("file"));
     parser.addOptions({hwOption, benchOption, reportOption, sizeOption, calloutsOption, grabOption, atOption, recordOption,
                        regionTestOption, hotkeyTestOption, countdownTestOption, editTestOption});
+    const QCommandLineOption stripTestOption(QStringLiteral("strip-test"),
+                                             QStringLiteral("Smoke test: drive the timeline strip with the mouse (select, split, trim, "
+                                                            "move, delete, undo), print each step, save the window to <file> and exit."),
+                                             QStringLiteral("file"));
+    parser.addOption(stripTestOption);
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Video files, one per track."));
     parser.process(app);
 
@@ -110,6 +116,11 @@ int main(int argc, char* argv[])
                         ? nullptr
                         : engine.rootObjects().constFirst()->findChild<camawesome::app::PreviewItem*>(QStringLiteral("preview"));
     if (preview != nullptr) preview->setCallouts(parser.value(calloutsOption).toInt());
+    if (parser.isSet(stripTestOption) && !engine.rootObjects().isEmpty()) {
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        if (window == nullptr) return 1;
+        camawesome::app::startStripTest(window, parser.value(stripTestOption));
+    }
     if (parser.isSet(editTestOption) && !engine.rootObjects().isEmpty()) {
         auto* project = engine.rootObjects().constFirst()->findChild<camawesome::app::ProjectController*>(QStringLiteral("project"));
         if (project == nullptr) return 1;
