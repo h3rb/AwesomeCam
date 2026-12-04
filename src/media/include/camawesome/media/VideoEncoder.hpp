@@ -23,10 +23,24 @@ struct EncoderOptions {
     std::string title = "Screen"; // track name stored in the file
 };
 
+// The presentation time to encode a frame with, in microseconds from the recording's start, or -1 to
+// skip the frame. Matroska stores whole milliseconds, so two frames less than a millisecond apart would
+// share a timestamp in the file, and players drop or stutter on such pairs. Windows delivers frames that
+// close together when the cursor moves fast. Such a frame (or one whose clock went backwards) is skipped:
+// the next frame shows the same screen a moment later. lastPts is the last value returned (-1 at first).
+[[nodiscard]] constexpr std::int64_t framePts(std::int64_t sinceStartNs, std::int64_t lastPts)
+{
+    const std::int64_t pts = sinceStartNs / 1000;
+    const auto millisecond = [](std::int64_t us) { return (us + 500) / 1000; }; // as the muxer rounds
+    if (lastPts >= 0 && millisecond(pts) <= millisecond(lastPts)) return -1;
+    return pts;
+}
+
 struct EncoderStats {
     std::string encoderName;
     std::uint64_t submitted = 0;      // frames accepted for encoding
     std::uint64_t droppedBusy = 0;    // rejected because the encoder fell behind
+    std::uint64_t coalesced = 0;      // skipped: same millisecond as the frame before (see framePts)
     std::uint64_t packets = 0;
     std::uint64_t bytes = 0;
 };

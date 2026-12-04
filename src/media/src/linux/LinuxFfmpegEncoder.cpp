@@ -142,6 +142,12 @@ public:
         std::int64_t origin = sharedOrigin_ ? sharedOrigin_->load() : firstNs_;
         if (origin < 0 && sharedOrigin_ == nullptr) origin = firstNs_ = frame.timestampNs;
         if (origin < 0 || frame.timestampNs < origin) return false; // before the recording started
+        const std::int64_t pts = framePts(frame.timestampNs - origin, lastPts_);
+        if (pts < 0) {
+            std::lock_guard lock(mutex_);
+            ++stats_.coalesced;
+            return true; // not a loss: the next frame carries the same picture
+        }
         {
             std::lock_guard lock(mutex_);
             if (queue_.size() >= kMaxQueued) {
@@ -169,10 +175,8 @@ public:
             return false;
         }
 
-        std::int64_t pts = (frame.timestampNs - origin) / 1000; // microseconds, variable frame rate
-        if (pts <= lastPts_) pts = lastPts_ + 1;
         lastPts_ = pts;
-        out->pts = pts;
+        out->pts = pts; // microseconds, variable frame rate
         {
             std::lock_guard lock(mutex_);
             queue_.push_back(std::move(out));

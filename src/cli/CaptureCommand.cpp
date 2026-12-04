@@ -945,7 +945,7 @@ int runCapture(const Args& a)
     }
     if (encoder) {
         std::cout << "encoder     " << es.encoderName << ": " << es.packets << " packets, " << es.droppedBusy
-                  << " dropped (busy), " << (s.durationS > 0 ? static_cast<double>(es.bytes) * 8 / s.durationS / 1e6 : 0) << " Mbit/s, "
+                  << " dropped (busy), " << es.coalesced << " skipped (same ms), " << (s.durationS > 0 ? static_cast<double>(es.bytes) * 8 / s.durationS / 1e6 : 0) << " Mbit/s, "
                   << "submit " << (submitCount ? submitMsTotal / static_cast<double>(submitCount) : 0) << " ms/frame avg\n";
     }
     if (camera) {
@@ -1006,7 +1006,7 @@ int runCapture(const Args& a)
           << ",\"skipped\":" << s.skipped << ",\"missed\":" << s.missed << ",\"lost\":" << s.lost << ",\"averageFps\":" << s.averageFps
           << ",\"durationS\":" << s.durationS << ",\"intervalP50Ms\":" << s.intervalP50Ms << ",\"intervalP99Ms\":"
           << s.intervalP99Ms << ",\"intervalMaxMs\":" << s.intervalMaxMs << ",\"encoder\":\""
-          << jsonEscape(es.encoderName) << "\",\"encoderDropped\":" << es.droppedBusy << ",\"bytes\":" << es.bytes
+          << jsonEscape(es.encoderName) << "\",\"encoderDropped\":" << es.droppedBusy << ",\"encoderSkipped\":" << es.coalesced << ",\"bytes\":" << es.bytes
           << ",\"lostPercent\":" << lostPercent << ",\"cpuPercent\":" << cpuPercent << ",\"cpuCores\":" << cores
           << ",\"gpuSelf\":" << map(gpuSelf) << ",\"gpuSystem\":" << map(gpuSystem)
           << ",\"audio\":[" << tracksJson.str() << "]"

@@ -123,6 +123,12 @@ public:
         if (origin < 0 || frame.timestampNs < origin) {
             return false; // before the recording started
         }
+        const std::int64_t pts = framePts(frame.timestampNs - origin, lastPts_);
+        if (pts < 0) {
+            std::lock_guard lock(mutex_);
+            ++stats_.coalesced;
+            return true; // not a loss: the next frame carries the same picture
+        }
         {
             std::lock_guard lock(mutex_);
             if (queue_.size() >= kMaxQueued) {
@@ -139,12 +145,8 @@ public:
         convert(frame, reinterpret_cast<ID3D11Texture2D*>(hw->data[0]),
                 static_cast<UINT>(reinterpret_cast<std::intptr_t>(hw->data[1])));
 
-        std::int64_t pts = (frame.timestampNs - origin) / 1000; // microseconds, variable frame rate
-        if (pts <= lastPts_) {
-            pts = lastPts_ + 1;
-        }
         lastPts_ = pts;
-        hw->pts = pts;
+        hw->pts = pts; // microseconds, variable frame rate
 
         {
             std::lock_guard lock(mutex_);
