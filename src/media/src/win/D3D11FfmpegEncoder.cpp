@@ -29,6 +29,7 @@ extern "C" {
 #include <mutex>
 #include <stdexcept>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace camawesome::media {
@@ -253,19 +254,26 @@ private:
         d3dLock_->lock(d3dLock_->lock_ctx);
         ensureProcessor(desc.Width, desc.Height);
 
-        auto& inView = inputViews_[source];
-        if (!inView) {
+        // Views are cached per texture. Each entry holds a reference to its texture, so a pointer can never be
+        // freed and handed out again for a different texture while the stale view is still cached.
+        auto& in = inputViews_[source];
+        if (!in.view) {
             D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC vd{};
             vd.ViewDimension = D3D11_VPIV_DIMENSION_TEXTURE2D;
-            winrt::check_hresult(videoDevice_->CreateVideoProcessorInputView(source, enumerator_.get(), &vd, inView.put()));
+            winrt::check_hresult(videoDevice_->CreateVideoProcessorInputView(source, enumerator_.get(), &vd, in.view.put()));
+            in.texture.copy_from(source);
         }
-        auto& outView = outputViews_[slice];
-        if (!outView) {
+        // Keyed by texture AND slice: with initial_pool_size 0 every FFmpeg surface is its own texture at
+        // slice 0, so a slice-only key wrote every frame into the first surface and left the rest
+        // uninitialised (all-zero NV12, which plays as solid green).
+        auto& out = outputViews_[{target, slice}];
+        if (!out.view) {
             D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC vd{};
             vd.ViewDimension = D3D11_VPOV_DIMENSION_TEXTURE2DARRAY;
             vd.Texture2DArray.FirstArraySlice = slice;
             vd.Texture2DArray.ArraySize = 1;
-            winrt::check_hresult(videoDevice_->CreateVideoProcessorOutputView(target, enumerator_.get(), &vd, outView.put()));
+            winrt::check_hresult(videoDevice_->CreateVideoProcessorOutputView(target, enumerator_.get(), &vd, out.view.put()));
+            out.texture.copy_from(target);
         }
 
         const RECT src{frame.crop.x, frame.crop.y, frame.crop.x + frame.crop.width, frame.crop.y + frame.crop.height};
@@ -282,8 +290,8 @@ private:
 
         D3D11_VIDEO_PROCESSOR_STREAM stream{};
         stream.Enable = TRUE;
-        stream.pInputSurface = inView.get();
-        const HRESULT hr = videoContext_->VideoProcessorBlt(processor_.get(), outView.get(), 0, 1, &stream);
+        stream.pInputSurface = in.view.get();
+        const HRESULT hr = videoContext_->VideoProcessorBlt(processor_.get(), out.view.get(), 0, 1, &stream);
         d3dLock_->unlock(d3dLock_->lock_ctx);
         winrt::check_hresult(hr);
     }
@@ -363,8 +371,13 @@ private:
     winrt::com_ptr<ID3D11VideoContext> videoContext_;
     winrt::com_ptr<ID3D11VideoProcessorEnumerator> enumerator_;
     winrt::com_ptr<ID3D11VideoProcessor> processor_;
-    std::map<ID3D11Texture2D*, winrt::com_ptr<ID3D11VideoProcessorInputView>> inputViews_;
-    std::map<UINT, winrt::com_ptr<ID3D11VideoProcessorOutputView>> outputViews_;
+    template <typename View>
+    struct CachedView {
+        winrt::com_ptr<ID3D11Texture2D> texture; // pins the key's address while the view is cached
+        winrt::com_ptr<View> view;
+    };
+    std::map<ID3D11Texture2D*, CachedView<ID3D11VideoProcessorInputView>> inputViews_;
+    std::map<std::pair<ID3D11Texture2D*, UINT>, CachedView<ID3D11VideoProcessorOutputView>> outputViews_;
     UINT inWidth_ = 0;
     UINT inHeight_ = 0;
 
