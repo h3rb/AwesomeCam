@@ -83,11 +83,45 @@ ApplicationWindow {
         return m + ":" + String(s).padStart(2, "0") + "." + String(f).padStart(2, "0")
     }
 
-    header: TabBar {
-        id: tabs
-        currentIndex: window.initialFiles.length > 0 ? 1 : 0
-        TabButton { text: qsTr("Record") }
-        TabButton { text: qsTr("Preview") }
+    header: Column {
+        // Unsaved changes from a run that crashed or was killed: offered once, newest first.
+        Rectangle {
+            id: recoveryBanner
+            readonly property var item: project.recoverable.length > 0 ? project.recoverable[0] : null
+            visible: item !== null
+            width: parent.width
+            height: visible ? 44 : 0
+            color: "#3b2f12"
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 8
+                spacing: 8
+                Label {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    color: "#fde68a"
+                    text: recoveryBanner.item === null ? ""
+                          : qsTr("CamAwesome closed before %n change(s) to %1 were saved.", "", recoveryBanner.item.entries)
+                                .arg(recoveryBanner.item.file !== "" ? recoveryBanner.item.file.split("/").pop() : qsTr("an unsaved project"))
+                }
+                Button {
+                    text: qsTr("Recover")
+                    onClicked: {
+                        timeline.selectedClip = ""
+                        if (project.recover(recoveryBanner.item.path)) tabs.currentIndex = 1
+                    }
+                }
+                Button { text: qsTr("Discard"); onClicked: project.discardRecovery(recoveryBanner.item.path) }
+            }
+        }
+        TabBar {
+            id: tabs
+            width: parent.width
+            currentIndex: window.initialFiles.length > 0 ? 1 : 0
+            TabButton { text: qsTr("Record") }
+            TabButton { text: qsTr("Preview") }
+        }
     }
 
     StackLayout {
