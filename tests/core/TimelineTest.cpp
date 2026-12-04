@@ -100,7 +100,7 @@ TEST_CASE("the timeline refuses overlaps and edits outside the media, leaving th
     CHECK(failure(bus, "clip.add", {{"track", "t9"}, {"media", "m1"}, {"start", 9}}) == "clip.add: no track t9");
     CHECK(failure(bus, "clip.add", {{"track", "t2"}, {"media", "m1"}, {"start", 9}, {"in", 5}}) ==
           "clip.add: in point is past the end of m1");
-    CHECK(failure(bus, "track.add", {{"kind", "subtitle"}}) == "params.kind: must be one of [\"video\",\"audio\",\"overlay\"]");
+    CHECK(failure(bus, "track.add", {{"kind", "subtitle"}}) == "params.kind: must be one of [\"video\",\"audio\",\"overlay\",\"zoom\"]");
     CHECK(p.toJson() == before);
     CHECK(bus.undoLabel() == "Add clip");
 
@@ -231,7 +231,7 @@ TEST_CASE("a clip's volume and fades are undoable, survive splits and round-trip
     CHECK(p.tracks[0].clips[0].volume == 1.0);
     CHECK(p.tracks[0].clips[0].fadeIn == 0);
 }
-
+
 TEST_CASE("media.relink points media at a moved file, if it is long enough for its clips", "[core][timeline]")
 {
     Project p;
@@ -253,4 +253,45 @@ TEST_CASE("media.relink points media at a moved file, if it is long enough for i
     bus.undo();
     CHECK(p.media[0].path == "C:/old/take.mkv");
     CHECK(p.media[0].duration == 10'000'000);
+}
+
+TEST_CASE("zooms live on one zoom track and are edited like clips", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 10.0}})["id"].get<std::string>();
+    const auto video = bus.execute("track.add", {})["id"].get<std::string>();
+    bus.execute("clip.add", {{"track", video}, {"media", m}, {"start", 0.0}});
+
+    const Json z = bus.execute("zoom.add", {{"start", 1.0}, {"x", 300.0}, {"y", 200.0}});
+    REQUIRE(p.tracks.size() == 2);
+    CHECK(p.tracks[1].kind == "zoom");
+    CHECK(z["plugin"] == "zoom");
+    CHECK(z["params"]["scale"] == 2.0);
+    CHECK(z["params"]["x"] == 300.0);
+    CHECK(p.tracks[1].clips[0].duration == 3'000'000);
+    // Zooms never overlap: the second one at the same time is refused, a later one joins the track.
+    CHECK(failure(bus, "zoom.add", {{"start", 2.0}}).find("overlap") != std::string::npos);
+    bus.execute("zoom.add", {{"start", 5.0}, {"duration", 2.0}, {"scale", 3.0}});
+    CHECK(p.tracks.size() == 2);
+    CHECK(p.tracks[1].clips.size() == 2);
+
+    bus.execute("zoom.set", {{"clip", z["id"]}, {"scale", 1.5}, {"ease", 0.0}});
+    CHECK(p.tracks[1].clips[0].params["scale"] == 1.5);
+    CHECK(p.tracks[1].clips[0].params["x"] == 300.0);
+    CHECK(!failure(bus, "zoom.set", {{"clip", z["id"]}, {"scale", 9.0}}).empty());
+    const std::string videoClip = p.tracks[0].clips[0].id;
+    CHECK(failure(bus, "zoom.set", {{"clip", videoClip}, {"scale", 2.0}}).find("not a zoom") != std::string::npos);
+    CHECK(failure(bus, "callout.set", {{"clip", z["id"]}, {"text", "x"}}).find("not a callout") != std::string::npos);
+
+    // Trim, split and move work; zooms stay off other tracks and other clips stay off the zoom track.
+    bus.execute("clip.trim", {{"clip", z["id"]}, {"edge", "end"}, {"to", 3.5}});
+    CHECK(p.tracks[1].clips[0].duration == 2'500'000);
+    CHECK(failure(bus, "clip.move", {{"clip", z["id"]}, {"start", 0.0}, {"track", video}}).find("zoom track") != std::string::npos);
+    CHECK(failure(bus, "clip.add", {{"track", p.tracks[1].id}, {"media", m}, {"start", 8.0}}).find("only zooms") != std::string::npos);
+    CHECK(failure(bus, "clip.set-audio", {{"clip", z["id"]}, {"volume", 0.5}}).find("no sound") != std::string::npos);
+
+    const Json saved = p.toJson();
+    CHECK(Project::fromJson(saved).toJson() == saved);
 }

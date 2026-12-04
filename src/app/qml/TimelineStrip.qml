@@ -208,9 +208,12 @@ Rectangle {
                         radius: 4
                         // Callouts in amber, media in blue.
                         readonly property bool callout: (modelData.plugin || "") !== ""
-                        color: callout ? (busy ? "#d99a1e" : selected ? "#c98a12" : "#a36f0c")
+                        // Zooms in teal.
+                        readonly property bool zoomClip: modelData.plugin === "zoom"
+                        color: zoomClip ? (busy ? "#1fb5a8" : selected ? "#17988d" : "#117a71")
+                             : callout ? (busy ? "#d99a1e" : selected ? "#c98a12" : "#a36f0c")
                                        : (busy ? "#4f7fd8" : selected ? "#4a72c0" : "#3a5f9f")
-                        border.color: selected ? "#f4f4f5" : callout ? "#f0b93a" : "#6b93e0"
+                        border.color: selected ? "#f4f4f5" : zoomClip ? "#2dd4bf" : callout ? "#f0b93a" : "#6b93e0"
                         border.width: selected ? 2 : 1
                         opacity: move.active && trackOffset !== 0 ? 0.85 : 1
 

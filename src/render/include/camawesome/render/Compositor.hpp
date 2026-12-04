@@ -4,6 +4,7 @@
 
 #include "camawesome/media/VideoDecoder.hpp"
 
+#include <QRect>
 #include <QRectF>
 #include <QSize>
 
@@ -41,6 +42,9 @@ public:
     void prepare(QRhiResourceUpdateBatch* updates, QRhiRenderTarget* target, std::span<const Layer> layers);
     // Inside the render pass: draw the layers prepared last.
     void draw(QRhiCommandBuffer* cb, QSize outputPixels);
+    // Draws only inside this rectangle (output pixels); empty: the whole output. For a zoomed picture that
+    // must stay inside the preview's letterbox.
+    void setClip(QRect clip) { clip_ = clip; }
 
     // Bytes of plane data uploaded so far.
     [[nodiscard]] std::uint64_t uploadedBytes() const { return uploadedBytes_; }
@@ -48,6 +52,7 @@ public:
     [[nodiscard]] std::uint64_t uploadedFrames() const { return uploadedFrames_; }
 
 private:
+    QRect clip_;
     struct Slot;
     void ensurePipeline(QRhiRenderTarget* target);
 

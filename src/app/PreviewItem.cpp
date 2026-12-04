@@ -123,6 +123,20 @@ public:
         }
         runPlugins(item, t, log);
         canvas_ = QRectF(origin, canvas);
+        // Zoom: the view fills the letterboxed canvas, callouts included, and nothing spills past it.
+        clip_ = canvas_.toAlignedRect();
+        core::ZoomMap zoom;
+        zoom.left = origin.x();
+        zoom.top = origin.y();
+        zoom.unit = canvas.width() / core::kCanvasWidth;
+        zoom.view = core::zoomViewAt(item->zoomRegions_, t);
+        if (!zoom.view.whole()) {
+            const auto map = [&zoom](const QRectF& r) {
+                return QRectF(QPointF(zoom.mapX(r.left()), zoom.mapY(r.top())), QPointF(zoom.mapX(r.right()), zoom.mapY(r.bottom())));
+            };
+            for (auto& l : layers_) l.rect = map(l.rect);
+            canvas_ = map(canvas_);
+        }
         log.uploadedFrames = compositor_ != nullptr ? compositor_->uploadedFrames() : 0;
         log.uploadedBytes = compositor_ != nullptr ? compositor_->uploadedBytes() : 0;
     }
@@ -130,6 +144,8 @@ public:
     void render(QRhiCommandBuffer* cb) override
     {
         QRhiResourceUpdateBatch* updates = rhi()->nextResourceUpdateBatch();
+        compositor_->setClip(clip_);
+        shapes_->setClip(clip_);
         compositor_->prepare(updates, renderTarget(), layers_);
         shapes_->prepare(updates, renderTarget(), shapeList_, canvas_);
         cb->beginPass(renderTarget(), QColor(18, 18, 20), {1.0f, 0}, updates);
@@ -210,6 +226,7 @@ private:
     int seenOverlays_ = 0;
     std::vector<plugins::Shape> shapeList_;
     QRectF canvas_;
+    QRect clip_;
     std::unique_ptr<render::Compositor> compositor_;
     QRhi* compositorRhi_ = nullptr;
     std::vector<render::Layer> layers_;
@@ -264,6 +281,26 @@ void PreviewItem::setSources(const QStringList& paths)
     setClips(clips);
     clips_.clear(); // whole files: report them through sources only
     paths_ = paths;
+}
+
+void PreviewItem::setZooms(const QVariantList& zooms)
+{
+    if (zooms == zooms_) return;
+    zooms_ = zooms;
+    zoomRegions_.clear();
+    for (const QVariant& v : zooms) {
+        const QVariantMap m = v.toMap();
+        core::ZoomRegion z;
+        z.startNs = static_cast<std::int64_t>(m.value(QStringLiteral("start")).toDouble() * 1e9);
+        z.endNs = z.startNs + static_cast<std::int64_t>(m.value(QStringLiteral("duration")).toDouble() * 1e9);
+        z.scale = m.value(QStringLiteral("scale"), 2.0).toDouble();
+        z.x = m.value(QStringLiteral("x"), core::kCanvasWidth / 2).toDouble();
+        z.y = m.value(QStringLiteral("y"), core::kCanvasHeight / 2).toDouble();
+        z.ease = m.value(QStringLiteral("ease"), 0.4).toDouble();
+        zoomRegions_.push_back(z);
+    }
+    emit zoomsChanged();
+    update();
 }
 
 void PreviewItem::setOverlays(const QVariantList& overlays)

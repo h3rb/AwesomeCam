@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "camawesome/core/Zoom.hpp"
+
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -40,6 +42,7 @@ struct ExportOptions {
     std::int64_t fromNs = 0;    // the part of the timeline to export
     std::int64_t toNs = -1;     // -1: to the end of the last clip
     std::string pluginsDir;     // folder holding the built-in plugins (callout/ ...); needed for plugin clips
+    std::vector<core::ZoomRegion> zooms; // the zoom track (core::zoomRegions): what part of the picture is shown
 };
 
 struct ExportProgress {
