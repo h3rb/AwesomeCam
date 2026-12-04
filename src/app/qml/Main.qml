@@ -51,6 +51,12 @@ ApplicationWindow {
         project: project
         enabled: window.agentSocket || agentSettings.enabled
     }
+    // Renders the timeline to a video file in the background (also export.start on the bus).
+    ExportController {
+        id: exporter
+        objectName: "exporter"
+        project: project
+    }
     Component.onCompleted: if (initialFiles.length > 0) project.addFiles(initialFiles)
 
     FileDialog {
@@ -73,6 +79,14 @@ ApplicationWindow {
         defaultSuffix: "camawesome"
         nameFilters: [qsTr("CamAwesome projects (*.camawesome)")]
         onAccepted: project.saveUrl(selectedFile)
+    }
+    FileDialog {
+        id: exportDialog
+        title: qsTr("Export video")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "mp4"
+        nameFilters: [qsTr("MP4 video (*.mp4)"), qsTr("Matroska video (*.mkv)")]
+        onAccepted: exporter.startUrl(selectedFile, 1920, 1080, 60)
     }
     // S: the selected clip if there is one, else every clip under the playhead.
     function splitClips() {
@@ -197,6 +211,39 @@ ApplicationWindow {
                         onClicked: project.redo()
                         ToolTip.visible: hovered && project.canRedo
                         ToolTip.text: qsTr("Redo %1 (Ctrl+Y)").arg(project.redoText)
+                    }
+                    ToolSeparator {}
+                    ToolButton {
+                        text: qsTr("Export…")
+                        visible: !exporter.exporting
+                        enabled: project.duration > 0
+                        onClicked: exportDialog.open()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Render the timeline to an MP4 file: 1920×1080, 60 fps, with every clip's sound mixed")
+                    }
+                    ProgressBar {
+                        visible: exporter.exporting
+                        Layout.preferredWidth: 140
+                        value: exporter.progress
+                    }
+                    ToolButton {
+                        visible: exporter.exporting
+                        text: qsTr("Cancel export")
+                        onClicked: exporter.cancel()
+                    }
+                    Label {
+                        visible: exporter.status !== ""
+                        Layout.maximumWidth: 320
+                        elide: Text.ElideMiddle
+                        opacity: 0.8
+                        text: exporter.exporting ? qsTr("%1%").arg(Math.round(exporter.progress * 100)) : exporter.status
+                        ToolTip.visible: statusArea.containsMouse
+                        ToolTip.text: exporter.status
+                        MouseArea {
+                            id: statusArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                        }
                     }
                     Label {
                         Layout.fillWidth: true

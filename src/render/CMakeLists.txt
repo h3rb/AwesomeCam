@@ -14,3 +14,10 @@ camawesome_set_warnings(camawesome_render)
 qt_add_shaders(camawesome_render "camawesome_render_shaders"
     PREFIX "/camawesome/render"
     FILES shaders/layer.vert shaders/layer.frag shaders/shape.vert shaders/shape.frag shaders/text.vert shaders/text.frag)
+
+# Export: the compositor on a headless device, feeding the hardware encoder (Windows only so far).
+target_sources(camawesome_render PRIVATE src/Exporter.cpp)
+if(WIN32)
+    target_compile_definitions(camawesome_render PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+    target_link_libraries(camawesome_render PRIVATE d3d11 windowsapp)
+endif()
