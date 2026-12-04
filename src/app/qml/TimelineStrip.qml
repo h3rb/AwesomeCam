@@ -248,9 +248,16 @@ Rectangle {
                                 ctx.fillStyle = clip.selected ? "rgba(255,255,255,0.38)" : "rgba(255,255,255,0.26)"
                                 const mid = height / 2
                                 const w = width / peaks.length
+                                // Shaped by the clip's volume and fades, as the export will sound.
+                                const d = clip.modelData
+                                const volume = d.volume === undefined ? 1 : d.volume
                                 for (let i = 0; i < peaks.length; ++i) {
+                                    const t = (shownFrom + (i + 0.5) * w) / strip.pxPerSecond // seconds into the clip
+                                    let g = volume
+                                    if (d.fadeIn > 0 && t < d.fadeIn) g *= t / d.fadeIn
+                                    if (d.fadeOut > 0 && d.duration - t < d.fadeOut) g *= Math.max(0, d.duration - t) / d.fadeOut
                                     // A square root lifts quiet speech so it shows next to loud parts.
-                                    const h = Math.max(0.5, Math.sqrt(peaks[i]) * mid)
+                                    const h = Math.max(0.5, Math.sqrt(Math.min(1, peaks[i] * g)) * mid)
                                     ctx.fillRect(i * w, mid - h, Math.max(1, w - 0.5), h * 2)
                                 }
                             }

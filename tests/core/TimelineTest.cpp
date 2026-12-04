@@ -22,6 +22,14 @@ std::string failure(CommandBus& bus, const std::string& name, const Json& params
 
 } // namespace
 
+static bool clipJsonHasNo(const Json& project, const char* key)
+{
+    for (const auto& t : project["tracks"])
+        for (const auto& c : t["clips"])
+            if (c.contains(key)) return false;
+    return true;
+}
+
 TEST_CASE("clips are placed, moved, trimmed, split and deleted through commands", "[core][timeline]")
 {
     Project p;
@@ -183,4 +191,43 @@ TEST_CASE("callouts are plugin clips on an overlay track, edited like any clip",
     CHECK(back.toJson() == saved);
     CHECK(back.tracks[1].clips[0].params["text"] == "Click Save as");
     (void)halves;
+}
+
+TEST_CASE("a clip's volume and fades are undoable, survive splits and round-trip", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "talk.mkv"}, {"duration", 10.0}, {"audio", true}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {})["id"].get<std::string>();
+    const std::string c = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 0.0}})["id"].get<std::string>();
+    CHECK(clipJsonHasNo(p.toJson(), "volume")); // defaults are not saved
+
+    bus.execute("clip.set-audio", {{"clip", c}, {"volume", 0.5}, {"fadeIn", 1.0}});
+    bus.execute("clip.set-audio", {{"clip", c}, {"fadeOut", 2.0}});
+    const Clip& clip = p.tracks[0].clips[0];
+    CHECK(clip.volume == 0.5);
+    CHECK(clip.fadeIn == 1'000'000);
+    CHECK(clip.fadeOut == 2'000'000);
+    CHECK(failure(bus, "clip.set-audio", {{"clip", c}, {"fadeIn", 9.0}}).find("longer than the clip") != std::string::npos);
+    CHECK(!failure(bus, "clip.set-audio", {{"clip", c}, {"volume", 5.0}}).empty());
+
+    // Saved and opened again, unchanged.
+    const Json saved = p.toJson();
+    CHECK(Project::fromJson(saved).toJson() == saved);
+
+    // A split keeps the volume on both halves, the fade in on the left one and the fade out on the right one.
+    bus.execute("clip.split", {{"clip", c}, {"at", 5.0}});
+    CHECK(p.tracks[0].clips[0].fadeIn == 1'000'000);
+    CHECK(p.tracks[0].clips[0].fadeOut == 0);
+    CHECK(p.tracks[0].clips[1].fadeIn == 0);
+    CHECK(p.tracks[0].clips[1].fadeOut == 2'000'000);
+    CHECK(p.tracks[0].clips[1].volume == 0.5);
+
+    bus.undo();
+    bus.undo();
+    CHECK(p.tracks[0].clips[0].fadeOut == 0);
+    bus.undo();
+    CHECK(p.tracks[0].clips[0].volume == 1.0);
+    CHECK(p.tracks[0].clips[0].fadeIn == 0);
 }

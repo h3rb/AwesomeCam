@@ -299,7 +299,20 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
                 part.resize(static_cast<std::size_t>(b - a) * kChannels);
                 st.reader->read(part.data(), static_cast<int>(b - a));
                 const std::size_t off = static_cast<std::size_t>(a - s0) * kChannels;
-                for (std::size_t j = 0; j < part.size(); ++j) mix[off + j] += part[j];
+                const double fadeIn = static_cast<double>(toSamples(c.fadeInNs));
+                const double fadeOut = static_cast<double>(toSamples(c.fadeOutNs));
+                for (std::int64_t s = a; s < b; ++s) {
+                    // Gain at this sample: the volume, times the fades (linear in amplitude).
+                    double g = c.volume;
+                    const double sinceStart = static_cast<double>(s - cs);
+                    const double toEnd = static_cast<double>(ce - s);
+                    if (fadeIn > 0 && sinceStart < fadeIn) g *= sinceStart / fadeIn;
+                    if (fadeOut > 0 && toEnd < fadeOut) g *= toEnd / fadeOut;
+                    const auto from = static_cast<std::size_t>(s - a) * kChannels;
+                    for (std::size_t ch = 0; ch < static_cast<std::size_t>(kChannels); ++ch) {
+                        mix[off + from + ch] += static_cast<float>(part[from + ch] * g);
+                    }
+                }
             }
             for (float& v : mix) v = std::clamp(v, -1.0f, 1.0f);
             capture::AudioPacket p;
