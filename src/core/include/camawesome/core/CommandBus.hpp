@@ -63,6 +63,8 @@ public:
     // Throws std::invalid_argument for a duplicate or malformed name (expected noun.verb, lowercase).
     void add(CommandSpec spec, CommandHandler handler);
     [[nodiscard]] bool has(const std::string& name) const;
+    // False for queries and irreversible actions, and for unknown names.
+    [[nodiscard]] bool undoable(const std::string& name) const;
     // Every command with its schema: [{name, summary, params, undoable}], sorted by name. For --help,
     // the agent socket's discovery call and the MCP tool list.
     [[nodiscard]] Json describe() const;
