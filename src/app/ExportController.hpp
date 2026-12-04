@@ -52,6 +52,8 @@ public:
 
     // The timeline as the exporter sees it: video clips on video tracks, sound from every clip whose file has it.
     static std::vector<render::ExportClip> clipsOf(const core::Project& project);
+    // The built-in plugins next to the executable (callout/ ...).
+    static QString pluginsDir();
 
 signals:
     void projectChanged();
