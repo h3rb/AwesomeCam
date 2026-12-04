@@ -51,7 +51,11 @@ Tests: `tests/core/CommandBusTest.cpp`.
 | `clip.trim` | `clip`, `edge` (`start` or `end`), `to` (timeline seconds) | the clip |
 | `clip.split` | `clip`, `at` | `{left, right}` |
 | `clip.delete` | `clip` | null |
+| `callout.add` | `start`, `duration` (3), `text` ("Note"), `x`, `y`, `targetX`, `targetY` (canvas pixels, 1920×1080), `color`, `textColor`, `size`, `track` (optional) | the clip, plus `track` |
+| `callout.set` | `clip`, then any of the `callout.add` params except `start`, `duration`, `track` | the clip |
 | `project.get` | none | the project document, plus `duration` |
+
+A **callout** is a plugin clip: instead of media it names a plugin (`callout`) and its params, and it lives on an `overlay` track, drawn above every video track. `clip.move`, `clip.trim`, `clip.split` and `clip.delete` work on callouts too. A callout's `in` is the animation time at its start, so the second half of a split carries on mid-animation. `callout.add` without `track` picks the lowest overlay track with room, or adds one on top, so callouts at the same time stack. Callouts and media never share a track. Why: [decision 0021](../../2nd/decisions/0021%20Callouts%20as%20plugin%20clips.md).
 
 Clips on a track never overlap; a change that would overlap is refused and changes nothing. Trimming the start edge moves the clip's start and in point together, so the end stays put. Each change is one undo step that restores the whole project as it was. That's simple and always correct, and per-command inverses can replace it if large projects make snapshots slow.
 

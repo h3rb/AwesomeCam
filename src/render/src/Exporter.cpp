@@ -9,12 +9,16 @@
 #include "camawesome/media/VideoDecoder.hpp"
 #include "camawesome/render/Compositor.hpp"
 #include "camawesome/render/Layout.hpp"
+#include "camawesome/render/ShapeRenderer.hpp"
+
+#include "camawesome/plugins/Plugin.hpp"
 
 #include <rhi/qrhi.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
 #include <map>
 #include <memory>
 #include <stdexcept>
@@ -129,16 +133,36 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     target->setRenderPassDescriptor(pass.get());
     if (!target->create()) throw std::runtime_error("could not create the export render target");
     auto compositor = std::make_unique<Compositor>(rhi.get());
+    auto shapeRenderer = std::make_unique<ShapeRenderer>(rhi.get());
 
     // Which clips are drawn and heard.
     std::vector<std::size_t> videoClips;
     std::vector<std::size_t> audioClips;
+    // Plugin clips: one plugin per name, one instance per clip, drawn over the video in track order.
+    struct Overlay {
+        std::size_t clip;
+        plugins::Plugin* plugin;
+        int instance;
+    };
+    std::map<std::string, std::unique_ptr<plugins::Plugin>> loadedPlugins;
+    std::vector<Overlay> overlays;
     for (std::size_t i = 0; i < clips.size(); ++i) {
         const auto& c = clips[i];
         if (c.durationNs <= 0 || c.startNs + c.durationNs <= options.fromNs || c.startNs >= endNs) continue;
+        if (!c.plugin.empty()) {
+            auto& plugin = loadedPlugins[c.plugin];
+            if (!plugin) {
+                if (options.pluginsDir.empty()) throw std::runtime_error("no plugins folder for " + c.plugin);
+                plugin = plugins::Plugin::loadFolder(std::filesystem::path(std::u8string(options.pluginsDir.begin(), options.pluginsDir.end())) / c.plugin);
+            }
+            overlays.push_back({i, plugin.get(), plugin->addInstance(c.paramsJson)});
+            continue;
+        }
         if (c.video) videoClips.push_back(i);
         if (c.audio && options.audio) audioClips.push_back(i);
     }
+    std::stable_sort(overlays.begin(), overlays.end(), [&](const Overlay& a, const Overlay& b) { return clips[a.clip].track < clips[b.clip].track; });
+    std::vector<plugins::Shape> shapes;
     // Only files that really have sound get mixed, and with none the export has no audio track.
     {
         std::map<std::string, bool> hasSound;
@@ -215,12 +239,24 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             l.frame = frameAt(c, s, t);
             if (l.frame != nullptr) layers.push_back(std::move(l));
         }
+        shapes.clear();
+        for (const auto& o : overlays) {
+            const auto& c = clips[o.clip];
+            if (t < c.startNs || t >= c.startNs + c.durationNs) continue;
+            const double animation = static_cast<double>(t - c.startNs + c.inNs) / 1e9;
+            if (!o.plugin->render(o.instance, animation, shapes)) {
+                throw std::runtime_error(c.plugin + " failed at " + std::to_string(static_cast<double>(t) / 1e9) + " s: " +
+                                         o.plugin->lastError());
+            }
+        }
         QRhiCommandBuffer* cb = nullptr;
         if (rhi->beginOffscreenFrame(&cb) != QRhi::FrameOpSuccess) throw std::runtime_error("the GPU refused an export frame");
         QRhiResourceUpdateBatch* updates = rhi->nextResourceUpdateBatch();
         compositor->prepare(updates, target.get(), layers);
+        shapeRenderer->prepare(updates, target.get(), shapes, QRectF(0, 0, width, height));
         cb->beginPass(target.get(), QColor(0, 0, 0), {1.0f, 0}, updates);
         compositor->draw(cb, size);
+        shapeRenderer->draw(cb, size);
         cb->endPass();
         rhi->endOffscreenFrame();
 
@@ -289,6 +325,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     recording->finish(endFileNs);
     recording.reset();
     // The compositor's GPU resources go before the device they live on.
+    shapeRenderer.reset();
     compositor.reset();
     target.reset();
     pass.reset();

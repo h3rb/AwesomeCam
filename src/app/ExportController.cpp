@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ExportController.hpp"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QMetaObject>
@@ -31,15 +32,32 @@ void ExportController::join()
     if (worker_.joinable()) worker_.join();
 }
 
+QString ExportController::pluginsDir()
+{
+    return QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("plugins"));
+}
+
 std::vector<render::ExportClip> ExportController::clipsOf(const core::Project& project)
 {
     std::vector<render::ExportClip> out;
     for (std::size_t t = 0; t < project.tracks.size(); ++t) {
         const auto& track = project.tracks[t];
         for (const auto& c : track.clips) {
+            render::ExportClip e;
+            if (!c.plugin.empty()) {
+                e.plugin = c.plugin;
+                e.paramsJson = c.params.dump();
+                e.track = static_cast<int>(t);
+                e.video = false;
+                e.audio = false;
+                e.startNs = c.start * kNsPerUs;
+                e.inNs = c.in * kNsPerUs;
+                e.durationNs = c.duration * kNsPerUs;
+                out.push_back(std::move(e));
+                continue;
+            }
             const core::Media* m = project.findMedia(c.media);
             if (m == nullptr) continue;
-            render::ExportClip e;
             e.path = m->path;
             e.track = static_cast<int>(t);
             e.video = track.kind == "video" && m->video;
@@ -151,6 +169,8 @@ bool ExportController::begin(const render::ExportOptions& options, QString* why)
         return false;
     }
     join(); // the last export's thread has finished; reap it
+    render::ExportOptions withPlugins = options;
+    if (withPlugins.pluginsDir.empty()) withPlugins.pluginsDir = pluginsDir().toStdString();
     cancel_ = false;
     running_ = true;
     frames_ = 0;
@@ -159,7 +179,7 @@ bool ExportController::begin(const render::ExportOptions& options, QString* why)
     emit stateChanged();
 
     // The worker gets a copy of the timeline, so editing during an export changes nothing in the file.
-    worker_ = std::thread([this, clips = std::move(clips), options] {
+    worker_ = std::thread([this, clips = std::move(clips), options = std::move(withPlugins)] {
         render::ExportResult result;
         QString error;
         try {
