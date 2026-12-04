@@ -11,6 +11,7 @@
 #include "camawesome/core/BuildInfo.hpp"
 
 #include <QCommandLineParser>
+#include <QFile>
 #include <QElapsedTimer>
 #include <QScreen>
 #include <QApplication>
@@ -25,6 +26,7 @@
 #include <QStringList>
 #include <QVariantMap>
 #include <cstdio>
+#include <cstdlib>
 #include <QTimer>
 
 #ifdef _WIN32
@@ -95,6 +97,16 @@ int main(int argc, char* argv[])
                                                             "move, delete, undo), print each step, save the window to <file> and exit."),
                                              QStringLiteral("file"));
     parser.addOption(stripTestOption);
+    const QCommandLineOption journalCrashOption(QStringLiteral("journal-crash"),
+                                                QStringLiteral("Smoke test: split and move clips, write the project to <file>, then "
+                                                               "exit at once as a crash would (no clean-up). Run --journal-recover next."),
+                                                QStringLiteral("file"));
+    const QCommandLineOption journalRecoverOption(QStringLiteral("journal-recover"),
+                                                  QStringLiteral("Smoke test: recover the newest crashed journal and compare the project "
+                                                                 "with <file> (from --journal-crash)."),
+                                                  QStringLiteral("file"));
+    parser.addOption(journalCrashOption);
+    parser.addOption(journalRecoverOption);
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Video files, one per track."));
     parser.process(app);
 
@@ -116,6 +128,51 @@ int main(int argc, char* argv[])
                         ? nullptr
                         : engine.rootObjects().constFirst()->findChild<camawesome::app::PreviewItem*>(QStringLiteral("preview"));
     if (preview != nullptr) preview->setCallouts(parser.value(calloutsOption).toInt());
+    if ((parser.isSet(journalCrashOption) || parser.isSet(journalRecoverOption)) && !engine.rootObjects().isEmpty()) {
+        auto* project = engine.rootObjects().constFirst()->findChild<camawesome::app::ProjectController*>(QStringLiteral("project"));
+        if (project == nullptr) return 1;
+        const bool crash = parser.isSet(journalCrashOption);
+        const QString file = parser.value(crash ? journalCrashOption : journalRecoverOption);
+        QTimer::singleShot(800, project, [project, crash, file] {
+            if (crash) {
+                project->splitAt(2.0);
+                const QString right = project->clips().value(1).toMap().value(QStringLiteral("id")).toString();
+                project->run(QStringLiteral("clip.move"), {{QStringLiteral("clip"), right}, {QStringLiteral("start"), 6.0}});
+                project->undo();
+                project->redo();
+                QFile out(file);
+                if (!out.open(QIODevice::WriteOnly)) std::_Exit(1);
+                out.write(QByteArray::fromStdString(project->project().toJson().dump()));
+                out.close();
+                std::printf("journal %s\nclips %lld, undo \"%s\"; exiting without clean-up\n", project->journalPath().toUtf8().constData(),
+                            static_cast<long long>(project->clips().size()), project->undoText().toUtf8().constData());
+                std::fflush(stdout);
+                std::_Exit(3); // no destructors: the journal and its lock stay behind
+            }
+            const QVariantList found = project->recoverable();
+            std::printf("recoverable journals: %lld\n", static_cast<long long>(found.size()));
+            if (found.isEmpty()) {
+                QCoreApplication::exit(1);
+                return;
+            }
+            const auto newest = found.constFirst().toMap();
+            std::printf("recovering %s (%llu changes, file \"%s\")\n", newest.value(QStringLiteral("path")).toString().toUtf8().constData(),
+                        newest.value(QStringLiteral("entries")).toULongLong(), newest.value(QStringLiteral("file")).toString().toUtf8().constData());
+            const bool ok = project->recover(newest.value(QStringLiteral("path")).toString());
+            QFile in(file);
+            const bool same = ok && in.open(QIODevice::ReadOnly) &&
+                              camawesome::core::Json::parse(in.readAll().toStdString()) == project->project().toJson();
+            std::printf("recovered: %s, same project: %s, modified: %s, undo \"%s\", still offered: %lld\n", ok ? "yes" : "no",
+                        same ? "yes" : "no", project->modified() ? "yes" : "no", project->undoText().toUtf8().constData(),
+                        static_cast<long long>(project->recoverable().size()));
+            // The history came back: one undo takes back the move, and the clip is at 2 s again.
+            project->undo();
+            const double start = project->clips().value(1).toMap().value(QStringLiteral("start")).toDouble();
+            std::printf("after undo: second clip starts at %.2f s\n", start);
+            std::fflush(stdout);
+            QCoreApplication::exit(same && start == 2.0 ? 0 : 1);
+        });
+    }
     if (parser.isSet(stripTestOption) && !engine.rootObjects().isEmpty()) {
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
         if (window == nullptr) return 1;
@@ -233,10 +290,12 @@ int main(int argc, char* argv[])
         });
     } else if (parser.isSet(recordOption) && !engine.rootObjects().isEmpty()) {
         auto* rec = engine.rootObjects().constFirst()->findChild<camawesome::app::RecorderController*>(QStringLiteral("recorder"));
-        if (rec == nullptr) return 1;
+        auto* project = engine.rootObjects().constFirst()->findChild<camawesome::app::ProjectController*>(QStringLiteral("project"));
+        if (rec == nullptr || project == nullptr) return 1;
         const int ms = static_cast<int>(parser.value(recordOption).toDouble() * 1000);
         const QString grab = parser.value(grabOption);
-        QTimer::singleShot(1000, rec, [rec, ms, grab] {
+        // Started and stopped through the command bus (record.start / record.stop), as an agent would.
+        QTimer::singleShot(1000, rec, [rec, project, ms, grab] {
             QVariantList mics;
             for (const QVariant& m : rec->microphones()) {
                 if (m.toMap().value(QStringLiteral("isDefault")).toBool()) mics << m.toMap().value(QStringLiteral("id"));
@@ -247,12 +306,17 @@ int main(int argc, char* argv[])
                     display = d.toMap().value(QStringLiteral("index")).toInt();
                 }
             }
-            if (!rec->start({{QStringLiteral("target"), QStringLiteral("display")}, {QStringLiteral("display"), display},
-                             {QStringLiteral("fps"), 60}, {QStringLiteral("microphones"), mics}})) {
-                std::fprintf(stderr, "%s\n", rec->message().toUtf8().constData());
+            if (!project->run(QStringLiteral("record.start"), {{QStringLiteral("target"), QStringLiteral("display")},
+                                                                {QStringLiteral("display"), display},
+                                                                {QStringLiteral("fps"), 60},
+                                                                {QStringLiteral("microphones"), mics}})
+                     .isValid()) {
+                std::fprintf(stderr, "%s\n", project->error().toUtf8().constData());
                 QCoreApplication::exit(1);
                 return;
             }
+            const bool refused = !project->run(QStringLiteral("record.start")).isValid();
+            std::printf("second record.start refused: %s (%s)\n", refused ? "yes" : "no", project->error().toUtf8().constData());
             if (!grab.isEmpty()) {
                 QTimer::singleShot(ms / 2, rec, [grab] {
                     for (QWindow* w : QGuiApplication::topLevelWindows()) {
@@ -260,7 +324,7 @@ int main(int argc, char* argv[])
                     }
                 });
             }
-            QObject::connect(rec, &camawesome::app::RecorderController::recordingChanged, rec, [rec] {
+            QObject::connect(rec, &camawesome::app::RecorderController::recordingChanged, rec, [rec, project] {
                 if (rec->recording()) return;
                 std::printf("%s\n", rec->message().toUtf8().constData());
                 for (const QVariant& t : rec->tracks()) {
@@ -270,10 +334,17 @@ int main(int argc, char* argv[])
                                 m.value(QStringLiteral("dropped")).toULongLong(), m.value(QStringLiteral("peakDb")).toDouble());
                 }
                 std::fflush(stdout);
-                QCoreApplication::exit(0);
+                // After the page has put the recording on the timeline (recordingFinished, emitted next).
+                QTimer::singleShot(0, project, [project] {
+                    const auto clips = project->clips();
+                    std::printf("timeline: %lld clip(s), %.2f s, undo \"%s\"\n", static_cast<long long>(clips.size()), project->duration(),
+                                project->undoText().toUtf8().constData());
+                    std::fflush(stdout);
+                    QCoreApplication::exit(clips.size() == 1 ? 0 : 1);
+                });
             });
-            QTimer::singleShot(ms, rec, [rec] {
-                rec->stop();
+            QTimer::singleShot(ms, rec, [rec, project] {
+                project->run(QStringLiteral("record.stop"));
                 std::printf("stop returned while saving: %s\n", rec->saving() ? "yes" : "no");
             });
         });

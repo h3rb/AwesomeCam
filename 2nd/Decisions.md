@@ -21,3 +21,4 @@ Numbered, never renumbered. Superseded decisions stay, marked as such.
 | [[decisions/0015 Webcam capture on Windows\|0015]] | Webcam capture on Windows | Accepted |
 | [[decisions/0016 Recorder session and window\|0016]] | Recorder session and window | Accepted |
 | [[decisions/0017 Command bus\|0017]] | Command bus | Accepted |
+| [[decisions/0018 Autosave journal\|0018]] | Autosave journal | Accepted |
