@@ -102,6 +102,12 @@ ApplicationWindow {
             if (o.id === id) return o
         return null
     }
+    // A callout selected while the playhead is outside it: show it (after its pop-in) so it can be placed.
+    onSelectedCalloutChanged: {
+        const c = selectedCallout
+        if (c !== null && (preview.position < c.start || preview.position >= c.start + c.duration))
+            preview.seek(c.start + Math.min(1, c.duration / 2))
+    }
     function addCallout() {
         const r = project.run("callout.add", { start: preview.position, duration: 3, text: qsTr("Note") })
         if (r !== undefined && r !== null) {
@@ -317,6 +323,106 @@ ApplicationWindow {
                 hardware: window.hardware
                 clips: project.clips
                 overlays: project.overlays
+
+                // Handles for the selected callout: drag the box or the arrow's tip. Positions are in the
+                // 1920x1080 canvas, which the preview letterboxes into the item. Each drag is one callout.set.
+                Item {
+                    id: calloutEditor
+                    objectName: "calloutEditor"
+                    readonly property var callout: window.selectedCallout
+                    readonly property real canvasWidth: Math.min(preview.width, preview.height * 16 / 9)
+                    readonly property real k: canvasWidth / 1920
+                    visible: callout !== null
+                    x: (preview.width - canvasWidth) / 2
+                    y: (preview.height - canvasWidth * 9 / 16) / 2
+                    width: canvasWidth
+                    height: canvasWidth * 9 / 16
+                    // The plugin's defaults (plugins/callout/manifest.json) for params a callout leaves out.
+                    function param(name, fallback) {
+                        const v = callout !== null ? callout.params[name] : undefined
+                        return v === undefined ? fallback : v
+                    }
+                    function place(xName, yName, item) {
+                        const cx = Math.round(Math.max(0, Math.min(1920, (item.x + item.width / 2) / k)))
+                        const cy = Math.round(Math.max(0, Math.min(1080, (item.y + item.height / 2) / k)))
+                        const params = { clip: callout.id }
+                        params[xName] = cx
+                        params[yName] = cy
+                        Qt.callLater(() => project.run("callout.set", params))
+                    }
+
+                    component Handle: Rectangle {
+                        id: handle
+                        required property real canvasX
+                        required property real canvasY
+                        signal dropped()
+                        width: 18
+                        height: 18
+                        radius: 9
+                        color: drag.active ? "#fde68a" : "#f59e0b"
+                        border.color: "#1b1b1f"
+                        border.width: 2
+                        x: canvasX * calloutEditor.k - width / 2
+                        y: canvasY * calloutEditor.k - height / 2
+                        DragHandler {
+                            id: drag
+                            target: handle
+                            onActiveChanged: {
+                                if (!active) {
+                                    handle.dropped()
+                                    // Back to the bound position; the command moves it for real.
+                                    handle.x = Qt.binding(() => handle.canvasX * calloutEditor.k - handle.width / 2)
+                                    handle.y = Qt.binding(() => handle.canvasY * calloutEditor.k - handle.height / 2)
+                                }
+                            }
+                        }
+                        HoverHandler { cursorShape: Qt.SizeAllCursor }
+                    }
+
+                    // A line from the box to the tip while either is dragged.
+                    Canvas {
+                        id: guide
+                        anchors.fill: parent
+                        onPaint: {
+                            const ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            ctx.strokeStyle = "#f59e0b"
+                            ctx.setLineDash([4, 4])
+                            ctx.lineWidth = 1.5
+                            ctx.beginPath()
+                            ctx.moveTo(boxHandle.x + boxHandle.width / 2, boxHandle.y + boxHandle.height / 2)
+                            ctx.lineTo(tipHandle.x + tipHandle.width / 2, tipHandle.y + tipHandle.height / 2)
+                            ctx.stroke()
+                        }
+                        Connections {
+                            target: boxHandle
+                            function onXChanged() { guide.requestPaint() }
+                            function onYChanged() { guide.requestPaint() }
+                        }
+                        Connections {
+                            target: tipHandle
+                            function onXChanged() { guide.requestPaint() }
+                            function onYChanged() { guide.requestPaint() }
+                        }
+                    }
+                    Handle {
+                        id: boxHandle
+                        objectName: "calloutBoxHandle"
+                        canvasX: calloutEditor.param("x", 760)
+                        canvasY: calloutEditor.param("y", 300)
+                        onDropped: calloutEditor.place("x", "y", boxHandle)
+                    }
+                    Handle {
+                        id: tipHandle
+                        objectName: "calloutTipHandle"
+                        width: 14
+                        height: 14
+                        radius: 7
+                        canvasX: calloutEditor.param("targetX", 960)
+                        canvasY: calloutEditor.param("targetY", 540)
+                        onDropped: calloutEditor.place("targetX", "targetY", tipHandle)
+                    }
+                }
 
                 Label {
                     anchors.centerIn: parent
