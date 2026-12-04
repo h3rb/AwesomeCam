@@ -1,0 +1,64 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "camawesome/media/AudioReader.hpp"
+#include "camawesome/media/Limiter.hpp"
+
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace camawesome::media {
+
+// One clip's sound on the timeline. Times in nanoseconds.
+struct MixClip {
+    std::string path;
+    std::int64_t startNs = 0;    // on the timeline
+    std::int64_t inNs = 0;       // in the file
+    std::int64_t durationNs = 0;
+    double volume = 1.0;         // gain, times linear fades from silence at the start and to silence at the end
+    std::int64_t fadeInNs = 0;
+    std::int64_t fadeOutNs = 0;
+};
+
+// Mixes the timeline's sound: every clip's audio at its place, with its volume and fades, summed, run
+// through the limiter and kept in [-1, 1]. Reads forward from where it was last put with seek(); used by
+// the export (which reads every sample once) and by preview playback (which seeks on every play and jump).
+class AudioMixer {
+public:
+    using Opener = std::function<std::unique_ptr<AudioReader>(const std::string& path, int sampleRate, int channels)>;
+
+    // `open` makes a reader for a file (default AudioReader::open). A file that cannot be opened is silent.
+    explicit AudioMixer(std::vector<MixClip> clips, int sampleRate = 48000, int channels = 2, Opener open = {});
+    ~AudioMixer();
+    AudioMixer(const AudioMixer&) = delete;
+    AudioMixer& operator=(const AudioMixer&) = delete;
+
+    // The next mix() starts at timeline time `ns`. Opens the files of the clips playing there, so the first
+    // mix() after a seek does not have to.
+    void seek(std::int64_t ns);
+    // Writes the next `frames` frames of the mix (interleaved) and moves on.
+    void mix(float* out, int frames);
+
+    [[nodiscard]] int sampleRate() const { return rate_; }
+    [[nodiscard]] int channels() const { return channels_; }
+    // Timeline time of the next sample mix() writes.
+    [[nodiscard]] std::int64_t positionNs() const;
+
+private:
+    struct Source;
+    void open(Source& s);
+
+    int rate_;
+    int channels_;
+    Opener open_;
+    std::vector<Source> sources_;
+    std::int64_t pos_ = 0; // in samples on the timeline
+    Limiter limiter_;
+    std::vector<float> part_;
+};
+
+} // namespace camawesome::media
