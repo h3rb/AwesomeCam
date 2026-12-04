@@ -41,6 +41,39 @@ core::Json toJson(const QVariantMap& map)
     return core::Json::parse(QJsonDocument(QJsonObject::fromVariantMap(map)).toJson(QJsonDocument::Compact).toStdString());
 }
 
+// A saved project keeps each media file's absolute path and, next to it, the path relative to the project
+// file's folder. Opening uses the absolute path when the file is there, else the relative one, so a project
+// folder moved or copied together with its media still opens (decision 0022).
+void addRelativePaths(core::Json& project, const QString& projectFile)
+{
+    const QDir folder = QFileInfo(projectFile).absoluteDir();
+    for (auto& m : project["media"]) {
+        const QString path = QString::fromStdString(m.value("path", std::string()));
+        if (path.isEmpty()) continue;
+        const QString relative = folder.relativeFilePath(path);
+        // A file on another drive has no relative path; Qt then returns it absolute.
+        if (QDir::isRelativePath(relative)) m["relative"] = QDir::fromNativeSeparators(relative).toStdString();
+    }
+}
+
+int resolveRelativePaths(core::Json& project, const QString& projectFile)
+{
+    const QDir folder = QFileInfo(projectFile).absoluteDir();
+    int moved = 0;
+    if (!project.contains("media")) return 0;
+    for (auto& m : project["media"]) {
+        const QString path = QString::fromStdString(m.value("path", std::string()));
+        const QString relative = QString::fromStdString(m.value("relative", std::string()));
+        m.erase("relative");
+        if (relative.isEmpty() || QFileInfo::exists(path)) continue;
+        const QString candidate = QDir::cleanPath(folder.absoluteFilePath(relative));
+        if (!QFileInfo::exists(candidate)) continue;
+        m["path"] = candidate.toStdString();
+        ++moved;
+    }
+    return moved;
+}
+
 double seconds(core::Micros us)
 {
     return static_cast<double>(us) / 1e6;
@@ -486,7 +519,9 @@ bool ProjectController::save(const QString& path)
         setError(tr("Could not write %1: %2").arg(path, f.errorString()));
         return false;
     }
-    const std::string text = project_.toJson().dump(2) + "\n";
+    core::Json json = project_.toJson();
+    addRelativePaths(json, path);
+    const std::string text = json.dump(2) + "\n";
     f.write(text.data(), static_cast<qint64>(text.size()));
     if (!f.commit()) {
         setError(tr("Could not write %1: %2").arg(path, f.errorString()));
@@ -507,15 +542,19 @@ bool ProjectController::load(const QString& path)
         setError(tr("Could not open %1: %2").arg(path, f.errorString()));
         return false;
     }
+    int relinked = 0;
     try {
-        core::Project loaded = core::Project::fromJson(core::Json::parse(f.readAll().toStdString()));
+        core::Json json = core::Json::parse(f.readAll().toStdString());
+        relinked = resolveRelativePaths(json, path);
+        core::Project loaded = core::Project::fromJson(json);
         project_ = std::move(loaded);
     } catch (const std::exception& e) {
         setError(tr("%1 is not a project CamAwesome can open: %2").arg(QFileInfo(path).fileName(), QString::fromUtf8(e.what())));
         return false;
     }
     bus_.clearHistory();
-    modified_ = false;
+    // Media found next to the project instead of at its saved path: the project changed, so it asks to be saved.
+    modified_ = relinked > 0;
     filePath_ = path;
     restartJournal();
     setError({});
