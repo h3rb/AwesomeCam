@@ -5,9 +5,11 @@
 #include <cstdlib>
 #include <optional>
 #include <string>
+#include <vector>
 
 #ifdef _WIN32
 #include <windows.h>
+#include <shellapi.h>
 #else
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -16,6 +18,29 @@
 #endif
 
 namespace camawesome::cli {
+
+// The command line as UTF-8. On Windows argv is in the ANSI code page, which loses anything outside it
+// (an ellipsis or an accent in a callout's text), so the arguments are read again as UTF-16.
+inline std::vector<std::string> utf8Args(int argc, char** argv)
+{
+#ifdef _WIN32
+    int n = 0;
+    LPWSTR* wide = CommandLineToArgvW(GetCommandLineW(), &n);
+    if (wide != nullptr && n == argc) {
+        std::vector<std::string> out;
+        for (int i = 0; i < n; ++i) {
+            const int bytes = WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, nullptr, 0, nullptr, nullptr);
+            std::string s(static_cast<std::size_t>(bytes > 0 ? bytes - 1 : 0), '\0');
+            if (bytes > 1) WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, s.data(), bytes, nullptr, nullptr);
+            out.push_back(std::move(s));
+        }
+        LocalFree(wide);
+        return out;
+    }
+    if (wide != nullptr) LocalFree(wide);
+#endif
+    return {argv, argv + argc};
+}
 
 // A connection to the app's QLocalServer: a named pipe on Windows, a Unix socket in the temp folder
 // (QDir::tempPath) elsewhere.

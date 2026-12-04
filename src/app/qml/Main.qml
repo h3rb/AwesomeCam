@@ -57,7 +57,13 @@ ApplicationWindow {
         objectName: "exporter"
         project: project
     }
-    Component.onCompleted: if (initialFiles.length > 0) project.addFiles(initialFiles)
+    // camawesome project.camawesome opens the project; camawesome a.mkv b.mkv makes a timeline from the files.
+    Component.onCompleted: {
+        if (initialFiles.length === 1 && initialFiles[0].toLowerCase().endsWith(".camawesome"))
+            project.load(initialFiles[0])
+        else if (initialFiles.length > 0)
+            project.addFiles(initialFiles)
+    }
 
     FileDialog {
         id: addDialog
@@ -87,6 +93,22 @@ ApplicationWindow {
         defaultSuffix: "mp4"
         nameFilters: [qsTr("MP4 video (*.mp4)"), qsTr("Matroska video (*.mkv)")]
         onAccepted: exporter.startUrl(selectedFile, 1920, 1080, 60)
+    }
+    // The selected clip when it is a callout ({id, plugin, params, start, in, duration}), else null.
+    readonly property var selectedCallout: {
+        const id = timeline.selectedClip
+        if (id === "") return null
+        for (const o of project.overlays)
+            if (o.id === id) return o
+        return null
+    }
+    function addCallout() {
+        const r = project.run("callout.add", { start: preview.position, duration: 3, text: qsTr("Note") })
+        if (r !== undefined && r !== null) {
+            timeline.selectedClip = r.id
+            calloutText.forceActiveFocus()
+            calloutText.selectAll()
+        }
     }
     // S: the selected clip if there is one, else every clip under the playhead.
     function splitClips() {
@@ -197,6 +219,26 @@ ApplicationWindow {
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Delete the selected clip (Delete)")
                     }
+                    ToolButton {
+                        text: qsTr("Callout")
+                        enabled: project.tracks.length > 0
+                        onClicked: window.addCallout()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Add a callout at the playhead, 3 s long, on the Callouts track (C)")
+                    }
+                    TextField {
+                        id: calloutText
+                        visible: window.selectedCallout !== null
+                        Layout.preferredWidth: 220
+                        placeholderText: qsTr("Callout text")
+                        selectByMouse: true
+                        text: window.selectedCallout !== null ? (window.selectedCallout.params.text || "") : ""
+                        // Each finished edit is one undo step.
+                        onEditingFinished: {
+                            if (window.selectedCallout !== null && text !== (window.selectedCallout.params.text || ""))
+                                project.run("callout.set", { clip: window.selectedCallout.id, text: text })
+                        }
+                    }
                     ToolSeparator {}
                     ToolButton {
                         text: qsTr("Undo")
@@ -274,6 +316,7 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 hardware: window.hardware
                 clips: project.clips
+                overlays: project.overlays
 
                 Label {
                     anchors.centerIn: parent
@@ -344,6 +387,7 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Right"; onActivated: preview.stepFrames(1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Left"; onActivated: preview.stepFrames(-1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "S"; onActivated: window.splitClips() }
+    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus; sequence: "C"; onActivated: window.addCallout() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.Delete, "Backspace"]; onActivated: window.deleteSelected() }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Escape"; onActivated: timeline.selectedClip = "" }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.ZoomIn, "Ctrl+=", "="]; onActivated: timeline.zoomIn() }

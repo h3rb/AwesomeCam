@@ -28,6 +28,8 @@ class ProjectController : public QObject {
     Q_PROPERTY(QVariantList clips READ clips NOTIFY changed)
     // For the timeline strip: [{id, name, kind, clips: [{id, name, start, duration}]}].
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY changed)
+    // For PreviewItem.overlays: plugin clips (callouts) on overlay tracks, [{id, plugin, params, start, in, duration}].
+    Q_PROPERTY(QVariantList overlays READ overlays NOTIFY changed)
     Q_PROPERTY(double duration READ duration NOTIFY changed)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY changed)
@@ -56,6 +58,7 @@ public:
 
     QVariantList clips() const;
     QVariantList tracks() const;
+    QVariantList overlays() const;
     double duration() const;
     bool canUndo() const { return bus_.canUndo(); }
     bool canRedo() const { return bus_.canRedo(); }

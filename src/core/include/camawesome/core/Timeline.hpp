@@ -27,17 +27,20 @@ struct Media {
 // [in, in + duration) of the media.
 struct Clip {
     std::string id;
-    std::string media;
+    std::string media;  // empty for a plugin clip
     Micros start = 0;
-    Micros in = 0;
+    Micros in = 0;      // media: where in the file; plugin: the animation time at start
     Micros duration = 0;
+    // A plugin clip (a callout) draws shapes instead of media. It lives on an "overlay" track.
+    std::string plugin;
+    Json params = Json::object();
     [[nodiscard]] Micros end() const { return start + duration; }
 };
 
 // Clips on a track never overlap and are kept sorted by start. Track 0 is drawn at the back.
 struct Track {
     std::string id;
-    std::string kind = "video"; // video or audio
+    std::string kind = "video"; // video, audio, or overlay (plugin clips such as callouts, drawn above video)
     std::string name;
     std::vector<Clip> clips;
 };

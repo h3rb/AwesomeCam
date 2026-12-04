@@ -92,7 +92,7 @@ TEST_CASE("the timeline refuses overlaps and edits outside the media, leaving th
     CHECK(failure(bus, "clip.add", {{"track", "t9"}, {"media", "m1"}, {"start", 9}}) == "clip.add: no track t9");
     CHECK(failure(bus, "clip.add", {{"track", "t2"}, {"media", "m1"}, {"start", 9}, {"in", 5}}) ==
           "clip.add: in point is past the end of m1");
-    CHECK(failure(bus, "track.add", {{"kind", "subtitle"}}) == "params.kind: must be one of [\"video\",\"audio\"]");
+    CHECK(failure(bus, "track.add", {{"kind", "subtitle"}}) == "params.kind: must be one of [\"video\",\"audio\",\"overlay\"]");
     CHECK(p.toJson() == before);
     CHECK(bus.undoLabel() == "Add clip");
 
@@ -127,4 +127,60 @@ TEST_CASE("a project round-trips through JSON and bad documents are refused", "[
     CHECK_THROWS_AS(Project::fromJson(overlapping), std::invalid_argument);
     CHECK_THROWS_AS(Project::fromJson(Json{{"format", "something-else"}}), std::invalid_argument);
     CHECK_THROWS_AS(Project::fromJson(Json::object()), std::invalid_argument);
+}
+
+TEST_CASE("callouts are plugin clips on an overlay track, edited like any clip", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 10.0}})["id"].get<std::string>();
+    const auto video = bus.execute("track.add", {{"name", "Screen"}})["id"].get<std::string>();
+    bus.execute("clip.add", {{"track", video}, {"media", m}, {"start", 0.0}});
+
+    // The first callout makes an overlay track on top; the next one joins it.
+    const Json a = bus.execute("callout.add", {{"start", 1.0}, {"text", "Click Save"}, {"x", 300.0}});
+    const std::string c = a["id"].get<std::string>();
+    REQUIRE(p.tracks.size() == 2);
+    CHECK(p.tracks[1].kind == "overlay");
+    CHECK(a["track"] == p.tracks[1].id);
+    CHECK(a["plugin"] == "callout");
+    CHECK(p.tracks[1].clips[0].duration == 3'000'000); // default length
+    bus.execute("callout.add", {{"start", 5.0}, {"duration", 1.0}});
+    CHECK(p.tracks.size() == 2);
+    CHECK(p.tracks[1].clips[1].params["text"] == "Note");
+    // One at the same time as the first stacks on a new overlay track.
+    const Json stacked = bus.execute("callout.add", {{"start", 2.0}});
+    REQUIRE(p.tracks.size() == 3);
+    CHECK(stacked["track"] == p.tracks[2].id);
+    bus.execute("clip.delete", {{"clip", stacked["id"]}});
+
+    // Params merge; the rest stay.
+    bus.execute("callout.set", {{"clip", c}, {"text", "Click Save as"}, {"y", 90.0}});
+    CHECK(p.tracks[1].clips[0].params["text"] == "Click Save as");
+    CHECK(p.tracks[1].clips[0].params["x"] == 300.0);
+    CHECK(p.tracks[1].clips[0].params["y"] == 90.0);
+
+    // Trims have no media to run out of. An earlier start starts the animation there.
+    bus.execute("clip.trim", {{"clip", c}, {"edge", "end"}, {"to", 4.5}});
+    bus.execute("clip.trim", {{"clip", c}, {"edge", "start"}, {"to", 0.5}});
+    CHECK(p.tracks[1].clips[0].start == 500'000);
+    CHECK(p.tracks[1].clips[0].duration == 4'000'000);
+    CHECK(p.tracks[1].clips[0].in == 0);
+    const Json halves = bus.execute("clip.split", {{"clip", c}, {"at", 2.0}});
+    CHECK(p.tracks[1].clips[1].in == 1'500'000); // the second half carries on mid-animation
+    CHECK(p.tracks[1].clips[1].plugin == "callout");
+
+    // Callouts and media never share a track.
+    CHECK(failure(bus, "clip.move", {{"clip", c}, {"start", 0.0}, {"track", video}}).find("overlay track") != std::string::npos);
+    CHECK(failure(bus, "clip.add", {{"track", p.tracks[1].id}, {"media", m}, {"start", 8.0}}).find("only callouts") != std::string::npos);
+    const std::string videoClip = p.tracks[0].clips[0].id;
+    CHECK(failure(bus, "callout.set", {{"clip", videoClip}, {"text", "x"}}).find("not a callout") != std::string::npos);
+
+    // Saved and opened again, unchanged.
+    const Json saved = p.toJson();
+    const Project back = Project::fromJson(saved);
+    CHECK(back.toJson() == saved);
+    CHECK(back.tracks[1].clips[0].params["text"] == "Click Save as");
+    (void)halves;
 }

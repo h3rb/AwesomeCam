@@ -39,8 +39,9 @@ int runCallCommand(int argc, char** argv)
     std::string params = "{}";
     std::string socket = "camawesome-agent";
     int positional = 0;
+    const std::vector<std::string> args = utf8Args(argc, argv);
     for (int i = 2; i < argc; ++i) {
-        const std::string_view a = argv[i];
+        const std::string_view a = args[static_cast<std::size_t>(i)];
         if (a == "--help" || a == "-h") {
             usage();
             return 0;
@@ -48,7 +49,7 @@ int runCallCommand(int argc, char** argv)
         if (a == "--list") {
             method = "commands.list";
         } else if (a == "--socket" && i + 1 < argc) {
-            socket = argv[++i];
+            socket = args[static_cast<std::size_t>(++i)];
         } else if (positional == 0 && method.empty()) {
             method = a;
             ++positional;

@@ -16,3 +16,6 @@ if(WIN32 AND CAMAWESOME_WITH_FFMPEG AND FFMPEG_ROOT)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_ffmpeg_dlls} "$<TARGET_FILE_DIR:camawesome-cli>")
     install(FILES ${_ffmpeg_dlls} DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
+if(WIN32)
+    target_link_libraries(camawesome-cli PRIVATE shell32) # CommandLineToArgvW: UTF-8 arguments
+endif()

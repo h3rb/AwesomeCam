@@ -58,6 +58,9 @@ const Media& mediaFor(const Project& p, const Clip& c)
 void place(Track& t, Clip c)
 {
     if (c.start < 0) refuse("a clip cannot start before 0 s");
+    const bool plugin = !c.plugin.empty();
+    if (plugin && t.kind != "overlay") refuse("a " + c.plugin + " goes on an overlay track, not " + t.id);
+    if (!plugin && t.kind == "overlay") refuse(t.id + " is an overlay track: only callouts go there");
     for (const auto& other : t.clips) {
         if (other.id != c.id && c.start < other.end() && other.start < c.end()) {
             refuse("clip would overlap " + other.id + " on " + t.id + " (" + std::to_string(toSeconds(other.start)) + " s to " +
@@ -75,7 +78,42 @@ std::string newId(Project& p, char prefix)
 
 Json clipJson(const Clip& c)
 {
-    return {{"id", c.id}, {"media", c.media}, {"start", toSeconds(c.start)}, {"in", toSeconds(c.in)}, {"duration", toSeconds(c.duration)}};
+    Json j = {{"id", c.id}, {"media", c.media}, {"start", toSeconds(c.start)}, {"in", toSeconds(c.in)}, {"duration", toSeconds(c.duration)}};
+    if (!c.plugin.empty()) {
+        j["plugin"] = c.plugin;
+        j["params"] = c.params;
+    }
+    return j;
+}
+
+// The overlay track a callout from `start` to `end` goes on when none is named: the lowest overlay track
+// with room, or a new one on top (callouts that overlap in time stack on separate tracks).
+Track& overlayTrack(Project& p, Micros start, Micros end)
+{
+    for (auto& t : p.tracks) {
+        if (t.kind != "overlay") continue;
+        const bool free = std::none_of(t.clips.begin(), t.clips.end(), [&](const Clip& c) { return start < c.end() && c.start < end; });
+        if (free) return t;
+    }
+    Track t;
+    t.id = newId(p, 't');
+    t.kind = "overlay";
+    t.name = "Callouts";
+    p.tracks.push_back(std::move(t));
+    return p.tracks.back();
+}
+
+// The callout params a command may set (the plugin's own manifest supplies defaults for the rest).
+constexpr const char* kCalloutParams = R"("text":{"type":"string"},"x":{"type":"number"},"y":{"type":"number"},
+    "targetX":{"type":"number"},"targetY":{"type":"number"},"color":{"type":"string"},"textColor":{"type":"string"},
+    "size":{"type":"number","minimum":4,"maximum":400})";
+
+Json calloutParams(const Json& a)
+{
+    Json params = Json::object();
+    for (const char* k : {"text", "x", "y", "targetX", "targetY", "color", "textColor", "size"})
+        if (a.contains(k)) params[k] = a[k];
+    return params;
 }
 
 // Runs `change` on the project; on success the step's undo puts the whole project back as it was.
@@ -147,9 +185,13 @@ Project Project::fromJson(const Json& j)
             t.kind = tj.value("kind", std::string("video"));
             t.name = tj.value("name", std::string());
             for (const auto& c : tj.at("clips")) {
-                Clip clip{c.at("id").get<std::string>(), c.at("media").get<std::string>(), toMicros(c.at("start")),
+                Clip clip{c.at("id").get<std::string>(), c.value("media", std::string()), toMicros(c.at("start")),
                           toMicros(c.at("in")), toMicros(c.at("duration"))};
-                if (p.findMedia(clip.media) == nullptr) throw std::invalid_argument("clip " + clip.id + " uses unknown media " + clip.media);
+                clip.plugin = c.value("plugin", std::string());
+                if (clip.plugin.empty() && p.findMedia(clip.media) == nullptr) {
+                    throw std::invalid_argument("clip " + clip.id + " uses unknown media " + clip.media);
+                }
+                if (!clip.plugin.empty()) clip.params = c.value("params", Json::object());
                 place(t, std::move(clip));
             }
             p.tracks.push_back(std::move(t));
@@ -177,7 +219,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
             });
 
     bus.add({"track.add", "Add track",
-             schema(R"({"type":"object","properties":{"kind":{"enum":["video","audio"],"default":"video"},
+             schema(R"({"type":"object","properties":{"kind":{"enum":["video","audio","overlay"],"default":"video"},
                         "name":{"type":"string","default":""},"at":{"type":"integer","minimum":0}},"additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {
@@ -239,8 +281,23 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 return changing(p, [&] {
                     const ClipRef ref = clipById(p, a["clip"].get<std::string>());
                     Clip c = ref.clip();
-                    const Media& m = mediaFor(p, c);
                     const Micros to = toMicros(a["to"]);
+                    if (!c.plugin.empty()) {
+                        // No media to run out of: either edge moves freely. Moving the start later skips that much of
+                        // the animation; moving it earlier starts the animation there (in never goes below 0).
+                        const Micros start = a["edge"] == "start" ? to : c.start;
+                        const Micros end = a["edge"] == "start" ? c.end() : to;
+                        if (end - start < kMinClip) refuse("trim would leave less than 1 ms");
+                        c.in = std::max<Micros>(0, c.in + (start - c.start));
+                        c.start = start;
+                        c.duration = end - start;
+                        Track& t = *ref.track;
+                        t.clips.erase(t.clips.begin() + static_cast<std::ptrdiff_t>(ref.index));
+                        Json out = clipJson(c);
+                        place(t, std::move(c));
+                        return out;
+                    }
+                    const Media& m = mediaFor(p, c);
                     if (a["edge"] == "start") {
                         // The start edge moves on the timeline and in the media together; the end stays put.
                         const Micros shift = to - c.start;
@@ -291,6 +348,41 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     const ClipRef ref = clipById(p, a["clip"].get<std::string>());
                     ref.track->clips.erase(ref.track->clips.begin() + static_cast<std::ptrdiff_t>(ref.index));
                     return Json();
+                });
+            });
+
+    bus.add({"callout.add", "Add a callout (a speech bubble with an arrow) on an overlay track",
+             schema((std::string(R"({"type":"object","properties":{"start":{"type":"number","minimum":0},
+                        "duration":{"type":"number","minimum":0.001,"default":3},"track":{"type":"string"},)") +
+                     kCalloutParams + R"(},"required":["start"],"additionalProperties":false})")
+                        .c_str())},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    Clip c;
+                    c.plugin = "callout";
+                    c.params = calloutParams(a);
+                    if (!c.params.contains("text")) c.params["text"] = "Note";
+                    c.start = toMicros(a["start"]);
+                    c.duration = toMicros(a["duration"]);
+                    Track& t = a.contains("track") ? trackById(p, a["track"].get<std::string>()) : overlayTrack(p, c.start, c.end());
+                    c.id = newId(p, 'c');
+                    Json out = clipJson(c);
+                    out["track"] = t.id;
+                    place(t, std::move(c));
+                    return out;
+                });
+            });
+
+    bus.add({"callout.set", "Change a callout's text, position, target, colours or size",
+             schema((std::string(R"({"type":"object","properties":{"clip":{"type":"string"},)") + kCalloutParams +
+                     R"(},"required":["clip"],"additionalProperties":false})")
+                        .c_str())},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
+                    if (c.plugin.empty()) refuse(c.id + " is not a callout");
+                    c.params.update(calloutParams(a));
+                    return clipJson(c);
                 });
             });
 

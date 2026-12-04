@@ -21,6 +21,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <random>
 #include <stdexcept>
 
@@ -142,11 +143,14 @@ private:
     // waits in synchronize, so a script always runs on the thread whose stack its interpreter measures.
     void runPlugins(PreviewItem* item, std::int64_t t, PreviewItem::RenderLog& log)
     {
-        if (item->callouts_ != calloutCount_) {
+        // The bench's callouts and the project's callout clips share one plugin; any change reloads it with
+        // fresh instances (the plugin has no way to drop one).
+        if (item->callouts_ != calloutCount_ || item->overlaysVersion_ != seenOverlays_) {
             calloutCount_ = item->callouts_;
+            seenOverlays_ = item->overlaysVersion_;
             callout_.reset();
             instances_.clear();
-            if (calloutCount_ > 0) {
+            if (calloutCount_ > 0 || !item->overlays_.isEmpty()) {
                 const QString folder = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("plugins/callout"));
                 try {
                     callout_ = plugins::Plugin::loadFolder(folder.toStdWString());
@@ -154,6 +158,17 @@ private:
                     std::uniform_real_distribution<double> start(0, 2);
                     for (int i = 0; i < calloutCount_; ++i) {
                         instances_.push_back({callout_->addInstance(calloutParams(i, rng)), start(rng)});
+                    }
+                    for (const QVariant& v : item->overlays_) {
+                        const QVariantMap o = v.toMap();
+                        if (o.value(QStringLiteral("plugin")).toString() != QStringLiteral("callout")) continue;
+                        const QByteArray params = QJsonDocument(QJsonObject::fromVariantMap(o.value(QStringLiteral("params")).toMap()))
+                                                      .toJson(QJsonDocument::Compact);
+                        const double begin = o.value(QStringLiteral("start")).toDouble();
+                        Instance inst{callout_->addInstance(params.toStdString()), begin};
+                        inst.endSeconds = begin + o.value(QStringLiteral("duration")).toDouble();
+                        inst.inSeconds = o.value(QStringLiteral("in")).toDouble();
+                        instances_.push_back(inst);
                     }
                 } catch (const std::exception& e) {
                     log.pluginError = e.what();
@@ -166,7 +181,8 @@ private:
         const double seconds = static_cast<double>(t) / 1e9;
         const auto start = std::chrono::steady_clock::now();
         for (const auto& inst : instances_) {
-            if (!callout_->render(inst.id, seconds - inst.startSeconds, shapeList_)) {
+            if (seconds < inst.startSeconds || seconds >= inst.endSeconds) continue; // a clip off the playhead
+            if (!callout_->render(inst.id, seconds - inst.startSeconds + inst.inSeconds, shapeList_)) {
                 ++log.pluginFailures;
                 log.pluginError = callout_->lastError();
             }
@@ -184,11 +200,14 @@ private:
     struct Instance {
         int id;
         double startSeconds;
+        double endSeconds = std::numeric_limits<double>::infinity(); // the bench's callouts never end
+        double inSeconds = 0;
     };
     std::unique_ptr<render::ShapeRenderer> shapes_;
     std::unique_ptr<plugins::Plugin> callout_;
     std::vector<Instance> instances_;
     int calloutCount_ = 0;
+    int seenOverlays_ = 0;
     std::vector<plugins::Shape> shapeList_;
     QRectF canvas_;
     std::unique_ptr<render::Compositor> compositor_;
@@ -245,6 +264,15 @@ void PreviewItem::setSources(const QStringList& paths)
     setClips(clips);
     clips_.clear(); // whole files: report them through sources only
     paths_ = paths;
+}
+
+void PreviewItem::setOverlays(const QVariantList& overlays)
+{
+    if (overlays == overlays_) return;
+    overlays_ = overlays;
+    ++overlaysVersion_;
+    emit overlaysChanged();
+    update();
 }
 
 void PreviewItem::setClips(const QVariantList& clips)
