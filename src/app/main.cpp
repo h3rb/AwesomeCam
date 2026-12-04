@@ -233,10 +233,12 @@ int main(int argc, char* argv[])
         });
     } else if (parser.isSet(recordOption) && !engine.rootObjects().isEmpty()) {
         auto* rec = engine.rootObjects().constFirst()->findChild<camawesome::app::RecorderController*>(QStringLiteral("recorder"));
-        if (rec == nullptr) return 1;
+        auto* project = engine.rootObjects().constFirst()->findChild<camawesome::app::ProjectController*>(QStringLiteral("project"));
+        if (rec == nullptr || project == nullptr) return 1;
         const int ms = static_cast<int>(parser.value(recordOption).toDouble() * 1000);
         const QString grab = parser.value(grabOption);
-        QTimer::singleShot(1000, rec, [rec, ms, grab] {
+        // Started and stopped through the command bus (record.start / record.stop), as an agent would.
+        QTimer::singleShot(1000, rec, [rec, project, ms, grab] {
             QVariantList mics;
             for (const QVariant& m : rec->microphones()) {
                 if (m.toMap().value(QStringLiteral("isDefault")).toBool()) mics << m.toMap().value(QStringLiteral("id"));
@@ -247,12 +249,17 @@ int main(int argc, char* argv[])
                     display = d.toMap().value(QStringLiteral("index")).toInt();
                 }
             }
-            if (!rec->start({{QStringLiteral("target"), QStringLiteral("display")}, {QStringLiteral("display"), display},
-                             {QStringLiteral("fps"), 60}, {QStringLiteral("microphones"), mics}})) {
-                std::fprintf(stderr, "%s\n", rec->message().toUtf8().constData());
+            if (!project->run(QStringLiteral("record.start"), {{QStringLiteral("target"), QStringLiteral("display")},
+                                                                {QStringLiteral("display"), display},
+                                                                {QStringLiteral("fps"), 60},
+                                                                {QStringLiteral("microphones"), mics}})
+                     .isValid()) {
+                std::fprintf(stderr, "%s\n", project->error().toUtf8().constData());
                 QCoreApplication::exit(1);
                 return;
             }
+            const bool refused = !project->run(QStringLiteral("record.start")).isValid();
+            std::printf("second record.start refused: %s (%s)\n", refused ? "yes" : "no", project->error().toUtf8().constData());
             if (!grab.isEmpty()) {
                 QTimer::singleShot(ms / 2, rec, [grab] {
                     for (QWindow* w : QGuiApplication::topLevelWindows()) {
@@ -260,7 +267,7 @@ int main(int argc, char* argv[])
                     }
                 });
             }
-            QObject::connect(rec, &camawesome::app::RecorderController::recordingChanged, rec, [rec] {
+            QObject::connect(rec, &camawesome::app::RecorderController::recordingChanged, rec, [rec, project] {
                 if (rec->recording()) return;
                 std::printf("%s\n", rec->message().toUtf8().constData());
                 for (const QVariant& t : rec->tracks()) {
@@ -270,10 +277,17 @@ int main(int argc, char* argv[])
                                 m.value(QStringLiteral("dropped")).toULongLong(), m.value(QStringLiteral("peakDb")).toDouble());
                 }
                 std::fflush(stdout);
-                QCoreApplication::exit(0);
+                // After the page has put the recording on the timeline (recordingFinished, emitted next).
+                QTimer::singleShot(0, project, [project] {
+                    const auto clips = project->clips();
+                    std::printf("timeline: %lld clip(s), %.2f s, undo \"%s\"\n", static_cast<long long>(clips.size()), project->duration(),
+                                project->undoText().toUtf8().constData());
+                    std::fflush(stdout);
+                    QCoreApplication::exit(clips.size() == 1 ? 0 : 1);
+                });
             });
-            QTimer::singleShot(ms, rec, [rec] {
-                rec->stop();
+            QTimer::singleShot(ms, rec, [rec, project] {
+                project->run(QStringLiteral("record.stop"));
                 std::printf("stop returned while saving: %s\n", rec->saving() ? "yes" : "no");
             });
         });

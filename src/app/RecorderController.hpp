@@ -18,6 +18,8 @@ class Session;
 
 namespace camawesome::app {
 
+class ProjectController;
+
 // The recorder page's model: what can be recorded (displays, windows, microphones, cameras), one
 // recording at a time through recorder::Session, and recordings a crash left unfinished.
 class RecorderController : public QObject {
@@ -36,6 +38,9 @@ class RecorderController : public QObject {
     Q_PROPERTY(QString message READ message NOTIFY messageChanged)
     Q_PROPERTY(QString lastFile READ lastFile NOTIFY lastFileChanged)
     Q_PROPERTY(QStringList unfinished READ unfinished NOTIFY unfinishedChanged)
+    // Set once: registers record.start, record.stop and record.status on the project's command bus, so
+    // the CLI, the agent socket and the MCP server can drive the recorder like the Record button does.
+    Q_PROPERTY(camawesome::app::ProjectController* project READ project WRITE setProject NOTIFY projectChanged)
 
 public:
     explicit RecorderController(QObject* parent = nullptr);
@@ -54,6 +59,8 @@ public:
     QString message() const { return message_; }
     QString lastFile() const { return lastFile_; }
     QStringList unfinished() const { return unfinished_; }
+    ProjectController* project() const { return project_; }
+    void setProject(ProjectController* project);
 
     Q_INVOKABLE void refresh();
     // config: target ("display", "window" or "none"), display (index), region ([x, y, width, height] in the
@@ -72,6 +79,9 @@ signals:
     void messageChanged();
     void lastFileChanged();
     void unfinishedChanged();
+    void projectChanged();
+    // A recording was closed without an error; `path` is the finished file.
+    void recordingFinished(const QString& path);
 
 private:
     void poll();
@@ -88,6 +98,7 @@ private:
     QString message_;
     QString lastFile_;
     QStringList unfinished_;
+    ProjectController* project_ = nullptr;
     std::unique_ptr<recorder::Session> session_;
     QTimer timer_;
 };
