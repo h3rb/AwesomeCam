@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
+import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -10,6 +11,8 @@ ApplicationWindow {
     id: window
     required property list<string> initialFiles
     property string hardware: "software"
+    // --agent turns the agent socket on for this run, whatever the saved setting says.
+    property bool agentSocket: false
 
     visible: true
     color: "#121214"
@@ -35,7 +38,32 @@ ApplicationWindow {
         id: project
         objectName: "project"
     }
-    Component.onCompleted: if (initialFiles.length > 0) project.addFiles(initialFiles)
+
+    Settings {
+        id: agentSettings
+        category: "agent"
+        property bool enabled: false
+    }
+    // JSON-RPC for agents and camawesome-cli call: off unless switched on (toolbar) or --agent.
+    AgentServer {
+        id: agent
+        objectName: "agent"
+        project: project
+        enabled: window.agentSocket || agentSettings.enabled
+    }
+    // Renders the timeline to a video file in the background (also export.start on the bus).
+    ExportController {
+        id: exporter
+        objectName: "exporter"
+        project: project
+    }
+    // camawesome project.camawesome opens the project; camawesome a.mkv b.mkv makes a timeline from the files.
+    Component.onCompleted: {
+        if (initialFiles.length === 1 && initialFiles[0].toLowerCase().endsWith(".camawesome"))
+            project.load(initialFiles[0])
+        else if (initialFiles.length > 0)
+            project.addFiles(initialFiles)
+    }
 
     FileDialog {
         id: addDialog
@@ -57,6 +85,51 @@ ApplicationWindow {
         defaultSuffix: "camawesome"
         nameFilters: [qsTr("CamAwesome projects (*.camawesome)")]
         onAccepted: project.saveUrl(selectedFile)
+    }
+    FileDialog {
+        id: exportDialog
+        title: qsTr("Export video")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "mp4"
+        nameFilters: [qsTr("MP4 video (*.mp4)"), qsTr("Matroska video (*.mkv)")]
+        onAccepted: exporter.startUrl(selectedFile, 1920, 1080, 60)
+    }
+    // The selected clip when it is a callout ({id, plugin, params, start, in, duration}), else null.
+    readonly property var selectedCallout: {
+        const id = timeline.selectedClip
+        if (id === "") return null
+        for (const o of project.overlays)
+            if (o.id === id) return o
+        return null
+    }
+    // The selected clip when it is media with sound ({id, volume, fadeIn, fadeOut, duration, ...}), else null.
+    readonly property var selectedSound: {
+        const id = timeline.selectedClip
+        if (id === "") return null
+        for (const t of project.tracks)
+            for (const c of t.clips)
+                if (c.id === id) return c.plugin === "" && c.audio === true ? c : null
+        return null
+    }
+    // One clip.set-audio step for the selected clip; false (and the project's error) when it is refused.
+    function setSound(params) {
+        if (selectedSound === null) return false
+        const r = project.run("clip.set-audio", Object.assign({ clip: selectedSound.id }, params))
+        return r !== undefined && r !== null
+    }
+    // A callout selected while the playhead is outside it: show it (after its pop-in) so it can be placed.
+    onSelectedCalloutChanged: {
+        const c = selectedCallout
+        if (c !== null && (preview.position < c.start || preview.position >= c.start + c.duration))
+            preview.seek(c.start + Math.min(1, c.duration / 2))
+    }
+    function addCallout() {
+        const r = project.run("callout.add", { start: preview.position, duration: 3, text: qsTr("Note") })
+        if (r !== undefined && r !== null) {
+            timeline.selectedClip = r.id
+            calloutText.forceActiveFocus()
+            calloutText.selectAll()
+        }
     }
     // S: the selected clip if there is one, else every clip under the playhead.
     function splitClips() {
@@ -115,6 +188,40 @@ ApplicationWindow {
                 Button { text: qsTr("Discard"); onClicked: project.discardRecovery(recoveryBanner.item.path) }
             }
         }
+        // Media files that are not where the project says: locate one, and others in the same folder follow.
+        Rectangle {
+            id: missingBanner
+            objectName: "missingBanner"
+            readonly property var item: project.missingMedia.length > 0 ? project.missingMedia[0] : null
+            visible: item !== null
+            width: parent.width
+            height: visible ? 44 : 0
+            color: "#3f1d1d"
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 8
+                spacing: 8
+                Label {
+                    Layout.fillWidth: true
+                    elide: Text.ElideMiddle
+                    color: "#fecaca"
+                    text: missingBanner.item === null ? ""
+                          : project.missingMedia.length === 1 ? qsTr("Can't find %1").arg(missingBanner.item.path)
+                          : qsTr("Can't find %1 and %n other media file(s)", "", project.missingMedia.length - 1).arg(missingBanner.item.name)
+                }
+                Button {
+                    text: qsTr("Locate %1…").arg(missingBanner.item !== null ? missingBanner.item.name : "")
+                    onClicked: relinkDialog.open()
+                }
+            }
+            FileDialog {
+                id: relinkDialog
+                title: qsTr("Locate %1").arg(missingBanner.item !== null ? missingBanner.item.name : "")
+                nameFilters: [qsTr("Video (*.mkv *.mp4 *.mov *.webm)"), qsTr("All files (*)")]
+                onAccepted: if (missingBanner.item !== null) project.relinkUrl(missingBanner.item.id, selectedFile)
+            }
+        }
         TabBar {
             id: tabs
             width: parent.width
@@ -167,6 +274,77 @@ ApplicationWindow {
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Delete the selected clip (Delete)")
                     }
+                    ToolButton {
+                        text: qsTr("Callout")
+                        enabled: project.tracks.length > 0
+                        onClicked: window.addCallout()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Add a callout at the playhead, 3 s long, on the Callouts track (C)")
+                    }
+                    TextField {
+                        id: calloutText
+                        visible: window.selectedCallout !== null
+                        Layout.preferredWidth: 220
+                        placeholderText: qsTr("Callout text")
+                        selectByMouse: true
+                        text: window.selectedCallout !== null ? (window.selectedCallout.params.text || "") : ""
+                        // Each finished edit is one undo step.
+                        onEditingFinished: {
+                            if (window.selectedCallout !== null && text !== (window.selectedCallout.params.text || ""))
+                                project.run("callout.set", { clip: window.selectedCallout.id, text: text })
+                        }
+                    }
+                    // The selected clip's sound: each release of the slider and each fade change is one undo step.
+                    RowLayout {
+                        visible: window.selectedSound !== null
+                        spacing: 4
+                        Label { text: qsTr("Volume") }
+                        Slider {
+                            id: volumeSlider
+                            objectName: "volumeSlider"
+                            Layout.preferredWidth: 110
+                            from: 0
+                            to: 2
+                            stepSize: 0.05
+                            value: window.selectedSound !== null ? window.selectedSound.volume : 1
+                            // Mouse: on release. Keys: each step.
+                            onPressedChanged: if (!pressed && window.selectedSound !== null && Math.abs(value - window.selectedSound.volume) > 1e-6)
+                                                  window.setSound({ volume: value })
+                            onMoved: if (!pressed) window.setSound({ volume: value })
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Volume of the selected clip in exports (100% is as recorded)")
+                        }
+                        Label { text: Math.round(volumeSlider.value * 100) + "%"; Layout.preferredWidth: 38 }
+                        Repeater {
+                            model: [{ param: "fadeIn", label: qsTr("Fade in") }, { param: "fadeOut", label: qsTr("out") }]
+                            delegate: RowLayout {
+                                id: fadeRow
+                                required property var modelData
+                                spacing: 4
+                                Label { text: fadeRow.modelData.label }
+                                SpinBox {
+                                    id: fade
+                                    objectName: fadeRow.modelData.param + "Box"
+                                    readonly property real current: window.selectedSound !== null ? window.selectedSound[fadeRow.modelData.param] : 0
+                                    // Tenths of a second.
+                                    from: 0
+                                    to: 100
+                                    stepSize: 5
+                                    editable: true
+                                    Layout.preferredWidth: 96
+                                    value: Math.round(current * 10)
+                                    textFromValue: (v, locale) => Number(v / 10).toLocaleString(locale, "f", 1) + " s"
+                                    valueFromText: (text, locale) => Math.round(Number.fromLocaleString(locale, text.replace(/\s*s$/, "")) * 10)
+                                    onValueModified: {
+                                        const p = {}
+                                        p[fadeRow.modelData.param] = value / 10
+                                        // Refused (longer than the clip): back to the clip's value.
+                                        if (!window.setSound(p)) value = Qt.binding(() => Math.round(fade.current * 10))
+                                    }
+                                }
+                            }
+                        }
+                    }
                     ToolSeparator {}
                     ToolButton {
                         text: qsTr("Undo")
@@ -182,12 +360,57 @@ ApplicationWindow {
                         ToolTip.visible: hovered && project.canRedo
                         ToolTip.text: qsTr("Redo %1 (Ctrl+Y)").arg(project.redoText)
                     }
+                    ToolSeparator {}
+                    ToolButton {
+                        text: qsTr("Export…")
+                        visible: !exporter.exporting
+                        enabled: project.duration > 0
+                        onClicked: exportDialog.open()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Render the timeline to an MP4 file: 1920×1080, 60 fps, with every clip's sound mixed")
+                    }
+                    ProgressBar {
+                        visible: exporter.exporting
+                        Layout.preferredWidth: 140
+                        value: exporter.progress
+                    }
+                    ToolButton {
+                        visible: exporter.exporting
+                        text: qsTr("Cancel export")
+                        onClicked: exporter.cancel()
+                    }
+                    Label {
+                        visible: exporter.status !== ""
+                        Layout.maximumWidth: 320
+                        elide: Text.ElideMiddle
+                        opacity: 0.8
+                        text: exporter.exporting ? qsTr("%1%").arg(Math.round(exporter.progress * 100)) : exporter.status
+                        ToolTip.visible: statusArea.containsMouse
+                        ToolTip.text: exporter.status
+                        MouseArea {
+                            id: statusArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                        }
+                    }
                     Label {
                         Layout.fillWidth: true
                         horizontalAlignment: Text.AlignRight
                         elide: Text.ElideLeft
                         color: "#f87171"
                         text: project.error
+                    }
+                    ToolSeparator {}
+                    ToolButton {
+                        text: agent.listening ? (agent.clients > 0 ? qsTr("Agents: %1 connected").arg(agent.clients) : qsTr("Agents: on"))
+                                              : qsTr("Agents: off")
+                        checkable: true
+                        checked: agent.enabled
+                        enabled: !window.agentSocket
+                        onToggled: agentSettings.enabled = checked
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Let local programs and AI agents edit this project through the command bus " +
+                                           "(camawesome-cli call). Only your user account can connect.\n%1").arg(agent.status)
                     }
                 }
             }
@@ -199,6 +422,107 @@ ApplicationWindow {
                 Layout.fillHeight: true
                 hardware: window.hardware
                 clips: project.clips
+                overlays: project.overlays
+
+                // Handles for the selected callout: drag the box or the arrow's tip. Positions are in the
+                // 1920x1080 canvas, which the preview letterboxes into the item. Each drag is one callout.set.
+                Item {
+                    id: calloutEditor
+                    objectName: "calloutEditor"
+                    readonly property var callout: window.selectedCallout
+                    readonly property real canvasWidth: Math.min(preview.width, preview.height * 16 / 9)
+                    readonly property real k: canvasWidth / 1920
+                    visible: callout !== null
+                    x: (preview.width - canvasWidth) / 2
+                    y: (preview.height - canvasWidth * 9 / 16) / 2
+                    width: canvasWidth
+                    height: canvasWidth * 9 / 16
+                    // The plugin's defaults (plugins/callout/manifest.json) for params a callout leaves out.
+                    function param(name, fallback) {
+                        const v = callout !== null ? callout.params[name] : undefined
+                        return v === undefined ? fallback : v
+                    }
+                    function place(xName, yName, item) {
+                        const cx = Math.round(Math.max(0, Math.min(1920, (item.x + item.width / 2) / k)))
+                        const cy = Math.round(Math.max(0, Math.min(1080, (item.y + item.height / 2) / k)))
+                        const params = { clip: callout.id }
+                        params[xName] = cx
+                        params[yName] = cy
+                        Qt.callLater(() => project.run("callout.set", params))
+                    }
+
+                    component Handle: Rectangle {
+                        id: handle
+                        required property real canvasX
+                        required property real canvasY
+                        signal dropped()
+                        width: 18
+                        height: 18
+                        radius: 9
+                        color: drag.active ? "#fde68a" : "#f59e0b"
+                        border.color: "#1b1b1f"
+                        border.width: 2
+                        x: canvasX * calloutEditor.k - width / 2
+                        y: canvasY * calloutEditor.k - height / 2
+                        DragHandler {
+                            id: drag
+                            target: handle
+                            onActiveChanged: {
+                                if (!active) {
+                                    handle.dropped()
+                                    // Back to the bound position; the command moves it for real.
+                                    handle.x = Qt.binding(() => handle.canvasX * calloutEditor.k - handle.width / 2)
+                                    handle.y = Qt.binding(() => handle.canvasY * calloutEditor.k - handle.height / 2)
+                                }
+                            }
+                        }
+                        HoverHandler { cursorShape: Qt.SizeAllCursor }
+                    }
+
+                    // A line from the box to the tip while either is dragged.
+                    Canvas {
+                        id: guide
+                        anchors.fill: parent
+                        onPaint: {
+                            const ctx = getContext("2d")
+                            ctx.clearRect(0, 0, width, height)
+                            ctx.strokeStyle = "#f59e0b"
+                            ctx.setLineDash([4, 4])
+                            ctx.lineWidth = 1.5
+                            ctx.beginPath()
+                            ctx.moveTo(boxHandle.x + boxHandle.width / 2, boxHandle.y + boxHandle.height / 2)
+                            ctx.lineTo(tipHandle.x + tipHandle.width / 2, tipHandle.y + tipHandle.height / 2)
+                            ctx.stroke()
+                        }
+                        Connections {
+                            target: boxHandle
+                            function onXChanged() { guide.requestPaint() }
+                            function onYChanged() { guide.requestPaint() }
+                        }
+                        Connections {
+                            target: tipHandle
+                            function onXChanged() { guide.requestPaint() }
+                            function onYChanged() { guide.requestPaint() }
+                        }
+                    }
+                    Handle {
+                        id: boxHandle
+                        objectName: "calloutBoxHandle"
+                        canvasX: calloutEditor.param("x", 760)
+                        canvasY: calloutEditor.param("y", 300)
+                        onDropped: calloutEditor.place("x", "y", boxHandle)
+                    }
+                    Handle {
+                        id: tipHandle
+                        objectName: "calloutTipHandle"
+                        width: 14
+                        height: 14
+                        radius: 7
+                        canvasX: calloutEditor.param("targetX", 960)
+                        canvasY: calloutEditor.param("targetY", 540)
+                        onDropped: calloutEditor.place("targetX", "targetY", tipHandle)
+                    }
+                }
 
                 Label {
                     anchors.centerIn: parent
@@ -269,8 +593,12 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Right"; onActivated: preview.stepFrames(1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Left"; onActivated: preview.stepFrames(-1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "S"; onActivated: window.splitClips() }
+    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus; sequence: "C"; onActivated: window.addCallout() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.Delete, "Backspace"]; onActivated: window.deleteSelected() }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Escape"; onActivated: timeline.selectedClip = "" }
+    Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.ZoomIn, "Ctrl+=", "="]; onActivated: timeline.zoomIn() }
+    Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.ZoomOut, "-"]; onActivated: timeline.zoomOut() }
+    Shortcut { enabled: tabs.currentIndex === 1; sequences: ["Ctrl+0", "0"]; onActivated: timeline.zoomToFit() }
     Shortcut { sequences: [StandardKey.Undo]; onActivated: project.undo() }
     Shortcut { sequences: [StandardKey.Redo, "Ctrl+Y"]; onActivated: project.redo() }
     Shortcut { sequences: [StandardKey.Save]; onActivated: window.saveProject() }

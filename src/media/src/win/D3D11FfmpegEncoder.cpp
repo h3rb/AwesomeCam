@@ -130,7 +130,8 @@ public:
             return true; // not a loss: the next frame carries the same picture
         }
         {
-            std::lock_guard lock(mutex_);
+            std::unique_lock lock(mutex_);
+            if (options_.offline) space_.wait(lock, [&] { return queue_.size() < kMaxQueued || stopping_; });
             if (queue_.size() >= kMaxQueued) {
                 ++stats_.droppedBusy;
                 return false;
@@ -346,6 +347,7 @@ private:
                 frame = std::move(queue_.front());
                 queue_.pop_front();
             }
+            space_.notify_all();
             if (avcodec_send_frame(codec_, frame.get()) == 0) {
                 writePackets(packet);
             }
@@ -397,6 +399,7 @@ private:
 
     mutable std::mutex mutex_;
     std::condition_variable wake_;
+    std::condition_variable space_; // offline: the queue has room again
     std::deque<FramePtr> queue_;
     bool stopping_ = false;
     EncoderStats stats_;

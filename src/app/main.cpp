@@ -4,6 +4,8 @@
 #include "PortableMode.hpp"
 #include "PreviewBench.hpp"
 #include "ProjectController.hpp"
+#include "AgentServer.hpp"
+#include "ExportController.hpp"
 #include "PreviewItem.hpp"
 #include "RecordTray.hpp"
 #include "RecorderController.hpp"
@@ -12,6 +14,7 @@
 
 #include <QCommandLineParser>
 #include <QFile>
+#include <QFileInfo>
 #include <QElapsedTimer>
 #include <QScreen>
 #include <QApplication>
@@ -92,6 +95,20 @@ int main(int argc, char* argv[])
                                             QStringLiteral("file"));
     parser.addOptions({hwOption, benchOption, reportOption, sizeOption, calloutsOption, grabOption, atOption, recordOption,
                        regionTestOption, hotkeyTestOption, countdownTestOption, editTestOption});
+    const QCommandLineOption agentOption(QStringLiteral("agent"),
+                                         QStringLiteral("Turn on the agent socket for this run (JSON-RPC on the local socket "
+                                                        "camawesome-agent; see camawesome-cli call)."));
+    parser.addOption(agentOption);
+    const QCommandLineOption exportOption(QStringLiteral("export"),
+                                          QStringLiteral("Render the timeline to <file> (.mp4 or .mkv) without opening a window, "
+                                                         "then exit. The timeline is the project (.camawesome) or the video "
+                                                         "files given, one per track."),
+                                          QStringLiteral("file"));
+    const QCommandLineOption exportSizeOption(QStringLiteral("export-size"), QStringLiteral("Export size (default 1920x1080)."),
+                                              QStringLiteral("WxH"), QStringLiteral("1920x1080"));
+    const QCommandLineOption exportFpsOption(QStringLiteral("export-fps"), QStringLiteral("Export frame rate (default 60)."),
+                                             QStringLiteral("fps"), QStringLiteral("60"));
+    parser.addOptions({exportOption, exportSizeOption, exportFpsOption});
     const QCommandLineOption stripTestOption(QStringLiteral("strip-test"),
                                              QStringLiteral("Smoke test: drive the timeline strip with the mouse (select, split, trim, "
                                                             "move, delete, undo), print each step, save the window to <file> and exit."),
@@ -110,6 +127,47 @@ int main(int argc, char* argv[])
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Video files, one per track."));
     parser.process(app);
 
+    if (parser.isSet(exportOption)) {
+        // Headless: build the timeline, render it on this thread, print progress, exit.
+        camawesome::app::ProjectController project;
+        const QStringList inputs = parser.positionalArguments();
+        const bool ok = inputs.size() == 1 && inputs.front().endsWith(QStringLiteral(".camawesome"), Qt::CaseInsensitive)
+                            ? project.load(inputs.front())
+                            : !inputs.isEmpty() && project.addFiles(inputs);
+        if (!ok) {
+            std::fprintf(stderr, "export: %s\n",
+                         inputs.isEmpty() ? "give a project or video files" : project.error().toUtf8().constData());
+            return 2;
+        }
+        camawesome::render::ExportOptions o;
+        o.path = QFileInfo(parser.value(exportOption)).absoluteFilePath().toStdString();
+        const QStringList wh = parser.value(exportSizeOption).split(QLatin1Char('x'));
+        o.width = wh.value(0).toInt();
+        o.height = wh.value(1).toInt();
+        o.fps = parser.value(exportFpsOption).toInt();
+        o.pluginsDir = camawesome::app::ExportController::pluginsDir().toStdString();
+        try {
+            int lastPercent = -1;
+            const auto r = camawesome::render::exportTimeline(
+                camawesome::app::ExportController::clipsOf(project.project()), o,
+                [&lastPercent](const camawesome::render::ExportProgress& p) {
+                    const int percent = static_cast<int>(100 * p.frames / (std::max<std::int64_t>)(p.totalFrames, 1));
+                    if (percent / 10 == lastPercent / 10) return;
+                    lastPercent = percent;
+                    std::printf("%3d%%  %lld/%lld frames  %.1f s\n", percent, static_cast<long long>(p.frames),
+                                static_cast<long long>(p.totalFrames), p.elapsedS);
+                    std::fflush(stdout);
+                });
+            std::printf("exported %s\n%lld frames, %.2f s of video in %.2f s (%.1fx real time), %s via %s\n", r.path.c_str(),
+                        static_cast<long long>(r.frames), r.durationS, r.elapsedS, r.durationS / (std::max)(r.elapsedS, 1e-6),
+                        r.encoder.c_str(), r.backend.c_str());
+            return 0;
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "export failed: %s\n", e.what());
+            return 1;
+        }
+    }
+
     const QStringList size = parser.value(sizeOption).split(QLatin1Char('x'));
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("appVersion"), QGuiApplication::applicationVersion());
@@ -117,6 +175,7 @@ int main(int argc, char* argv[])
     engine.setInitialProperties({
         {QStringLiteral("initialFiles"), parser.positionalArguments()},
         {QStringLiteral("hardware"), parser.value(hwOption)},
+        {QStringLiteral("agentSocket"), parser.isSet(agentOption)},
         {QStringLiteral("width"), size.value(0).toInt() > 0 ? size.value(0).toInt() : 1280},
         {QStringLiteral("height"), size.value(1).toInt() > 0 ? size.value(1).toInt() : 800},
     });
@@ -128,6 +187,14 @@ int main(int argc, char* argv[])
                         ? nullptr
                         : engine.rootObjects().constFirst()->findChild<camawesome::app::PreviewItem*>(QStringLiteral("preview"));
     if (preview != nullptr) preview->setCallouts(parser.value(calloutsOption).toInt());
+    if (parser.isSet(agentOption) && !engine.rootObjects().isEmpty()) {
+        // Say where the socket is (or why it is not), for scripts that start the app and then connect.
+        if (auto* agent = engine.rootObjects().constFirst()->findChild<camawesome::app::AgentServer*>(QStringLiteral("agent"))) {
+            const auto report = [agent] { std::fprintf(stderr, "agent: %s\n", agent->status().toUtf8().constData()); };
+            report();
+            QObject::connect(agent, &camawesome::app::AgentServer::statusChanged, agent, report);
+        }
+    }
     if ((parser.isSet(journalCrashOption) || parser.isSet(journalRecoverOption)) && !engine.rootObjects().isEmpty()) {
         auto* project = engine.rootObjects().constFirst()->findChild<camawesome::app::ProjectController*>(QStringLiteral("project"));
         if (project == nullptr) return 1;

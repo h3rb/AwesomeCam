@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Entergalactic LC
 # SPDX-License-Identifier: GPL-3.0-or-later
-add_executable(camawesome-cli main.cpp CaptureCommand.cpp RepairCommand.cpp)
+add_executable(camawesome-cli main.cpp CallCommand.cpp CaptureCommand.cpp McpCommand.cpp RepairCommand.cpp)
 target_link_libraries(camawesome-cli PRIVATE CamAwesome::core CamAwesome::capture CamAwesome::media CamAwesome::recorder)
 camawesome_set_warnings(camawesome-cli)
 if(WIN32)
@@ -14,4 +14,7 @@ camawesome_copy_ffmpeg_dlls(camawesome-cli)
 if(WIN32 AND CAMAWESOME_WITH_FFMPEG AND FFMPEG_ROOT)
     file(GLOB _ffmpeg_dlls "${FFMPEG_ROOT}/bin/*.dll")
     install(FILES ${_ffmpeg_dlls} DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
+if(WIN32)
+    target_link_libraries(camawesome-cli PRIVATE shell32) # CommandLineToArgvW: UTF-8 arguments
 endif()

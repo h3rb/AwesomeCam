@@ -30,10 +30,12 @@ struct Strip {
     double rowHeight = 0;
 
     double pxPerSecond() const { return item->property("pxPerSecond").toDouble(); }
+    double scroll() const { return item->property("scrollSeconds").toDouble(); }
+    double rowsTop() const { return item->property("rowsTop").toDouble(); }
     // Scene position of time `t` on track row `row`, in the middle of the row.
     QPointF at(double t, int row) const
     {
-        return item->mapToScene(QPointF(header + t * pxPerSecond(), 4 + row * rowHeight + rowHeight / 2));
+        return item->mapToScene(QPointF(header + (t - scroll()) * pxPerSecond(), rowsTop() + row * rowHeight + rowHeight / 2));
     }
 };
 
@@ -139,6 +141,49 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
         check("drag onto an empty track: moved", clipAt(1, 0).value(QStringLiteral("start")).toDouble() == 0.0 &&
                                                      project->tracks().value(0).toMap().value(QStringLiteral("clips")).toList().size() == 1);
     });
+    auto fitPx = std::make_shared<double>(0);
+    steps->push_back([=] {
+        *fitPx = strip->pxPerSecond();
+        item->setProperty("zoom", 4.0);
+        item->setProperty("scrollSeconds", 10.0);
+        click(w, strip->at(14.0, 0)); // the second half (13 s to 23 s), with 10 s scrolled out of view
+        check("zoom 4x, scrolled to 10 s: a click still hits the clip under it",
+              std::abs(strip->pxPerSecond() - 4 * *fitPx) < 1e-6 &&
+                  item->property("selectedClip").toString() == clipAt(0, 0).value(QStringLiteral("id")).toString());
+    });
+    steps->push_back([=] {
+        drag(w, strip->at(16.0, 0), strip->at(17.0, 0)); // 1 s right, at 4x
+        check("drag 1 s right while zoomed", std::abs(clipAt(0, 0).value(QStringLiteral("start")).toDouble() - 14.0) < 0.02);
+    });
+    steps->push_back([=] {
+        QMetaObject::invokeMethod(item, "zoomToFit");
+        check("zoom to fit", item->property("zoom").toDouble() == 1.0 && strip->scroll() == 0.0);
+    });
+    auto calloutId = std::make_shared<QString>();
+    steps->push_back([=] {
+        const QVariant r = project->run(QStringLiteral("callout.add"), {{QStringLiteral("start"), 0.5}, {QStringLiteral("text"), QStringLiteral("Drag me")},
+                                                                       {QStringLiteral("x"), 600.0}, {QStringLiteral("y"), 400.0}});
+        *calloutId = r.toMap().value(QStringLiteral("id")).toString();
+        item->setProperty("selectedClip", *calloutId);
+        check("add a callout and select it", !calloutId->isEmpty() && project->overlays().size() == 1);
+    });
+    steps->push_back([=] {
+        auto* box = rootObject->findChild<QQuickItem*>(QStringLiteral("calloutBoxHandle"));
+        auto* editor = rootObject->findChild<QQuickItem*>(QStringLiteral("calloutEditor"));
+        if (box == nullptr || editor == nullptr || !box->isVisible()) {
+            check("drag the callout's box on the preview", false);
+            return;
+        }
+        const double k = editor->width() / 1920.0;
+        const QPointF from = box->mapToScene(QPointF(box->width() / 2, box->height() / 2));
+        drag(w, from, from + QPointF(120 * k, -60 * k)); // 120 canvas px right, 60 up
+    });
+    steps->push_back([=] {
+        const QVariantMap params = project->overlays().value(0).toMap().value(QStringLiteral("params")).toMap();
+        check("drag the callout's box on the preview", std::abs(params.value(QStringLiteral("x")).toDouble() - 720) <= 2 &&
+                                                           std::abs(params.value(QStringLiteral("y")).toDouble() - 340) <= 2 &&
+                                                           params.value(QStringLiteral("text")).toString() == QStringLiteral("Drag me"));
+    });
     steps->push_back([=] {
         if (!grabFile.isEmpty()) w->grabWindow().save(grabFile); // the edited timeline, before undoing it
     });
@@ -148,7 +193,7 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
             project->undo();
             ++undone;
         }
-        check("undo everything, back to an empty project", undone == 6 && project->tracks().isEmpty());
+        check("undo everything, back to an empty project", undone == 9 && project->tracks().isEmpty());
     });
     steps->push_back([=] {
         std::printf("%s\n", *failures == 0 ? "strip test passed" : "strip test FAILED");
