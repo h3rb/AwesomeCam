@@ -39,6 +39,8 @@ TEST_CASE("SubRip text reads and writes", "[core][captions]")
     CHECK(toSrt(caps) == "1\n00:00:01,000 --> 00:00:03,500\nHello\nthere\n\n2\n00:01:02,250 --> 00:01:04,000\nSecond\n\n");
     CHECK(parseSrt(toSrt(caps)).size() == 2);
     CHECK_THROWS_AS(parseSrt("just some text\n"), std::invalid_argument);
+    // Positions after the end time are ignored; a bad time drops its block.
+    CHECK(parseSrt("1\n00:00:10,000 --> 00:00:11,000 X1:40 X2:600\nPositioned\n\n2\n00:00:12,000 --> 00:61:00,000\nBad\n").size() == 1);
 }
 
 TEST_CASE("captions are clips on one caption track, imported and exported as SubRip", "[core][captions]")

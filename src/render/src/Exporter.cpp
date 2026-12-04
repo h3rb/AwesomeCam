@@ -295,8 +295,8 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
         for (std::size_t i : captionClips) {
             const auto& c = clips[i];
             if (t < c.startNs || t >= c.startNs + c.durationNs) continue;
-            const core::Json params = core::Json::parse(c.paramsJson, nullptr, false);
-            if (params.is_object()) plugins::appendCaptionShapes(captionShapes, params.value("text", std::string()));
+            const core::Json captionParams = core::Json::parse(c.paramsJson, nullptr, false);
+            if (captionParams.is_object()) plugins::appendCaptionShapes(captionShapes, captionParams.value("text", std::string()));
         }
         // Zoom: the part of the canvas on screen fills the frame, callouts included.
         QRectF canvasRect(0, 0, width, height);
