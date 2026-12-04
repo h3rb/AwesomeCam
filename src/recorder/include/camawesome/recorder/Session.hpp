@@ -2,10 +2,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "camawesome/capture/Audio.hpp"
+#include "camawesome/capture/Camera.hpp"
 #include "camawesome/capture/Capture.hpp"
+#include "camawesome/capture/FrameStats.hpp"
+#include "camawesome/media/Recording.hpp"
+#include "camawesome/media/VideoEncoder.hpp"
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -13,7 +19,8 @@
 namespace camawesome::recorder {
 
 struct SessionOptions {
-    std::string path;                 // output file; .mkv recommended (crash-safe, keeps track names)
+    std::string path;                 // output file; .mkv recommended (crash-safe, keeps track names).
+                                      // Empty: measure only, no file and no encoders (no audio then)
     bool screen = true;               // false: audio and webcam only
     capture::TargetKind target = capture::TargetKind::Display;
     int display = 0;
@@ -30,6 +37,46 @@ struct SessionOptions {
     int webcamHeight = 1080;
     double webcamFps = 30;
     bool recordInput = true;          // cursor and clicks to <path>.input.jsonl, for auto-zoom later
+
+    // Finer control, mostly for camawesome-cli capture. Defaults suit the app.
+    int width = 0;                    // screen track size; 0 = the captured area's
+    int height = 0;
+    std::int64_t bitrate = 0;         // bits per second; 0 = picked from size and fps
+    std::string convert = "auto";     // Linux VA-API colour conversion: auto or cpu
+    std::string audioCodec = "flac";
+    bool driftCorrection = true;
+    bool drawCursor = false;
+    std::string captureSession = "portal"; // Linux: portal or mutter (see capture::CaptureOptions)
+    bool allowDmaBuf = false;
+
+    std::string inputPath;            // cursor data file; empty = <path>.input.jsonl
+    double sourceHz = 0;              // the screen source's rate for pacing; 0 = the display's refresh
+    // Where screen frames come from; empty = capture::createScreenCapture(). For synthetic test sources.
+    std::function<std::unique_ptr<capture::ScreenCapture>()> screenSource;
+
+    // Observers, called on capture threads; keep them short. For measurements and logs.
+    std::function<void(std::int64_t timestampNs, bool kept)> onScreenFrame; // every delivered frame; kept = paced in
+    std::function<void(std::size_t track, const capture::AudioPacket&)> onAudioPacket;
+};
+
+// What a finished session did, in detail: for measurements (camawesome-cli capture) and logs.
+struct SessionReport {
+    capture::Rect area;               // what the screen track shows
+    double refreshHz = 0;             // the display's
+    capture::FrameStats::Summary screen;
+    media::EncoderStats screenEncoder;
+    double submitMsAverage = 0;       // time the screen encoder took to accept a frame
+    std::string cameraName;
+    capture::CameraMode cameraMode;
+    capture::CameraStats camera;
+    std::uint64_t cameraFrames = 0;
+    std::uint64_t cameraDropped = 0;
+    std::int64_t cameraFirstNs = -1;
+    std::int64_t cameraLastNs = -1;
+    media::EncoderStats cameraEncoder;
+    std::vector<media::AudioTrackStats> audio;
+    std::int64_t originNs = 0;
+    std::int64_t endNs = 0;
 };
 
 struct TrackStatus {
@@ -63,6 +110,8 @@ public:
     // Drains every encoder and closes the file. Safe to call twice.
     void stop();
     [[nodiscard]] SessionStatus status() const;
+    // Valid after stop().
+    [[nodiscard]] SessionReport report() const;
 
 private:
     struct Impl;

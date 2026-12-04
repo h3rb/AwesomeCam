@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Entergalactic LC
 # SPDX-License-Identifier: GPL-3.0-or-later
 add_executable(camawesome-cli main.cpp CaptureCommand.cpp RepairCommand.cpp)
-target_link_libraries(camawesome-cli PRIVATE CamAwesome::core CamAwesome::capture CamAwesome::media)
+target_link_libraries(camawesome-cli PRIVATE CamAwesome::core CamAwesome::capture CamAwesome::media CamAwesome::recorder)
 camawesome_set_warnings(camawesome-cli)
 if(WIN32)
     target_compile_definitions(camawesome-cli PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
