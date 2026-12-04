@@ -2,12 +2,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "RecorderController.hpp"
 
+#include "ProjectController.hpp"
+
 #include "camawesome/capture/Audio.hpp"
 #include "camawesome/capture/Camera.hpp"
 #include "camawesome/capture/Capture.hpp"
 #include "camawesome/recorder/Session.hpp"
 
 #include <QDateTime>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QDir>
 #include <QSettings>
 #include <QStandardPaths>
@@ -156,8 +160,60 @@ void RecorderController::finishStop()
     poll(); // final counts, after the encoders drained
     saving_ = false;
     recording_ = false;
-    setMessage(tr("Saved %1 (%2 s)").arg(QDir::toNativeSeparators(lastFile_)).arg(seconds_, 0, 'f', 1));
+    const bool failed = session_ && !session_->status().error.empty();
+    if (!failed) setMessage(tr("Saved %1 (%2 s)").arg(QDir::toNativeSeparators(lastFile_)).arg(seconds_, 0, 'f', 1));
     emit recordingChanged();
+    if (!failed && !lastFile_.isEmpty()) emit recordingFinished(lastFile_);
+}
+
+void RecorderController::setProject(ProjectController* project)
+{
+    if (project == project_) return;
+    if (project_ != nullptr || project == nullptr) return; // commands are registered once, on the first project
+    project_ = project;
+    core::CommandBus& bus = project->bus();
+    // record.* change no project state, so they are not undoable and leave the history alone.
+    bus.add({"record.start", "Start recording",
+             core::Json::parse(R"({"type":"object","properties":{
+                 "target":{"enum":["display","window","none"],"default":"display"},
+                 "display":{"type":"integer","minimum":0,"default":0},
+                 "region":{"type":"array","items":{"type":"integer"}},
+                 "window":{"type":"string"},
+                 "fps":{"type":"integer","minimum":1,"maximum":240,"default":60},
+                 "microphones":{"type":"array","items":{"type":"string"}},
+                 "systemAudio":{"type":"boolean","default":false},
+                 "camera":{"type":"string","default":""},
+                 "format":{"enum":["mkv","mp4"],"default":"mkv"}},
+                 "additionalProperties":false})"),
+             false},
+            [this](const core::Json& params) {
+                if (recording_ || saving_) throw std::runtime_error("already recording");
+                const QVariantMap config =
+                    QJsonDocument::fromJson(QByteArray::fromStdString(params.dump())).object().toVariantMap();
+                if (!start(config)) throw std::runtime_error(message_.toStdString());
+                core::CommandResult r;
+                r.value = {{"recording", true}};
+                return r;
+            });
+    bus.add({"record.stop", "Stop recording", core::Json::parse(R"({"type":"object","additionalProperties":false})"), false},
+            [this](const core::Json&) {
+                if (!recording_ || saving_) throw std::runtime_error("not recording");
+                stop();
+                core::CommandResult r;
+                r.value = {{"saving", true}}; // record.status reports the file once it is closed
+                return r;
+            });
+    bus.add({"record.status", "Recording status", core::Json::parse(R"({"type":"object","additionalProperties":false})"), false},
+            [this](const core::Json&) {
+                core::CommandResult r;
+                r.value = {{"recording", recording_},
+                           {"saving", saving_},
+                           {"seconds", seconds_},
+                           {"lastFile", lastFile_.toStdString()},
+                           {"message", message_.toStdString()}};
+                return r;
+            });
+    emit projectChanged();
 }
 
 void RecorderController::poll()

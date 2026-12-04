@@ -10,11 +10,21 @@ import CamAwesome
 Pane {
     id: page
     signal openInPreview(string path)
+    // Where finished recordings go, and whose command bus gets record.start / record.stop.
+    property ProjectController project: null
 
     padding: 16
     background: Rectangle { color: "#18181b" }
 
-    RecorderController { id: rec; objectName: "recorder" }
+    RecorderController {
+        id: rec
+        objectName: "recorder"
+        project: page.project
+        onRecordingFinished: path => {
+            if (addToTimelineBox.checked && page.project !== null && !page.project.hasMedia(path))
+                page.project.appendFile(path)
+        }
+    }
 
     function clock(seconds) {
         const s = Math.max(0, Math.floor(seconds))
@@ -53,6 +63,7 @@ Pane {
         category: "recorder"
         property alias countdown: countdownBox.checked
         property alias minimize: minimizeBox.checked
+        property alias addToTimeline: addToTimelineBox.checked
     }
 
     // Brings the window back once the file is closed, if it was minimized for the recording.
@@ -260,6 +271,9 @@ Pane {
                 CheckBox { id: countdownBox; text: qsTr("Count down 3, 2, 1"); checked: true }
                 CheckBox { id: minimizeBox; text: qsTr("Minimize this window until I stop") }
             }
+
+            Label { text: qsTr("When I stop") }
+            CheckBox { id: addToTimelineBox; text: qsTr("Add the recording to the end of the timeline"); checked: true }
 
             Label { text: qsTr("Save to") }
             RowLayout {
