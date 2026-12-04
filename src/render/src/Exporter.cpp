@@ -4,6 +4,7 @@
 #include "camawesome/render/Exporter.hpp"
 
 #include "camawesome/media/AudioReader.hpp"
+#include "camawesome/media/Limiter.hpp"
 #include "camawesome/media/FrameSource.hpp"
 #include "camawesome/media/Recording.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
@@ -209,6 +210,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     std::map<std::size_t, AudioState> audioStates;
     std::vector<Layer> layers;
     std::vector<float> mix;
+    media::Limiter limiter(kRate, kChannels); // clips summed over full scale are turned down, not clipped
     std::vector<float> part;
     ExportResult result;
     result.path = options.path;
@@ -314,6 +316,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
                     }
                 }
             }
+            limiter.process(mix.data(), n);
             for (float& v : mix) v = std::clamp(v, -1.0f, 1.0f);
             capture::AudioPacket p;
             p.samples = mix.data();

@@ -23,7 +23,7 @@ The editor needs to turn a timeline into a video file. The plan calls for a head
 
 ## Limits
 
-- Clips are summed with their volume and linear fades (`clip.set-audio`) and clamped; there is no limiter yet.
+- Clips are summed with their volume and linear fades (`clip.set-audio`), then a peak limiter (`media::Limiter`, ceiling -0.2 dBFS, 80 ms release) turns the mix down where it would clip. It has no look-ahead, so the first sample of a loud peak is turned down at once.
 - A mono file is spread to stereo at -3 dB per side (FFmpeg's default mix).
 - Callouts and other plugins aren't drawn in exports yet (the preview only draws them in the bench).
 - One export at a time.
