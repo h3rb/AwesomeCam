@@ -23,6 +23,7 @@ The editor needs to turn a timeline into a video file. The plan calls for a head
 
 ## Limits
 
-- No per-clip volume or fades yet: clips are summed at full level and clamped.
+- Clips are summed with their volume and linear fades (`clip.set-audio`) and clamped; there is no limiter yet.
+- A mono file is spread to stereo at -3 dB per side (FFmpeg's default mix).
 - Callouts and other plugins aren't drawn in exports yet (the preview only draws them in the bench).
 - One export at a time.
