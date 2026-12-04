@@ -10,7 +10,7 @@ FetchContent_Declare(Catch2
     FIND_PACKAGE_ARGS 3)
 FetchContent_MakeAvailable(Catch2)
 
-add_executable(camawesome_tests core/BuildInfoTest.cpp core/CommandBusTest.cpp core/TimelineTest.cpp capture/FrameStatsTest.cpp media/AudioSyncTest.cpp media/FrameSourceTest.cpp
+add_executable(camawesome_tests core/BuildInfoTest.cpp core/CommandBusTest.cpp core/TimelineTest.cpp core/JournalTest.cpp capture/FrameStatsTest.cpp media/AudioSyncTest.cpp media/FrameSourceTest.cpp
     plugins/PluginTest.cpp)
 target_link_libraries(camawesome_tests PRIVATE CamAwesome::core CamAwesome::capture CamAwesome::media CamAwesome::plugins
     Catch2::Catch2WithMain)

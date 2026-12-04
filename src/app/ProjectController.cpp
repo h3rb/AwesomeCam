@@ -2,13 +2,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ProjectController.hpp"
 
+#include "PortableMode.hpp"
+
 #include "camawesome/media/VideoDecoder.hpp"
 
+#include <QCoreApplication>
+#include <QDateTime>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLockFile>
 #include <QSaveFile>
+#include <QStandardPaths>
 
 #include <cmath>
 #include <exception>
@@ -53,10 +60,118 @@ ProjectController::Probe probeWithFfmpeg(const QString& path)
 ProjectController::ProjectController(QObject* parent) : QObject(parent), prober_(probeWithFfmpeg)
 {
     core::addTimelineCommands(bus_, project_);
-    bus_.setObserver([this](const std::string&, const std::string&, const core::Json&) {
+    bus_.setObserver([this](const std::string& kind, const std::string& name, const core::Json& params) {
+        if (!bus_.undoable(name)) return; // queries and record.* change nothing in the project
+        if (!replaying_) journal_.append(kind, name, params);
         modified_ = true;
         emit changed();
     });
+
+    // Journals live with the settings: in the portable data folder, or the user's app data.
+    const QString portable = portableRoot();
+    autosaveDir_ = (portable.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) : portable + QStringLiteral("/data")) +
+                   QStringLiteral("/autosave");
+    QDir().mkpath(autosaveDir_);
+    journalPath_ = QDir(autosaveDir_).filePath(QStringLiteral("session-%1-%2.journal")
+                                                   .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss")))
+                                                   .arg(QCoreApplication::applicationPid()));
+    lock_ = std::make_unique<QLockFile>(journalPath_ + QStringLiteral(".lock"));
+    lock_->setStaleLockTime(0); // only a lock whose process is gone is stale, however old
+    if (!lock_->tryLock(0)) qWarning("autosave: cannot lock %s", qPrintable(journalPath_));
+    scanRecoverable();
+    restartJournal();
+}
+
+ProjectController::~ProjectController()
+{
+    journal_.close(true); // a clean exit leaves nothing to recover
+    if (lock_) lock_->unlock();
+}
+
+void ProjectController::restartJournal()
+{
+    try {
+        journal_.start(journalPath_.toStdWString(), project_.toJson(),
+                       {{"file", filePath_.toStdString()},
+                        {"pid", QCoreApplication::applicationPid()},
+                        {"started", QDateTime::currentDateTime().toString(Qt::ISODate).toStdString()}});
+    } catch (const std::exception& e) {
+        qWarning("autosave: %s", e.what());
+    }
+}
+
+void ProjectController::scanRecoverable()
+{
+    QVariantList found;
+    const QDir dir(autosaveDir_);
+    for (const QFileInfo& fi : dir.entryInfoList({QStringLiteral("*.journal")}, QDir::Files, QDir::Time)) {
+        const QString path = fi.absoluteFilePath();
+        if (path == QFileInfo(journalPath_).absoluteFilePath()) continue;
+        QLockFile owner(path + QStringLiteral(".lock"));
+        owner.setStaleLockTime(0);
+        if (!owner.tryLock(0)) continue; // its run is still going
+        owner.unlock();
+        try {
+            const auto summary = core::Journal::peek(path.toStdWString());
+            if (summary.entries == 0) { // nothing changed after the last save: nothing to recover
+                QFile::remove(path);
+                continue;
+            }
+            found.append(QVariantMap{{QStringLiteral("path"), path},
+                                     {QStringLiteral("file"), QString::fromStdString(summary.meta.value("file", std::string()))},
+                                     {QStringLiteral("entries"), static_cast<qulonglong>(summary.entries)},
+                                     {QStringLiteral("modified"), fi.lastModified()}});
+        } catch (const std::exception& e) {
+            qWarning("autosave: skipping %s: %s", qPrintable(path), e.what());
+        }
+    }
+    recoverable_ = found;
+    emit recoverableChanged();
+}
+
+bool ProjectController::recover(const QString& journal)
+{
+    core::Journal::Replayed r;
+    replaying_ = true;
+    try {
+        r = core::Journal::replay(journal.toStdWString(), project_, bus_);
+    } catch (const std::exception& e) {
+        replaying_ = false;
+        setError(tr("Could not recover %1: %2").arg(QFileInfo(journal).fileName(), QString::fromUtf8(e.what())));
+        return false;
+    }
+    replaying_ = false;
+    filePath_ = QString::fromStdString(r.meta.value("file", std::string()));
+    modified_ = true;
+    // Carry on in the recovered journal, so a second crash keeps both sessions' changes and history. If
+    // part of it could not be replayed, start afresh from what was recovered instead.
+    journal_.close(true);
+    bool resumed = false;
+    if (r.skipped == 0 && QFile::rename(journal, journalPath_)) {
+        try {
+            journal_.resume(journalPath_.toStdWString());
+            resumed = true;
+        } catch (const std::exception& e) {
+            qWarning("autosave: %s", e.what());
+        }
+    }
+    if (!resumed) {
+        bus_.clearHistory();
+        restartJournal();
+    }
+    QFile::remove(journal);
+    QFile::remove(journal + QStringLiteral(".lock"));
+    setError(r.skipped == 0 ? QString() : tr("Recovered %1 change(s); %2 could not be replayed.").arg(r.applied).arg(r.skipped));
+    emit changed();
+    scanRecoverable();
+    return true;
+}
+
+void ProjectController::discardRecovery(const QString& journal)
+{
+    QFile::remove(journal);
+    QFile::remove(journal + QStringLiteral(".lock"));
+    scanRecoverable();
 }
 
 QVariantList ProjectController::clips() const
@@ -260,6 +375,7 @@ void ProjectController::newProject()
     bus_.clearHistory();
     modified_ = false;
     filePath_.clear();
+    restartJournal();
     setError({});
     emit changed();
 }
@@ -279,6 +395,7 @@ bool ProjectController::save(const QString& path)
     }
     modified_ = false;
     filePath_ = path;
+    restartJournal();
     setError({});
     emit changed();
     return true;
@@ -301,6 +418,7 @@ bool ProjectController::load(const QString& path)
     bus_.clearHistory();
     modified_ = false;
     filePath_ = path;
+    restartJournal();
     setError({});
     emit changed();
     return true;
