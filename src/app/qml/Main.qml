@@ -350,10 +350,23 @@ ApplicationWindow {
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Add a caption at the playhead, 3 s long (T)")
                     }
+                    // No speech model yet: offer the base English one (the button below needs one).
+                    ToolButton {
+                        objectName: "speechModelButton"
+                        text: project.modelDownloading ? qsTr("Downloading speech model %1% (stop)").arg(project.modelProgress)
+                                                       : qsTr("Get speech model (142 MB)")
+                        visible: project.transcribeAvailable && project.speechModel === ""
+                                 && (project.modelDownloading || window.selectedSound !== null)
+                        onClicked: project.modelDownloading ? project.run("speech.download-cancel")
+                                                            : project.run("speech.download", { name: "base.en" })
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Download whisper's base English model once, to transcribe speech on this computer")
+                    }
                     ToolButton {
                         objectName: "transcribeButton"
                         text: project.transcribing ? qsTr("Transcribing %1% (stop)").arg(project.transcribeProgress) : qsTr("Transcribe")
-                        visible: project.transcribeAvailable && (project.transcribing || window.selectedSound !== null)
+                        visible: project.transcribeAvailable && project.speechModel !== ""
+                                 && (project.transcribing || window.selectedSound !== null)
                         onClicked: project.transcribing ? project.run("captions.transcribe-cancel")
                                                         : project.run("captions.transcribe", { clip: window.selectedSound.id })
                         ToolTip.visible: hovered
