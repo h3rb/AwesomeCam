@@ -131,6 +131,10 @@ ProjectController::ProjectController(QObject* parent) : QObject(parent), prober_
         emit waveformsChanged();
     });
     connect(&transcription_, &Transcription::changed, this, &ProjectController::transcribeChanged);
+    connect(&speechModels_, &SpeechModels::changed, this, &ProjectController::speechChanged);
+    connect(&speechModels_, &SpeechModels::finished, this, [this](bool ok) {
+        setError(ok ? QString() : tr("Speech model download failed: %1").arg(speechModels_.lastError()));
+    });
 }
 
 // Commands that need the app (FFmpeg probing, files on disk): for agents, the CLI and the socket. None is
@@ -338,6 +342,47 @@ void ProjectController::addProjectCommands()
                  transcription_.cancel();
                  core::CommandResult r;
                  r.value = {{"running", transcription_.running()}};
+                 return r;
+             });
+    bus_.add({"speech.models", "The speech models offered for transcription, and which are installed",
+              schema(R"({"type":"object","properties":{"folder":{"type":"string"}},"additionalProperties":false})"), false},
+             [this](const core::Json& a) {
+                 core::CommandResult r;
+                 r.value = {{"models", toJson(QVariantMap{{QStringLiteral("m"), speechModels_.list(QString::fromStdString(a.value("folder", std::string())))}})["m"]},
+                            {"folder", SpeechModels::downloadFolder().toStdString()},
+                            {"using", Transcription::findModel({}).toStdString()}};
+                 return r;
+             });
+    bus_.add({"speech.download", "Download a speech model (see speech.models) in the background; see speech.download-status",
+              schema(R"({"type":"object","properties":{"name":{"type":"string"},"folder":{"type":"string"}},
+                         "required":["name"],"additionalProperties":false})"),
+              false},
+             [this](const core::Json& a) {
+                 QString why;
+                 if (!speechModels_.download(QString::fromStdString(a["name"].get<std::string>()),
+                                             QString::fromStdString(a.value("folder", std::string())), &why)) {
+                     throw std::runtime_error(why.toStdString());
+                 }
+                 core::CommandResult r;
+                 r.value = {{"started", true}, {"path", speechModels_.lastPath().toStdString()}};
+                 return r;
+             });
+    bus_.add({"speech.download-status", "How the last speech.download is going: {running, name, progress, path, error}",
+              schema(R"({"type":"object","additionalProperties":false})"), false},
+             [this](const core::Json&) {
+                 core::CommandResult r;
+                 r.value = {{"running", speechModels_.running()},
+                            {"name", speechModels_.current().toStdString()},
+                            {"progress", speechModels_.progress()},
+                            {"path", speechModels_.lastPath().toStdString()},
+                            {"error", speechModels_.lastError().toStdString()}};
+                 return r;
+             });
+    bus_.add({"speech.download-cancel", "Stop the speech model download", schema(R"({"type":"object","additionalProperties":false})"), false},
+             [this](const core::Json&) {
+                 speechModels_.cancel();
+                 core::CommandResult r;
+                 r.value = {{"running", speechModels_.running()}};
                  return r;
              });
     bus_.add({"captions.save", "Write the captions to a SubRip (.srt) file",
