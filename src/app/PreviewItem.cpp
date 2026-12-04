@@ -342,10 +342,10 @@ void PreviewItem::setCursors(const QVariantList& cursors)
     const auto ns = [](const QVariant& v) { return static_cast<std::int64_t>(std::llround(v.toDouble() * 1e9)); };
     for (const QVariant& v : cursors) {
         const QVariantMap m = v.toMap();
-        const QString log = m.value(QStringLiteral("log")).toString();
-        auto [it, fresh] = cursorLogs_.try_emplace(log);
+        const QString logPath = m.value(QStringLiteral("log")).toString();
+        auto [it, fresh] = cursorLogs_.try_emplace(logPath);
         if (fresh) {
-            QFile f(log);
+            QFile f(logPath);
             try {
                 if (f.open(QIODevice::ReadOnly)) it->second = std::make_shared<const core::CursorPath>(core::parseCursorPath(f.readAll().toStdString()));
             } catch (const std::exception&) {
