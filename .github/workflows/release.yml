@@ -47,7 +47,7 @@ jobs:
         run: choco install nsis --no-progress -y
       - name: Package
         shell: pwsh
-        run: scripts/package-windows.ps1 -Channel github -VersionSuffix "${{ needs.version.outputs.suffix }}"
+        run: scripts/package-windows.ps1 -Channel github -VersionSuffix "${{ needs.version.outputs.suffix }}" -NoTestCopy
       # Signing step goes here once a certificate exists. Unsigned builds trigger SmartScreen.
       - uses: actions/upload-artifact@v4
         with:
