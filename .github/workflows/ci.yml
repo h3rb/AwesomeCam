@@ -23,10 +23,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Two of the three also build whisper.cpp (decision 0026), so the speech-to-text code compiles and
+          # its tests run with the real library, not only the stub.
           - os: windows-2022
             preset: windows-msvc-release
+            options: -DCAMAWESOME_WITH_WHISPER=ON
           - os: ubuntu-24.04
             preset: linux-clang-release
+            options: -DCAMAWESOME_WITH_WHISPER=ON
           - os: ubuntu-24.04
             preset: linux-gcc-debug
     steps:
@@ -50,7 +54,7 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
 
       - name: Configure
-        run: cmake --preset ${{ matrix.preset }} -DCAMAWESOME_WARNINGS_AS_ERRORS=ON
+        run: cmake --preset ${{ matrix.preset }} -DCAMAWESOME_WARNINGS_AS_ERRORS=ON ${{ matrix.options }}
 
       - name: Build
         run: cmake --build --preset ${{ matrix.preset }}
