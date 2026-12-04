@@ -220,6 +220,42 @@ Rectangle {
                             trackOffset = 0
                         }
 
+                        // The clip's sound as a loudness outline. Only the part on screen is drawn, so a long clip
+                        // zoomed in stays a small canvas.
+                        Canvas {
+                            id: wave
+                            objectName: "clipWaveform"
+                            readonly property real shownFrom: Math.max(0, strip.header - clip.x)
+                            readonly property real shownTo: Math.min(clip.width, strip.width - clip.x)
+                            readonly property bool wanted: !clip.callout && clip.modelData.audio === true && shownTo - shownFrom > 2
+                            readonly property var peaks: {
+                                strip.project.waveformVersion // asks again when a waveform is ready
+                                if (!wanted) return []
+                                const from = clip.modelData.in + shownFrom / strip.pxPerSecond
+                                const to = clip.modelData.in + shownTo / strip.pxPerSecond
+                                return strip.project.peaks(clip.modelData.media, from, to, Math.max(1, Math.ceil((shownTo - shownFrom) / 2)))
+                            }
+                            x: shownFrom
+                            y: 2
+                            width: Math.max(0, shownTo - shownFrom)
+                            height: parent.height - 4
+                            visible: wanted && peaks.length > 0
+                            onPeaksChanged: requestPaint()
+                            onPaint: {
+                                const ctx = getContext("2d")
+                                ctx.reset()
+                                if (peaks.length === 0) return
+                                ctx.fillStyle = clip.selected ? "rgba(255,255,255,0.38)" : "rgba(255,255,255,0.26)"
+                                const mid = height / 2
+                                const w = width / peaks.length
+                                for (let i = 0; i < peaks.length; ++i) {
+                                    // A square root lifts quiet speech so it shows next to loud parts.
+                                    const h = Math.max(0.5, Math.sqrt(peaks[i]) * mid)
+                                    ctx.fillRect(i * w, mid - h, Math.max(1, w - 0.5), h * 2)
+                                }
+                            }
+                        }
+
                         Label {
                             anchors.fill: parent
                             anchors.leftMargin: 6
