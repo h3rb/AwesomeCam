@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
 // CLI stub. Will drive the command bus (see the dev plan, Architecture).
+#include "CallCommand.hpp"
 #include "CaptureCommand.hpp"
 #include "RepairCommand.hpp"
 #include "camawesome/core/BuildInfo.hpp"
@@ -20,6 +21,9 @@ int main(int argc, char** argv)
     if (arg == "capture") {
         return camawesome::cli::runCaptureCommand(argc, argv);
     }
+    if (arg == "call") {
+        return camawesome::cli::runCallCommand(argc, argv);
+    }
     if (arg == "repair") {
         return camawesome::cli::runRepairCommand(argc, argv);
     }
@@ -32,6 +36,7 @@ int main(int argc, char** argv)
     }
     std::cout << "Usage: camawesome-cli [--version] [--help]\n"
                  "       camawesome-cli capture --help\n"
-                 "       camawesome-cli repair IN [OUT]\n";
+                 "       camawesome-cli repair IN [OUT]\n"
+                 "       camawesome-cli call METHOD [PARAMS]   (a running app's agent socket; call --help)\n";
     return 0;
 }
