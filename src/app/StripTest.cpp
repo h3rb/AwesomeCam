@@ -30,10 +30,12 @@ struct Strip {
     double rowHeight = 0;
 
     double pxPerSecond() const { return item->property("pxPerSecond").toDouble(); }
+    double scroll() const { return item->property("scrollSeconds").toDouble(); }
+    double rowsTop() const { return item->property("rowsTop").toDouble(); }
     // Scene position of time `t` on track row `row`, in the middle of the row.
     QPointF at(double t, int row) const
     {
-        return item->mapToScene(QPointF(header + t * pxPerSecond(), 4 + row * rowHeight + rowHeight / 2));
+        return item->mapToScene(QPointF(header + (t - scroll()) * pxPerSecond(), rowsTop() + row * rowHeight + rowHeight / 2));
     }
 };
 
@@ -139,6 +141,24 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
         check("drag onto an empty track: moved", clipAt(1, 0).value(QStringLiteral("start")).toDouble() == 0.0 &&
                                                      project->tracks().value(0).toMap().value(QStringLiteral("clips")).toList().size() == 1);
     });
+    auto fitPx = std::make_shared<double>(0);
+    steps->push_back([=] {
+        *fitPx = strip->pxPerSecond();
+        item->setProperty("zoom", 4.0);
+        item->setProperty("scrollSeconds", 10.0);
+        click(w, strip->at(14.0, 0)); // the second half (13 s to 23 s), with 10 s scrolled out of view
+        check("zoom 4x, scrolled to 10 s: a click still hits the clip under it",
+              std::abs(strip->pxPerSecond() - 4 * *fitPx) < 1e-6 &&
+                  item->property("selectedClip").toString() == clipAt(0, 0).value(QStringLiteral("id")).toString());
+    });
+    steps->push_back([=] {
+        drag(w, strip->at(16.0, 0), strip->at(17.0, 0)); // 1 s right, at 4x
+        check("drag 1 s right while zoomed", std::abs(clipAt(0, 0).value(QStringLiteral("start")).toDouble() - 14.0) < 0.02);
+    });
+    steps->push_back([=] {
+        QMetaObject::invokeMethod(item, "zoomToFit");
+        check("zoom to fit", item->property("zoom").toDouble() == 1.0 && strip->scroll() == 0.0);
+    });
     steps->push_back([=] {
         if (!grabFile.isEmpty()) w->grabWindow().save(grabFile); // the edited timeline, before undoing it
     });
@@ -148,7 +168,7 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
             project->undo();
             ++undone;
         }
-        check("undo everything, back to an empty project", undone == 6 && project->tracks().isEmpty());
+        check("undo everything, back to an empty project", undone == 7 && project->tracks().isEmpty());
     });
     steps->push_back([=] {
         std::printf("%s\n", *failures == 0 ? "strip test passed" : "strip test FAILED");
