@@ -65,6 +65,10 @@ public:
     // sets error if any file could not be read (the ones that could are still added).
     Q_INVOKABLE bool addFiles(const QStringList& paths);
     Q_INVOKABLE bool addUrls(const QList<QUrl>& urls);
+    // Puts a file at the end of the first video track (a new "Screen" track if there is none): where
+    // a finished recording goes. One undo step. Returns the new clip's id, or "" (and sets error).
+    Q_INVOKABLE QString appendFile(const QString& path);
+    Q_INVOKABLE bool hasMedia(const QString& path) const;
     // Splits whichever clips run under `seconds`: one undo step.
     Q_INVOKABLE bool splitAt(double seconds);
     Q_INVOKABLE void newProject();
