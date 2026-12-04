@@ -58,6 +58,17 @@ ApplicationWindow {
         nameFilters: [qsTr("CamAwesome projects (*.camawesome)")]
         onAccepted: project.saveUrl(selectedFile)
     }
+    // S: the selected clip if there is one, else every clip under the playhead.
+    function splitClips() {
+        if (timeline.selectedClip !== "")
+            project.run("clip.split", { clip: timeline.selectedClip, at: preview.position })
+        else
+            project.splitAt(preview.position)
+    }
+    function deleteSelected() {
+        if (timeline.selectedClip === "") return
+        if (project.run("clip.delete", { clip: timeline.selectedClip }) !== undefined) timeline.selectedClip = ""
+    }
     function saveProject() {
         if (project.filePath !== "") project.save(project.filePath)
         else saveDialog.open()
@@ -100,7 +111,7 @@ ApplicationWindow {
                 RowLayout {
                     anchors.fill: parent
                     spacing: 4
-                    ToolButton { text: qsTr("New"); onClicked: project.newProject() }
+                    ToolButton { text: qsTr("New"); onClicked: { timeline.selectedClip = ""; project.newProject() } }
                     ToolButton { text: qsTr("Open…"); onClicked: openDialog.open() }
                     ToolButton { text: qsTr("Save"); onClicked: window.saveProject() }
                     ToolButton { text: qsTr("Save as…"); onClicked: saveDialog.open() }
@@ -109,9 +120,17 @@ ApplicationWindow {
                     ToolButton {
                         text: qsTr("Split")
                         enabled: project.duration > 0
-                        onClicked: project.splitAt(preview.position)
+                        onClicked: window.splitClips()
                         ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Split the clips under the playhead (S)")
+                        ToolTip.text: timeline.selectedClip !== "" ? qsTr("Split the selected clip at the playhead (S)")
+                                                                   : qsTr("Split the clips under the playhead (S)")
+                    }
+                    ToolButton {
+                        text: qsTr("Delete")
+                        enabled: timeline.selectedClip !== ""
+                        onClicked: window.deleteSelected()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Delete the selected clip (Delete)")
                     }
                     ToolSeparator {}
                     ToolButton {
@@ -156,6 +175,8 @@ ApplicationWindow {
             }
 
             TimelineStrip {
+                id: timeline
+                objectName: "timeline"
                 Layout.fillWidth: true
                 project: project
                 position: preview.position
@@ -212,7 +233,9 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Space"; onActivated: preview.playing ? preview.pause() : preview.play() }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Right"; onActivated: preview.stepFrames(1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Left"; onActivated: preview.stepFrames(-1) }
-    Shortcut { enabled: tabs.currentIndex === 1; sequence: "S"; onActivated: project.splitAt(preview.position) }
+    Shortcut { enabled: tabs.currentIndex === 1; sequence: "S"; onActivated: window.splitClips() }
+    Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.Delete, "Backspace"]; onActivated: window.deleteSelected() }
+    Shortcut { enabled: tabs.currentIndex === 1; sequence: "Escape"; onActivated: timeline.selectedClip = "" }
     Shortcut { sequences: [StandardKey.Undo]; onActivated: project.undo() }
     Shortcut { sequences: [StandardKey.Redo, "Ctrl+Y"]; onActivated: project.redo() }
     Shortcut { sequences: [StandardKey.Save]; onActivated: window.saveProject() }

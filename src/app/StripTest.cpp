@@ -1,0 +1,168 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "StripTest.hpp"
+
+#include "PreviewItem.hpp"
+#include "ProjectController.hpp"
+
+#include <QCoreApplication>
+#include <QGuiApplication>
+#include <QMouseEvent>
+#include <QPointer>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QStyleHints>
+#include <QTimer>
+
+#include <cmath>
+#include <cstdio>
+#include <functional>
+#include <memory>
+#include <vector>
+
+namespace camawesome::app {
+
+namespace {
+
+struct Strip {
+    QQuickItem* item = nullptr;
+    double header = 0;
+    double rowHeight = 0;
+
+    double pxPerSecond() const { return item->property("pxPerSecond").toDouble(); }
+    // Scene position of time `t` on track row `row`, in the middle of the row.
+    QPointF at(double t, int row) const
+    {
+        return item->mapToScene(QPointF(header + t * pxPerSecond(), 4 + row * rowHeight + rowHeight / 2));
+    }
+};
+
+void send(QQuickWindow* w, QEvent::Type type, QPointF pos, Qt::MouseButtons buttons)
+{
+    QMouseEvent e(type, pos, w->mapToGlobal(pos), type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, buttons, Qt::NoModifier);
+    QCoreApplication::sendEvent(w, &e);
+    QCoreApplication::processEvents();
+}
+
+void click(QQuickWindow* w, QPointF pos)
+{
+    send(w, QEvent::MouseButtonPress, pos, Qt::LeftButton);
+    send(w, QEvent::MouseButtonRelease, pos, Qt::NoButton);
+}
+
+void drag(QQuickWindow* w, QPointF from, QPointF to)
+{
+    send(w, QEvent::MouseButtonPress, from, Qt::LeftButton);
+    const int steps = 12;
+    for (int i = 1; i <= steps; ++i) send(w, QEvent::MouseMove, from + (to - from) * i / steps, Qt::LeftButton);
+    send(w, QEvent::MouseButtonRelease, to, Qt::NoButton);
+}
+
+QString describe(const ProjectController& p)
+{
+    QStringList tracks;
+    for (const QVariant& tv : p.tracks()) {
+        QStringList clips;
+        for (const QVariant& cv : tv.toMap().value(QStringLiteral("clips")).toList()) {
+            const auto c = cv.toMap();
+            const double s = c.value(QStringLiteral("start")).toDouble();
+            clips << QStringLiteral("%1 %2-%3").arg(c.value(QStringLiteral("id")).toString()).arg(s, 0, 'f', 2).arg(s + c.value(QStringLiteral("duration")).toDouble(), 0, 'f', 2);
+        }
+        tracks << QStringLiteral("[%1]").arg(clips.join(QStringLiteral(", ")));
+    }
+    return tracks.join(QLatin1Char(' '));
+}
+
+} // namespace
+
+void startStripTest(QQuickWindow* window, const QString& grabFile)
+{
+    auto* project = window->findChild<ProjectController*>(QStringLiteral("project"));
+    auto* preview = window->findChild<PreviewItem*>(QStringLiteral("preview"));
+    auto* item = window->findChild<QQuickItem*>(QStringLiteral("timeline"));
+    QQuickItem* root = window->contentItem();
+    if (project == nullptr || preview == nullptr || item == nullptr || root == nullptr) {
+        std::fprintf(stderr, "strip test: the window has no project, preview or timeline\n");
+        QCoreApplication::exit(1);
+        return;
+    }
+    auto strip = std::make_shared<Strip>(Strip{item, item->property("header").toDouble(), item->property("rowHeight").toDouble()});
+    auto failures = std::make_shared<int>(0);
+    QPointer<QQuickWindow> w(window);
+    QObject* rootObject = window; // the ApplicationWindow: splitClips() and deleteSelected() live there
+
+    const auto check = [project, failures](const char* step, bool ok) {
+        if (!ok) ++*failures;
+        std::printf("%-34s %s  %s%s%s\n", step, ok ? "ok    " : "FAILED", describe(*project).toUtf8().constData(),
+                    project->error().isEmpty() ? "" : "  error: ", project->error().toUtf8().constData());
+        std::fflush(stdout);
+    };
+    const auto clipAt = [project](int track, int index) {
+        const auto clips = project->tracks().value(track).toMap().value(QStringLiteral("clips")).toList();
+        return clips.value(index).toMap();
+    };
+
+    // Each step runs on its own timer tick so the scene can lay out after the previous change.
+    using Step = std::function<void()>;
+    auto steps = std::make_shared<std::vector<Step>>();
+    steps->push_back([=] { check("two files, one per track", project->tracks().size() == 2); });
+    steps->push_back([=] {
+        preview->seek(10.0);
+        click(w, strip->at(5.0, 0));
+        check("click track 1's clip: selected", item->property("selectedClip").toString() == clipAt(0, 0).value(QStringLiteral("id")).toString());
+    });
+    steps->push_back([=] {
+        QMetaObject::invokeMethod(rootObject, "splitClips");
+        check("S splits only the selected clip", clipAt(0, 1).value(QStringLiteral("start")).toDouble() == 10.0 &&
+                                                       project->tracks().value(1).toMap().value(QStringLiteral("clips")).toList().size() == 1);
+    });
+    steps->push_back([=] {
+        drag(w, strip->at(10.0, 0) - QPointF(2, 0), strip->at(8.0, 0)); // the first half's right edge, 2 s left
+        check("drag the right edge: trimmed to 8 s", std::abs(clipAt(0, 0).value(QStringLiteral("duration")).toDouble() - 8.0) < 0.15); // grabbed 2 px inside the edge
+    });
+    steps->push_back([=] {
+        drag(w, strip->at(20.0, 0), strip->at(23.0, 0)); // the second half, 3 s right
+        check("drag the second half 3 s right", std::abs(clipAt(0, 1).value(QStringLiteral("start")).toDouble() - 13.0) < 0.05);
+    });
+    steps->push_back([=] {
+        drag(w, strip->at(4.0, 0), strip->at(4.0, 1)); // down onto track 2, where it would overlap
+        check("drag onto an occupied track: refused", !project->error().isEmpty() && !clipAt(0, 0).isEmpty());
+    });
+    steps->push_back([=] {
+        click(w, strip->at(25.0, 1));
+        QMetaObject::invokeMethod(rootObject, "deleteSelected");
+        check("select track 2's clip and delete it", project->tracks().value(1).toMap().value(QStringLiteral("clips")).toList().isEmpty() &&
+                                                         item->property("selectedClip").toString().isEmpty());
+    });
+    steps->push_back([=] {
+        drag(w, strip->at(4.0, 0), strip->at(4.0, 1)); // the first half down onto the now empty track 2
+        check("drag onto an empty track: moved", clipAt(1, 0).value(QStringLiteral("start")).toDouble() == 0.0 &&
+                                                     project->tracks().value(0).toMap().value(QStringLiteral("clips")).toList().size() == 1);
+    });
+    steps->push_back([=] {
+        if (!grabFile.isEmpty()) w->grabWindow().save(grabFile); // the edited timeline, before undoing it
+    });
+    steps->push_back([=] {
+        int undone = 0;
+        while (project->canUndo()) {
+            project->undo();
+            ++undone;
+        }
+        check("undo everything, back to an empty project", undone == 6 && project->tracks().isEmpty());
+    });
+    steps->push_back([=] {
+        std::printf("%s\n", *failures == 0 ? "strip test passed" : "strip test FAILED");
+        std::fflush(stdout);
+        QCoreApplication::exit(*failures == 0 ? 0 : 1);
+    });
+
+    auto next = std::make_shared<std::function<void(std::size_t)>>();
+    *next = [steps, next, w](std::size_t i) {
+        if (w.isNull() || i >= steps->size()) return;
+        (*steps)[i]();
+        QTimer::singleShot(300, w, [next, i] { (*next)(i + 1); });
+    };
+    QTimer::singleShot(1200, window, [next] { (*next)(0); });
+}
+
+} // namespace camawesome::app
