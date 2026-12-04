@@ -6,6 +6,7 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Added
 
+- Portable Windows build: unzip `CamAwesome-<version>-windows-x64-portable.zip` anywhere and run `CamAwesome.exe`. Nothing is installed; settings stay in the folder's `data` subfolder, so it runs from a USB stick.
 - A notification-area icon that turns red while recording; its menu starts and stops recording.
 - Record counts down 3, 2, 1 first, and can minimize the window until you stop. Both are options on the Record tab.
 - Ctrl+Shift+R starts and stops recording from any application (Windows).

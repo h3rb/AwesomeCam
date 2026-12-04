@@ -6,6 +6,7 @@
 
 #include <QQuickRhiItem>
 #include <QStringList>
+#include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
 #include <chrono>
@@ -17,13 +18,18 @@
 
 namespace camawesome::app {
 
-// The timeline preview: up to four video tracks decoded on their own threads and composited on the GPU
-// (render/Compositor) inside the Qt Quick scene. Track 1 fills the canvas; tracks 2 to 4 sit on top as
-// picture-in-picture layers so blending and transforms are exercised.
+// The timeline preview: clips on up to four video tracks, each decoded on its own thread and composited
+// on the GPU (render/Compositor) inside the Qt Quick scene. Track 1 fills the canvas; tracks 2 to 4 sit
+// on top as picture-in-picture layers so blending and transforms are exercised.
+//
+// Set `clips` from the project (one entry per clip: {id, path, track, start, in, duration}, times in
+// seconds), or `sources` for whole files, one per track from 0 s. A clip shows [in, in + duration) of its
+// file at [start, start + duration) on the timeline; edits that keep a clip's id and path keep its decoder.
 class PreviewItem : public QQuickRhiItem {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(QStringList sources READ sources WRITE setSources NOTIFY sourcesChanged)
+    Q_PROPERTY(QVariantList clips READ clips WRITE setClips NOTIFY sourcesChanged)
     Q_PROPERTY(QString hardware READ hardware WRITE setHardware NOTIFY hardwareChanged)
     Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
     Q_PROPERTY(double position READ position NOTIFY positionChanged)
@@ -39,6 +45,8 @@ public:
 
     QStringList sources() const { return paths_; }
     void setSources(const QStringList& paths);
+    QVariantList clips() const { return clips_; }
+    void setClips(const QVariantList& clips);
     QString hardware() const { return hardware_; }
     void setHardware(const QString& hw);
     bool playing() const { return playing_; }
@@ -107,15 +115,30 @@ protected:
 
 private:
     friend class PreviewRenderer;
-    void openSources();
+    // Where a source sits on the timeline.
+    struct Placement {
+        QString key;            // clip id and path: a source is reused while both stay the same
+        int track = 0;          // drawing order and layout slot
+        std::int64_t startNs = 0;
+        std::int64_t inNs = 0;
+        std::int64_t durationNs = 0; // 0: to the end of the file
+        [[nodiscard]] std::int64_t endNs() const { return startNs + durationNs; }
+    };
+    void openSources(bool reuse);
     void onFrame();
+    // The time in source i's file for timeline time t, held to the clip's first or last frame outside it.
+    [[nodiscard]] std::int64_t sourceTime(std::size_t i, std::int64_t t) const;
+    [[nodiscard]] bool showing(std::size_t i, std::int64_t t) const;
 
+    static constexpr std::size_t kMaxSources = 8;
     QStringList paths_;
+    QVariantList clips_;
+    std::vector<Placement> placements_; // parallel to tracks_, sorted by track
     // Software by default: frame-threaded decoding reaches a seek target about four times faster than
     // D3D11VA with read-back (spike 4, decision 0012).
     QString hardware_ = QStringLiteral("software");
     QString status_;
-    std::vector<std::unique_ptr<media::FrameSource>> tracks_;
+    std::vector<std::unique_ptr<media::FrameSource>> tracks_; // one per clip (the bench calls them tracks)
     bool playing_ = false;
     std::int64_t basePosNs_ = 0;    // playhead at baseTime_ (or the paused position)
     Clock::time_point baseTime_{};

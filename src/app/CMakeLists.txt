@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Entergalactic LC
 # SPDX-License-Identifier: GPL-3.0-or-later
-qt_add_executable(camawesome WIN32 MACOSX_BUNDLE main.cpp PreviewBench.cpp PreviewBench.hpp)
+qt_add_executable(camawesome WIN32 MACOSX_BUNDLE main.cpp PortableMode.cpp PortableMode.hpp PreviewBench.cpp PreviewBench.hpp)
 
 if(WIN32)
     configure_file(camawesome.rc.in "${CMAKE_CURRENT_BINARY_DIR}/camawesome.rc" @ONLY)
@@ -10,8 +10,8 @@ endif()
 qt_add_qml_module(camawesome
     URI CamAwesome
     VERSION 1.0
-    QML_FILES qml/Main.qml qml/RecorderPage.qml qml/RegionPicker.qml qml/Countdown.qml
-    SOURCES GlobalShortcut.cpp GlobalShortcut.hpp RecordTray.cpp RecordTray.hpp PreviewItem.cpp PreviewItem.hpp RecorderController.cpp RecorderController.hpp)
+    QML_FILES qml/Main.qml qml/RecorderPage.qml qml/RegionPicker.qml qml/Countdown.qml qml/TimelineStrip.qml
+    SOURCES GlobalShortcut.cpp GlobalShortcut.hpp RecordTray.cpp RecordTray.hpp PreviewItem.cpp PreviewItem.hpp ProjectController.cpp ProjectController.hpp RecorderController.cpp RecorderController.hpp)
 
 target_link_libraries(camawesome PRIVATE CamAwesome::core CamAwesome::media CamAwesome::render CamAwesome::recorder
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2)
