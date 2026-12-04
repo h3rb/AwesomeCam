@@ -1,0 +1,56 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "camawesome/core/AutoZoom.hpp"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <stdexcept>
+
+using namespace camawesome::core;
+using Catch::Approx;
+
+TEST_CASE("an input log's left clicks come out in canvas units", "[core][autozoom]")
+{
+    const std::string log = R"({"format":"camawesome-input/0","originX":100,"originY":50,"width":2560,"height":1440}
+{"t":1000,"e":"move","x":200,"y":100}
+{"t":2000000,"e":"down","x":1380,"y":770,"b":1}
+{"t":2100000,"e":"up","x":1380,"y":770,"b":1}
+{"t":3000000,"e":"down","x":500,"y":500,"b":2}
+not json
+{"t":4000000,"e":"down","x":5000,"y":-10,"b":1}
+)";
+    const auto clicks = parseClicks(log);
+    REQUIRE(clicks.size() == 2); // the right click, the move and the junk line are skipped
+    CHECK(clicks[0].t == 2'000'000);
+    CHECK(clicks[0].x == Approx(960));
+    CHECK(clicks[0].y == Approx(540));
+    CHECK(clicks[1].x == 1920); // outside the area: on its edge
+    CHECK(clicks[1].y == 0);
+    CHECK_THROWS_AS(parseClicks("{\"format\":\"other\"}\n"), std::invalid_argument);
+}
+
+TEST_CASE("clicks close in time and place share a zoom; zooms never overlap", "[core][autozoom]")
+{
+    const std::vector<Click> clicks = {
+        {2'000'000, 400, 300},  // a group of three near each other
+        {3'000'000, 500, 320},
+        {4'500'000, 450, 380},
+        {6'000'000, 1600, 900}, // soon after, but far away: its own zoom, starting when the first ends
+        {20'000'000, 960, 540}, // much later: its own zoom
+    };
+    const auto zooms = planZooms(clicks);
+    REQUIRE(zooms.size() == 3);
+    CHECK(zooms[0].start == 1'300'000);
+    CHECK(zooms[0].end == 6'000'000);
+    CHECK(zooms[0].x == Approx(450));
+    CHECK(zooms[0].y == Approx(340));
+    CHECK(zooms[1].start == zooms[0].end);
+    CHECK(zooms[1].end == 7'500'000);
+    CHECK(zooms[1].x == 1600);
+    CHECK(zooms[2].start == 19'300'000);
+
+    // A zoom squeezed shorter than its eases is dropped.
+    const auto squeezed = planZooms({{2'000'000, 100, 100}, {2'600'000, 1800, 1000}});
+    CHECK(squeezed.size() == 1);
+}

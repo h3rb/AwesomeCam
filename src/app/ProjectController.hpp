@@ -91,6 +91,8 @@ public:
     Q_INVOKABLE QString appendFile(const QString& path);
     Q_INVOKABLE bool hasMedia(const QString& path) const;
     QVariantList missingMedia() const;
+    // Where a recording's cursor and clicks are saved (recorder::Session): next to the video.
+    static QString inputLogFor(const QString& mediaPath);
     // Points missing media at `path` (probed first), then finds any other missing files by name in the same
     // folder. One undo step. False, with error set, when the file is not usable.
     Q_INVOKABLE bool relink(const QString& mediaId, const QString& path);
