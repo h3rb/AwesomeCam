@@ -3,6 +3,7 @@
 // CLI stub. Will drive the command bus (see the dev plan, Architecture).
 #include "CallCommand.hpp"
 #include "CaptureCommand.hpp"
+#include "McpCommand.hpp"
 #include "RepairCommand.hpp"
 #include "camawesome/core/BuildInfo.hpp"
 
@@ -21,6 +22,9 @@ int main(int argc, char** argv)
     if (arg == "capture") {
         return camawesome::cli::runCaptureCommand(argc, argv);
     }
+    if (arg == "mcp") {
+        return camawesome::cli::runMcpCommand(argc, argv);
+    }
     if (arg == "call") {
         return camawesome::cli::runCallCommand(argc, argv);
     }
@@ -37,6 +41,7 @@ int main(int argc, char** argv)
     std::cout << "Usage: camawesome-cli [--version] [--help]\n"
                  "       camawesome-cli capture --help\n"
                  "       camawesome-cli repair IN [OUT]\n"
-                 "       camawesome-cli call METHOD [PARAMS]   (a running app's agent socket; call --help)\n";
+                 "       camawesome-cli call METHOD [PARAMS]   (a running app's agent socket; call --help)\n"
+                 "       camawesome-cli mcp                    (MCP server for AI agents; mcp --help)\n";
     return 0;
 }
