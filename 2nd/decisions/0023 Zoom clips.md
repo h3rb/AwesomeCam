@@ -15,6 +15,8 @@ Zoom-and-pan is the next milestone feature after callouts in the [dev plan](http
 - **The preview clips to its letterbox** with a scissor in the compositor and shape renderer, so a zoomed picture never spills into the bars.
 - **Editing**: a selected zoom shows the whole picture with its frame drawn over it; drag the frame to aim, set the scale on the toolbar.
 
+- **Auto zoom** (`core::planZooms`) reads the clicks a recording saved and adds ordinary zoom clips, so every automatic zoom can be moved, retimed, aimed or deleted by hand. Only left clicks count; a click group must fit in one view at the chosen scale, else it splits.
+
 ## Alternatives
 
 - **Keyframed transforms on each clip:** more general (the plan's graph editor), but a zoom of the whole picture is what screen recordings need first, and it would put the same zoom on every track by hand.
@@ -23,4 +25,5 @@ Zoom-and-pan is the next milestone feature after callouts in the [dev plan](http
 ## Limits
 
 - Linear zoom between "whole picture" and one view: two zooms back to back zoom out and in again rather than panning straight across.
+- Auto zoom assumes the recording fills the canvas (track 0); a picture-in-picture recording's clicks would aim at the wrong place.
 - Zoomed text in callouts is scaled up from its rasterised size, so it can look soft at high scales.
