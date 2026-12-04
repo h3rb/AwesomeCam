@@ -20,6 +20,7 @@ Unzip anywhere, including a USB stick, and run `CamAwesome.exe`. Nothing is inst
 - `portable.txt` beside it turns on portable mode (`src/app/PortableMode.cpp`): settings go to `data\settings\` and the QML cache to `data\cache\`. The app also honours a `portable.txt` next to `camawesome.exe`. Delete the file to use the user profile instead. If the folder is read-only, the app falls back to the user profile and says so on stderr.
 - Recordings go to the folder chosen on the Record tab (default: Videos), not into `data\`.
 - The window title ends in "(portable)" while portable mode is on.
+- `scripts/package-windows.ps1` also copies the ZIP to `build\portable-latest\` and unzips it into `build\portable-test-latest\` for review, keeping that folder's `data\` across rebuilds (`-NoTestCopy` skips both).
 - A single self-contained `.exe` is not offered: Qt and FFmpeg stay separate DLLs so users can replace them (LGPLv3).
 
 Rules:
