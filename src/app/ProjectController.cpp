@@ -4,6 +4,7 @@
 
 #include "PortableMode.hpp"
 
+#include "camawesome/core/AutoZoom.hpp"
 #include "camawesome/media/AudioReader.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
 
@@ -194,6 +195,59 @@ void ProjectController::addProjectCommands()
              [this](const core::Json&) {
                  newProject();
                  return core::CommandResult{};
+             });
+    bus_.add({"zoom.auto", "Add zooms where the recording under a clip was clicked (its .input.jsonl), as one undo step",
+              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"scale":{"type":"number","minimum":1.1,"maximum":8}},
+                         "required":["clip"],"additionalProperties":false})"),
+              false},
+             [this](const core::Json& a) {
+                 const std::string id = a["clip"].get<std::string>();
+                 const core::Clip* clip = nullptr;
+                 for (const auto& t : project_.tracks)
+                     for (const auto& c : t.clips)
+                         if (c.id == id) clip = &c;
+                 if (clip == nullptr) throw std::runtime_error("no clip " + id);
+                 const core::Media* m = project_.findMedia(clip->media);
+                 if (m == nullptr) throw std::runtime_error(id + " is not a recording");
+                 const QString logPath = inputLogFor(QString::fromStdString(m->path));
+                 QFile f(logPath);
+                 if (!f.open(QIODevice::ReadOnly)) throw std::runtime_error("no clicks saved with " + QFileInfo(logPath).fileName().toStdString());
+                 core::AutoZoomOptions o;
+                 if (a.contains("scale")) o.scale = a["scale"].get<double>();
+                 const core::Clip c = *clip;
+                 std::vector<core::Click> clicks;
+                 for (const core::Click& k : core::parseClicks(f.readAll().toStdString())) // throws for a bad log
+                     if (k.t >= c.in && k.t < c.in + c.duration) clicks.push_back(k);
+                 const core::Micros shift = c.start - c.in; // recording time to timeline time
+                 int added = 0, skipped = 0;
+                 core::Json ids = core::Json::array();
+                 bus_.beginGroup("Auto zoom");
+                 for (const core::PlannedZoom& z : core::planZooms(clicks, o)) {
+                     const core::Micros start = std::max(z.start + shift, c.start);
+                     const core::Micros end = std::min(z.end + shift, c.end());
+                     if (end - start < 500'000) {
+                         ++skipped;
+                         continue;
+                     }
+                     // Refused where a zoom is already there: that one stays.
+                     const QVariant r = run(QStringLiteral("zoom.add"), {{QStringLiteral("start"), seconds(start)},
+                                                                         {QStringLiteral("duration"), seconds(end - start)},
+                                                                         {QStringLiteral("scale"), o.scale},
+                                                                         {QStringLiteral("x"), std::round(z.x)},
+                                                                         {QStringLiteral("y"), std::round(z.y)},
+                                                                         {QStringLiteral("ease"), o.ease}});
+                     if (r.isValid()) {
+                         ++added;
+                         ids.push_back(r.toMap().value(QStringLiteral("id")).toString().toStdString());
+                     } else {
+                         ++skipped;
+                     }
+                 }
+                 bus_.endGroup();
+                 setError({});
+                 core::CommandResult r;
+                 r.value = {{"clicks", clicks.size()}, {"added", added}, {"skipped", skipped}, {"zooms", ids}};
+                 return r;
              });
     bus_.add({"project.missing-media", "List media whose file is not where the project says",
               schema(R"({"type":"object","additionalProperties":false})"), false},
@@ -391,6 +445,7 @@ QVariantList ProjectController::tracks() const
                                      {QStringLiteral("text"), QString::fromStdString(c.params.value("text", std::string()))},
                                      {QStringLiteral("media"), QString::fromStdString(c.media)},
                                      {QStringLiteral("audio"), m != nullptr && m->audio},
+                                     {QStringLiteral("clicks"), m != nullptr && QFileInfo::exists(inputLogFor(QString::fromStdString(m->path)))},
                                      {QStringLiteral("in"), seconds(c.in)},
                                      {QStringLiteral("volume"), c.volume},
                                      {QStringLiteral("fadeIn"), seconds(c.fadeIn)},
@@ -452,6 +507,11 @@ void ProjectController::redo()
     if (!bus_.canRedo()) return;
     bus_.redo();
     setError({});
+}
+
+QString ProjectController::inputLogFor(const QString& mediaPath)
+{
+    return mediaPath + QStringLiteral(".input.jsonl");
 }
 
 QVariantList ProjectController::missingMedia() const
