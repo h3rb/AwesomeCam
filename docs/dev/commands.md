@@ -106,7 +106,7 @@ The saved form is `Project::toJson()` (`"format": "camawesome-project/0"`). `Pro
 
 Local programs and AI agents can drive a running app through the same bus. It's off by default. Switch it on with the "Agents" button in the Preview toolbar (remembered) or with `camawesome --agent` (this run only, and the app prints `agent: Listening on …` to stderr). The app then listens on the local socket `camawesome-agent`: a named pipe on Windows, a Unix socket in the temp folder elsewhere. Only the signed-in user's processes can connect. If another CamAwesome already answers on that name, the second one doesn't listen and says so. Why: [decision 0019](../../2nd/decisions/0019%20Agent%20socket.md).
 
-The protocol is JSON-RPC 2.0, one request per line, answered one line per request (`core::rpc::handleLine`, `src/core/include/camawesome/core/Rpc.hpp`). The method is a command name, and `params` are its params. Requests run on the GUI thread one at a time, exactly as a click would, so they show up in the UI, the undo history and the autosave journal. Notifications (no `id`) and batches work. There are three extra methods: `commands.list` (each command's name, description, params schema and whether it is undoable), `undo` and `redo`.
+The protocol is JSON-RPC 2.0, one request per line, answered one line per request (`core::rpc::handleLine`, `src/core/include/camawesome/core/Rpc.hpp`). The method is a command name, and `params` are its params. Requests run on the GUI thread one at a time, exactly as a click would, so they show up in the UI, the undo history and the autosave journal. Notifications (no `id`) and batches work. There are three extra methods: `commands.list` (each command's `name`, `summary`, `params` schema and whether it is `undoable`), `undo` and `redo`.
 
 | `error.code` | Meaning | `error.data.code` |
 |---|---|---|
@@ -126,3 +126,14 @@ camawesome-cli call clip.split '{"clip":"c3","at":1.5}'
 camawesome-cli call undo
 camawesome-cli call record.start '{"target":"display","fps":60}'
 ```
+
+## MCP server
+
+`camawesome-cli mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout, so MCP clients such as Claude Code or Claude Desktop can drive a running CamAwesome. It turns each command from `commands.list` into a tool, with `.` and `-` replaced by `_` (`clip.split` becomes `clip_split`, `project.add-files` becomes `project_add_files`), plus `undo` and `redo`. The tool's input schema is the command's params schema. A tool call goes to the agent socket on a fresh connection, so the app can start or restart while the client stays connected. A refused command comes back as a tool result with `isError: true` and the bus's message, which the model can read and correct.
+
+```sh
+claude mcp add camawesome -- camawesome-cli mcp
+```
+
+The app has to be running with agents allowed (`--agent`, or "Agents" on). Until it is, `tools/list` fails with a message saying so.
+
