@@ -26,11 +26,7 @@ install(TARGETS camawesome
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 # FFmpeg is linked as shared libraries (LGPL): run with its DLLs next to the executable.
-if(WIN32 AND CAMAWESOME_WITH_FFMPEG AND FFMPEG_ROOT)
-    file(GLOB _ffmpeg_dlls "${FFMPEG_ROOT}/bin/*.dll")
-    add_custom_command(TARGET camawesome POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${_ffmpeg_dlls} "$<TARGET_FILE_DIR:camawesome>")
-endif()
+camawesome_copy_ffmpeg_dlls(camawesome)
 
 # Built-in plugins load from plugins/ next to the executable.
 add_custom_command(TARGET camawesome POST_BUILD
