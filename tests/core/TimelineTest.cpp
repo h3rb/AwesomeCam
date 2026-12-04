@@ -231,3 +231,26 @@ TEST_CASE("a clip's volume and fades are undoable, survive splits and round-trip
     CHECK(p.tracks[0].clips[0].volume == 1.0);
     CHECK(p.tracks[0].clips[0].fadeIn == 0);
 }
+
+TEST_CASE("media.relink points media at a moved file, if it is long enough for its clips", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "C:/old/take.mkv"}, {"duration", 10.0}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {})["id"].get<std::string>();
+    const std::string c = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 0.0}})["id"].get<std::string>();
+    bus.execute("clip.trim", {{"clip", c}, {"edge", "end"}, {"to", 8.0}});
+
+    CHECK(failure(bus, "media.relink", {{"media", m}, {"path", "D:/new/take.mkv"}, {"duration", 5.0}}).find("needs 8") != std::string::npos);
+    CHECK(p.media[0].path == "C:/old/take.mkv");
+    CHECK(failure(bus, "media.relink", {{"media", "m99"}, {"path", "x.mkv"}}).find("no media m99") != std::string::npos);
+
+    bus.execute("media.relink", {{"media", m}, {"path", "D:/new/take.mkv"}, {"duration", 9.0}, {"audio", true}});
+    CHECK(p.media[0].path == "D:/new/take.mkv");
+    CHECK(p.media[0].duration == 9'000'000);
+    CHECK(p.media[0].audio);
+    bus.undo();
+    CHECK(p.media[0].path == "C:/old/take.mkv");
+    CHECK(p.media[0].duration == 10'000'000);
+}

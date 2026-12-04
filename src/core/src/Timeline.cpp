@@ -228,6 +228,35 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 });
             });
 
+    bus.add({"media.relink", "Point media at another file (one that was moved or renamed); every clip using it follows",
+             schema(R"({"type":"object","properties":{"media":{"type":"string"},"path":{"type":"string","minLength":1},
+                        "duration":{"type":"number","minimum":0.001},"video":{"type":"boolean"},"audio":{"type":"boolean"}},
+                        "required":["media","path"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    const std::string id = a["media"].get<std::string>();
+                    auto m = std::find_if(p.media.begin(), p.media.end(), [&](const Media& x) { return x.id == id; });
+                    if (m == p.media.end()) refuse("no media " + id);
+                    if (a.contains("duration")) {
+                        // The new file must hold every part of the old one that a clip shows.
+                        const Micros duration = toMicros(a["duration"]);
+                        for (const auto& t : p.tracks) {
+                            for (const auto& c : t.clips) {
+                                if (c.media == id && c.in + c.duration > duration) {
+                                    refuse("the file is " + std::to_string(toSeconds(duration)) + " s long, but clip " + c.id + " needs " +
+                                           std::to_string(toSeconds(c.in + c.duration)) + " s");
+                                }
+                            }
+                        }
+                        m->duration = duration;
+                    }
+                    m->path = a["path"].get<std::string>();
+                    if (a.contains("video")) m->video = a["video"].get<bool>();
+                    if (a.contains("audio")) m->audio = a["audio"].get<bool>();
+                    return Json{{"id", m->id}, {"path", m->path}, {"duration", toSeconds(m->duration)}};
+                });
+            });
+
     bus.add({"track.add", "Add track",
              schema(R"({"type":"object","properties":{"kind":{"enum":["video","audio","overlay"],"default":"video"},
                         "name":{"type":"string","default":""},"at":{"type":"integer","minimum":0}},"additionalProperties":false})")},

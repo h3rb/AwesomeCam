@@ -16,8 +16,8 @@ A project file stored each media file's absolute path. Moving or copying a proje
 ## Alternatives
 
 - **Relative only:** breaks projects whose media sit elsewhere (a recordings folder) when the project file moves on its own.
-- **A relink dialog** for missing media: still worth adding for files that are found neither way, but it is not needed for the common case of a moved folder.
+- **Only a relink dialog** for missing media: it is there now for files found neither way, but a moved folder should not need it.
 
 ## Limits
 
-- Media found neither way still fails to open the project. A relink dialog is the follow-up.
+- Media found neither way opens as missing: a banner offers "Locate…", and the files found by name next to the one picked are relinked with it (`project.relink`, one undo step).
