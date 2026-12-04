@@ -124,6 +124,10 @@ ProjectController::ProjectController(QObject* parent) : QObject(parent), prober_
     scanRecoverable();
     restartJournal();
     addProjectCommands();
+    connect(&waveforms_, &Waveforms::ready, this, [this] {
+        ++waveformVersion_;
+        emit waveformsChanged();
+    });
 }
 
 // Commands that need the app (FFmpeg probing, files on disk): for agents, the CLI and the socket. None is
@@ -325,6 +329,13 @@ QVariantList ProjectController::overlays() const
     return out;
 }
 
+QVariantList ProjectController::peaks(const QString& mediaId, double from, double to, int count)
+{
+    const core::Media* m = project_.findMedia(mediaId.toStdString());
+    if (m == nullptr || !m->audio) return {};
+    return waveforms_.peaks(QString::fromStdString(m->path), seconds(m->duration), from, to, count);
+}
+
 QVariantList ProjectController::tracks() const
 {
     QVariantList out;
@@ -338,6 +349,9 @@ QVariantList ProjectController::tracks() const
                                                                   : m != nullptr ? QFileInfo(QString::fromStdString(m->path)).fileName() : QString()},
                                      {QStringLiteral("plugin"), QString::fromStdString(c.plugin)},
                                      {QStringLiteral("text"), QString::fromStdString(c.params.value("text", std::string()))},
+                                     {QStringLiteral("media"), QString::fromStdString(c.media)},
+                                     {QStringLiteral("audio"), m != nullptr && m->audio},
+                                     {QStringLiteral("in"), seconds(c.in)},
                                      {QStringLiteral("start"), seconds(c.start)},
                                      {QStringLiteral("duration"), seconds(c.duration)}});
         }
