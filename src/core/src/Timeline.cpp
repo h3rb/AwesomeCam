@@ -185,8 +185,12 @@ Project Project::fromJson(const Json& j)
             t.kind = tj.value("kind", std::string("video"));
             t.name = tj.value("name", std::string());
             for (const auto& c : tj.at("clips")) {
-                Clip clip{c.at("id").get<std::string>(), c.value("media", std::string()), toMicros(c.at("start")),
-                          toMicros(c.at("in")), toMicros(c.at("duration"))};
+                Clip clip;
+                clip.id = c.at("id").get<std::string>();
+                clip.media = c.value("media", std::string());
+                clip.start = toMicros(c.at("start"));
+                clip.in = toMicros(c.at("in"));
+                clip.duration = toMicros(c.at("duration"));
                 clip.plugin = c.value("plugin", std::string());
                 if (clip.plugin.empty() && p.findMedia(clip.media) == nullptr) {
                     throw std::invalid_argument("clip " + clip.id + " uses unknown media " + clip.media);
