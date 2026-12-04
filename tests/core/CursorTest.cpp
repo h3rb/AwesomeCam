@@ -1,0 +1,94 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "camawesome/core/Cursor.hpp"
+#include "camawesome/plugins/CursorShapes.hpp"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <stdexcept>
+
+using namespace camawesome::core;
+using Catch::Approx;
+
+namespace {
+
+// A 2560x1440 capture: the cursor rests at the centre, jumps right at 1 s, and clicks there at 1.5 s.
+const char* const kLog = R"({"format":"camawesome-input/0","originX":0,"originY":0,"width":2560,"height":1440}
+{"t":100000,"e":"move","x":1280,"y":720}
+{"t":1000000,"e":"move","x":2560,"y":720}
+{"t":1500000,"e":"down","x":2560,"y":720,"b":1}
+{"t":1580000,"e":"up","x":2560,"y":720,"b":1}
+{"t":1700000,"e":"down","x":2560,"y":720,"b":2}
+)";
+
+} // namespace
+
+TEST_CASE("an input log gives the cursor's path in canvas units", "[core][cursor]")
+{
+    const CursorPath path = parseCursorPath(kLog);
+    REQUIRE(path.samples.size() == 5);
+    REQUIRE(path.clicks.size() == 1); // the right click is not a click ring
+    CHECK(path.clicks[0].x == 1920);
+    CHECK_THROWS_AS(parseCursorPath("{\"format\":\"other\"}\n"), std::invalid_argument);
+
+    CHECK_FALSE(cursorAt(path, 50'000).visible); // before the first event
+    const CursorState rest = cursorAt(path, 500'000);
+    CHECK(rest.visible);
+    CHECK(rest.x == Approx(960));
+    CHECK(rest.y == Approx(540));
+    CHECK(cursorAt(path, 1'000'000).x == Approx(1920)); // a jump, unsmoothed
+
+    // Smoothed, the jump becomes a glide: halfway at the jump, there a while after.
+    CHECK(cursorAt(path, 1'000'000, 0.4).x == Approx(1440).margin(70));
+    CHECK(cursorAt(path, 900'000, 0.4).x < cursorAt(path, 1'000'000, 0.4).x);
+    CHECK(cursorAt(path, 1'300'000, 0.4).x == Approx(1920));
+}
+
+TEST_CASE("a click shows a ring that grows and fades for half a second", "[core][cursor]")
+{
+    const CursorPath path = parseCursorPath(kLog);
+    CHECK(clickRingsAt(path, 1'400'000).empty());
+    const auto rings = clickRingsAt(path, 1'750'000);
+    REQUIRE(rings.size() == 1);
+    CHECK(rings[0].progress == Approx(0.5));
+    CHECK(clickRingsAt(path, 2'000'000).empty());
+}
+
+TEST_CASE("a clip's params say how its cursor is drawn", "[core][cursor]")
+{
+    CHECK(CursorStyle::fromParams(Json::object()).show);
+    const CursorStyle s = CursorStyle::fromParams({{"cursor", false}, {"cursorScale", 20.0}, {"cursorSmooth", 0.25}, {"clickRings", false}});
+    CHECK_FALSE(s.show);
+    CHECK(s.scale == 8); // clamped
+    CHECK(s.smooth == 0.25);
+    CHECK_FALSE(s.rings);
+}
+
+TEST_CASE("the cursor is drawn as an outlined arrow over its click rings, on its recording's layer", "[core][cursor]")
+{
+    using namespace camawesome::plugins;
+    const CursorPath path = parseCursorPath(kLog);
+    std::vector<Shape> shapes;
+    CursorStyle style;
+    appendCursorShapes(shapes, cursorAt(path, 1'600'000), clickRingsAt(path, 1'600'000), style);
+    REQUIRE(shapes.size() == 5); // a ring, then the outline and fill of the head and tail
+    CHECK(shapes[0].kind == ShapeKind::Ellipse);
+    CHECK(shapes[1].kind == ShapeKind::Triangle);
+    CHECK(shapes[1].x == Approx(1920)); // the tip on the point
+    CHECK(shapes[3].fill.r == 1);       // the fill pass is white
+
+    // A picture-in-picture recording: the tip lands inside its tile, the arrow a third the size.
+    shapes.clear();
+    style.rings = false;
+    appendCursorShapes(shapes, cursorAt(path, 500'000), {}, style, 100, 50, 640, 360);
+    REQUIRE(shapes.size() == 4);
+    CHECK(shapes[0].x == Approx(100 + 320));
+    CHECK(shapes[0].y == Approx(50 + 180));
+    CHECK(shapes[0].y2 - shapes[0].y == Approx(21.0 / 3));
+
+    // Before the first event, nothing.
+    shapes.clear();
+    appendCursorShapes(shapes, cursorAt(path, 0), {}, style);
+    CHECK(shapes.empty());
+}

@@ -82,10 +82,9 @@ std::string newId(Project& p, char prefix)
 Json clipJson(const Clip& c)
 {
     Json j = {{"id", c.id}, {"media", c.media}, {"start", toSeconds(c.start)}, {"in", toSeconds(c.in)}, {"duration", toSeconds(c.duration)}};
-    if (!c.plugin.empty()) {
-        j["plugin"] = c.plugin;
-        j["params"] = c.params;
-    }
+    if (!c.plugin.empty()) j["plugin"] = c.plugin;
+    // A plugin's params, or a recording's cursor settings (clip.set-cursor).
+    if (!c.plugin.empty() || (c.params.is_object() && !c.params.empty())) j["params"] = c.params;
     if (c.volume != 1.0) j["volume"] = c.volume;
     if (c.fadeIn != 0) j["fadeIn"] = toSeconds(c.fadeIn);
     if (c.fadeOut != 0) j["fadeOut"] = toSeconds(c.fadeOut);
@@ -227,7 +226,7 @@ Project Project::fromJson(const Json& j)
                 if (clip.plugin.empty() && p.findMedia(clip.media) == nullptr) {
                     throw std::invalid_argument("clip " + clip.id + " uses unknown media " + clip.media);
                 }
-                if (!clip.plugin.empty()) clip.params = c.value("params", Json::object());
+                clip.params = c.value("params", Json::object());
                 clip.volume = c.value("volume", 1.0);
                 if (c.contains("fadeIn")) clip.fadeIn = toMicros(c.at("fadeIn"));
                 if (c.contains("fadeOut")) clip.fadeOut = toMicros(c.at("fadeOut"));
@@ -470,6 +469,24 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     if (a.contains("volume")) c.volume = a["volume"].get<double>();
                     c.fadeIn = fadeIn;
                     c.fadeOut = fadeOut;
+                    return clipJson(c);
+                });
+            });
+
+    bus.add({"clip.set-cursor", "Change how a recording's cursor is drawn: shown, its size (1 as recorded), smoothing (seconds averaged, 0 off) and click rings",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},"show":{"type":"boolean"},
+                        "scale":{"type":"number","minimum":0.25,"maximum":8},"smooth":{"type":"number","minimum":0,"maximum":1},
+                        "clickRings":{"type":"boolean"}},
+                        "required":["clip"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
+                    if (!c.plugin.empty()) refuse(c.id + " has no cursor (it is a " + c.plugin + ")");
+                    if (!c.params.is_object()) c.params = Json::object();
+                    if (a.contains("show")) c.params["cursor"] = a["show"];
+                    if (a.contains("scale")) c.params["cursorScale"] = a["scale"];
+                    if (a.contains("smooth")) c.params["cursorSmooth"] = a["smooth"];
+                    if (a.contains("clickRings")) c.params["clickRings"] = a["clickRings"];
                     return clipJson(c);
                 });
             });

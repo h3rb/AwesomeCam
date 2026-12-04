@@ -12,6 +12,7 @@
 #include "camawesome/render/Layout.hpp"
 #include "camawesome/render/ShapeRenderer.hpp"
 
+#include "camawesome/plugins/CursorShapes.hpp"
 #include "camawesome/plugins/Plugin.hpp"
 
 #include <rhi/qrhi.h>
@@ -20,6 +21,8 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <map>
 #include <memory>
 #include <stdexcept>
@@ -163,6 +166,24 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
         if (c.video) videoClips.push_back(i);
         if (c.audio && options.audio) audioClips.push_back(i);
     }
+    // Recorded cursors, one parsed log per file. A log that cannot be read leaves its clip without one.
+    std::map<std::string, std::shared_ptr<const core::CursorPath>> cursorPaths;
+    std::map<std::size_t, std::shared_ptr<const core::CursorPath>> clipCursors;
+    for (std::size_t i : videoClips) {
+        const auto& c = clips[i];
+        if (c.cursorLog.empty() || !c.cursor.show) continue;
+        auto [it, fresh] = cursorPaths.try_emplace(c.cursorLog);
+        if (fresh) {
+            std::ifstream f(std::filesystem::path(std::u8string(c.cursorLog.begin(), c.cursorLog.end())), std::ios::binary);
+            std::stringstream text;
+            text << f.rdbuf();
+            try {
+                if (f) it->second = std::make_shared<const core::CursorPath>(core::parseCursorPath(text.str()));
+            } catch (const std::exception&) {
+            }
+        }
+        if (it->second != nullptr && !it->second->empty()) clipCursors[i] = it->second;
+    }
     std::stable_sort(overlays.begin(), overlays.end(), [&](const Overlay& a, const Overlay& b) { return clips[a.clip].track < clips[b.clip].track; });
     std::vector<plugins::Shape> shapes;
     // Only files that really have sound get mixed, and with none the export has no audio track.
@@ -243,6 +264,16 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             if (l.frame != nullptr) layers.push_back(std::move(l));
         }
         shapes.clear();
+        // Cursors over their recordings, under the callouts.
+        for (const auto& [i, path] : clipCursors) {
+            const auto& c = clips[i];
+            if (t < c.startNs || t >= c.startNs + c.durationNs) continue;
+            const core::Micros rt = (c.inNs + (t - c.startNs)) / 1000;
+            const QRectF r = placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), QSizeF(core::kCanvasWidth, core::kCanvasHeight)).rect;
+            plugins::appendCursorShapes(shapes, core::cursorAt(*path, rt, c.cursor.smooth), core::clickRingsAt(*path, rt), c.cursor,
+                                        static_cast<float>(r.x()), static_cast<float>(r.y()), static_cast<float>(r.width()),
+                                        static_cast<float>(r.height()));
+        }
         for (const auto& o : overlays) {
             const auto& c = clips[o.clip];
             if (t < c.startNs || t >= c.startNs + c.durationNs) continue;
