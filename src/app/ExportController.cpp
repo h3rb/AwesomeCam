@@ -70,6 +70,14 @@ std::vector<render::ExportClip> ExportController::clipsOf(const core::Project& p
             e.volume = c.volume;
             e.fadeInNs = c.fadeIn * kNsPerUs;
             e.fadeOutNs = c.fadeOut * kNsPerUs;
+            // The cursor its recording saved beside the video, drawn by us (recordings leave it out).
+            if (e.video) {
+                const QString log = ProjectController::inputLogFor(QString::fromStdString(m->path));
+                if (QFileInfo::exists(log)) {
+                    e.cursorLog = log.toStdString();
+                    e.cursor = core::CursorStyle::fromParams(c.params);
+                }
+            }
             if (e.video || e.audio) out.push_back(std::move(e));
         }
     }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "camawesome/core/Cursor.hpp"
 #include "camawesome/core/Zoom.hpp"
 
 #include <atomic>
@@ -28,6 +29,9 @@ struct ExportClip {
     double volume = 1.0;
     std::int64_t fadeInNs = 0;
     std::int64_t fadeOutNs = 0;
+    // A recording's cursor: its input log (empty: none), drawn over the clip as the style says.
+    std::string cursorLog;
+    core::CursorStyle cursor;
 };
 
 struct ExportOptions {

@@ -4,12 +4,14 @@
 
 #include "camawesome/render/Layout.hpp"
 
+#include "camawesome/plugins/CursorShapes.hpp"
 #include "camawesome/plugins/Plugin.hpp"
 #include "camawesome/render/Compositor.hpp"
 #include "camawesome/render/ShapeRenderer.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 
@@ -122,6 +124,7 @@ public:
             log.swapPending = true;
         }
         runPlugins(item, t, log);
+        addCursors(item, t);
         canvas_ = QRectF(origin, canvas);
         // Zoom: the view fills the letterboxed canvas, callouts included, and nothing spills past it.
         clip_ = canvas_.toAlignedRect();
@@ -213,6 +216,21 @@ private:
         if (shapes_ != nullptr) log.shapeDrawCalls = shapes_->lastDrawCalls();
     }
 
+    // Recorded cursors, under the callouts.
+    void addCursors(PreviewItem* item, std::int64_t t)
+    {
+        cursorShapes_.clear();
+        for (const auto& c : item->cursorClips_) {
+            if (!c.style.show || t < c.startNs || t >= c.startNs + c.durationNs) continue;
+            const core::Micros rt = (c.inNs + (t - c.startNs)) / 1000;
+            const QRectF r = render::placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), QSizeF(core::kCanvasWidth, core::kCanvasHeight)).rect;
+            plugins::appendCursorShapes(cursorShapes_, core::cursorAt(*c.path, rt, c.style.smooth), core::clickRingsAt(*c.path, rt), c.style,
+                                        static_cast<float>(r.x()), static_cast<float>(r.y()), static_cast<float>(r.width()),
+                                        static_cast<float>(r.height()));
+        }
+        if (!cursorShapes_.empty()) shapeList_.insert(shapeList_.begin(), cursorShapes_.begin(), cursorShapes_.end());
+    }
+
     struct Instance {
         int id;
         double startSeconds;
@@ -225,6 +243,7 @@ private:
     int calloutCount_ = 0;
     int seenOverlays_ = 0;
     std::vector<plugins::Shape> shapeList_;
+    std::vector<plugins::Shape> cursorShapes_;
     QRectF canvas_;
     QRect clip_;
     std::unique_ptr<render::Compositor> compositor_;
@@ -300,6 +319,41 @@ void PreviewItem::setZooms(const QVariantList& zooms)
         zoomRegions_.push_back(z);
     }
     emit zoomsChanged();
+    update();
+}
+
+void PreviewItem::setCursors(const QVariantList& cursors)
+{
+    if (cursors == cursors_) return;
+    cursors_ = cursors;
+    cursorClips_.clear();
+    const auto ns = [](const QVariant& v) { return static_cast<std::int64_t>(std::llround(v.toDouble() * 1e9)); };
+    for (const QVariant& v : cursors) {
+        const QVariantMap m = v.toMap();
+        const QString log = m.value(QStringLiteral("log")).toString();
+        auto [it, fresh] = cursorLogs_.try_emplace(log);
+        if (fresh) {
+            QFile f(log);
+            try {
+                if (f.open(QIODevice::ReadOnly)) it->second = std::make_shared<const core::CursorPath>(core::parseCursorPath(f.readAll().toStdString()));
+            } catch (const std::exception&) {
+                // Not an input log: no cursor for it.
+            }
+        }
+        if (it->second == nullptr || it->second->empty()) continue;
+        CursorClip c;
+        c.path = it->second;
+        c.track = m.value(QStringLiteral("track")).toInt();
+        c.startNs = ns(m.value(QStringLiteral("start")));
+        c.inNs = ns(m.value(QStringLiteral("in")));
+        c.durationNs = ns(m.value(QStringLiteral("duration")));
+        c.style.show = m.value(QStringLiteral("show"), true).toBool();
+        c.style.scale = m.value(QStringLiteral("scale"), 1.0).toDouble();
+        c.style.smooth = m.value(QStringLiteral("smooth"), 0.0).toDouble();
+        c.style.rings = m.value(QStringLiteral("clickRings"), true).toBool();
+        cursorClips_.push_back(std::move(c));
+    }
+    emit cursorsChanged();
     update();
 }
 
