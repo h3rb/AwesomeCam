@@ -6,6 +6,7 @@
 #include "camawesome/core/Journal.hpp"
 #include "camawesome/core/Timeline.hpp"
 
+#include "SpeechModels.hpp"
 #include "Transcription.hpp"
 #include "Waveforms.hpp"
 
@@ -60,6 +61,10 @@ class ProjectController : public QObject {
     Q_PROPERTY(bool transcribeAvailable READ transcribeAvailable CONSTANT)
     Q_PROPERTY(bool transcribing READ transcribing NOTIFY transcribeChanged)
     Q_PROPERTY(int transcribeProgress READ transcribeProgress NOTIFY transcribeChanged)
+    // The speech model Transcribe would use ("" when none), and a model download (speech.download).
+    Q_PROPERTY(QString speechModel READ speechModel NOTIFY speechChanged)
+    Q_PROPERTY(bool modelDownloading READ modelDownloading NOTIFY speechChanged)
+    Q_PROPERTY(int modelProgress READ modelProgress NOTIFY speechChanged)
 
 public:
     // How a file's duration and streams are found; the app probes with FFmpeg, tests pass their own.
@@ -92,6 +97,9 @@ public:
     bool transcribeAvailable() const { return transcribe::available(); }
     bool transcribing() const { return transcription_.running(); }
     int transcribeProgress() const { return transcription_.progress(); }
+    QString speechModel() const { return Transcription::findModel({}); }
+    bool modelDownloading() const { return speechModels_.running(); }
+    int modelProgress() const { return speechModels_.progress(); }
 
     // Runs a command by name; returns its result, or an invalid QVariant (and sets error) when refused.
     Q_INVOKABLE QVariant run(const QString& name, const QVariantMap& params = {});
@@ -139,6 +147,7 @@ signals:
     void recoverableChanged();
     void waveformsChanged();
     void transcribeChanged();
+    void speechChanged();
 
 private:
     void setError(const QString& e);
@@ -161,6 +170,7 @@ private:
     QVariantList recoverable_;
     Waveforms waveforms_;
     Transcription transcription_;
+    SpeechModels speechModels_;
     core::Json lastTranscription_ = core::Json::object(); // captions.transcribe-status
     int waveformVersion_ = 0;
 };

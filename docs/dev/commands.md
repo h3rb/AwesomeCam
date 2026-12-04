@@ -60,6 +60,10 @@ Tests: `tests/core/CommandBusTest.cpp`.
 | `captions.transcribe` | `clip` (with sound), `model` (a ggml file; default: found as in building.md), `language` (`auto`) | `{started, model}`: turns the clip's speech into captions in the background, added as one undo step when done (app only; needs a build with whisper.cpp) |
 | `captions.transcribe-status` | none | `{running, progress, added, skipped, error, cancelled}` for the last transcription |
 | `captions.transcribe-cancel` | none | `{running}`: stops it; what was found so far is added |
+| `speech.models` | `folder` (default: the user's models folder) | `{models: [{name, label, megabytes, installed, path}], folder, using}`: the speech models offered, and the one Transcribe would use |
+| `speech.download` | `name` (from `speech.models`), `folder` | `{started, path}`: downloads the model in the background into the models folder (app only) |
+| `speech.download-status` | none | `{running, name, progress, path, error}` |
+| `speech.download-cancel` | none | `{running}` |
 | `captions.save` | `path` | `{path, count}`: writes the captions as a .srt file (app only) |
 | `clip.set-cursor` | `clip` (a recording), any of `show`, `scale` (0.25 to 8, 1 as recorded), `smooth` (seconds averaged, 0 to 1; 0 off), `clickRings` | the clip |
 | `clip.set-audio` | `clip`, any of `volume` (0 to 4, 1 as recorded), `fadeIn`, `fadeOut` (seconds; together no longer than the clip) | the clip |
