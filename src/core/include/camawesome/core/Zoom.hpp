@@ -1,0 +1,100 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "camawesome/core/Timeline.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <span>
+#include <vector>
+
+namespace camawesome::core {
+
+// Zooms are clips on the zoom track (plugin "zoom"). Each one shows part of the canvas, eased in from the
+// whole picture at its start and back out at its end. The preview and the export both draw through
+// zoomViewAt(), so they always agree.
+
+// Canvas units: the picture is 1920x1080 whatever the output size, as for callouts.
+inline constexpr double kCanvasWidth = 1920;
+inline constexpr double kCanvasHeight = 1080;
+
+struct ZoomRegion {
+    std::int64_t startNs = 0;
+    std::int64_t endNs = 0;
+    double scale = 2;   // 1: the whole canvas
+    double x = 960;     // the point zoomed on, canvas units
+    double y = 540;
+    double ease = 0.4;  // seconds zooming in at the start and out at the end
+};
+
+// The part of the canvas on screen, canvas units.
+struct ZoomView {
+    double x = 0;
+    double y = 0;
+    double w = kCanvasWidth;
+    double h = kCanvasHeight;
+    [[nodiscard]] bool whole() const { return w >= kCanvasWidth && h >= kCanvasHeight; }
+};
+
+// The zoom clips of a project, in time order.
+inline std::vector<ZoomRegion> zoomRegions(const Project& p)
+{
+    std::vector<ZoomRegion> out;
+    for (const auto& t : p.tracks) {
+        if (t.kind != "zoom") continue;
+        for (const auto& c : t.clips) {
+            if (c.plugin != "zoom") continue;
+            ZoomRegion z;
+            z.startNs = c.start * 1000;
+            z.endNs = c.end() * 1000;
+            z.scale = c.params.value("scale", 2.0);
+            z.x = c.params.value("x", kCanvasWidth / 2);
+            z.y = c.params.value("y", kCanvasHeight / 2);
+            z.ease = c.params.value("ease", 0.4);
+            out.push_back(z);
+        }
+    }
+    std::sort(out.begin(), out.end(), [](const ZoomRegion& a, const ZoomRegion& b) { return a.startNs < b.startNs; });
+    return out;
+}
+
+// What is on screen at `tNs`: the whole canvas outside every zoom; inside one, its scale and point, eased
+// (smoothstep) over `ease` seconds at each end. The view never leaves the canvas, so a point near an edge
+// is shown off-centre rather than with a border.
+inline ZoomView zoomViewAt(std::span<const ZoomRegion> zooms, std::int64_t tNs)
+{
+    ZoomView v;
+    for (const auto& z : zooms) {
+        if (tNs < z.startNs || tNs >= z.endNs || z.scale <= 1) continue;
+        double p = 1;
+        if (z.ease > 0) {
+            const double easeNs = z.ease * 1e9;
+            p = std::min({1.0, static_cast<double>(tNs - z.startNs) / easeNs, static_cast<double>(z.endNs - tNs) / easeNs});
+            p = std::clamp(p, 0.0, 1.0);
+        }
+        const double s = p * p * (3 - 2 * p);
+        const double scale = 1 + (z.scale - 1) * s;
+        const double cx = kCanvasWidth / 2 + (z.x - kCanvasWidth / 2) * s;
+        const double cy = kCanvasHeight / 2 + (z.y - kCanvasHeight / 2) * s;
+        v.w = kCanvasWidth / scale;
+        v.h = kCanvasHeight / scale;
+        v.x = std::clamp(cx - v.w / 2, 0.0, kCanvasWidth - v.w);
+        v.y = std::clamp(cy - v.h / 2, 0.0, kCanvasHeight - v.h);
+        break;
+    }
+    return v;
+}
+
+// Maps a point on a canvas drawn at (left, top) with `unit` pixels per canvas unit, so the view fills it.
+struct ZoomMap {
+    double left = 0;
+    double top = 0;
+    double unit = 1;
+    ZoomView view;
+    [[nodiscard]] double k() const { return kCanvasWidth / view.w; }
+    [[nodiscard]] double mapX(double px) const { return left + ((px - left) / unit - view.x) * k() * unit; }
+    [[nodiscard]] double mapY(double py) const { return top + ((py - top) / unit - view.y) * k() * unit; }
+};
+
+} // namespace camawesome::core
