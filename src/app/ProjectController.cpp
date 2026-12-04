@@ -42,8 +42,8 @@ core::Json toJson(const QVariantMap& map)
 }
 
 // A saved project keeps each media file's absolute path and, next to it, the path relative to the project
-// file's folder. Opening uses the absolute path when the file is there, else the relative one, so a project
-// folder moved or copied together with its media still opens (decision 0022).
+// file's folder. Opening uses the relative path when that file exists, else the absolute one, so a project
+// folder moved or copied together with its media opens with the media next to it (decision 0022).
 void addRelativePaths(core::Json& project, const QString& projectFile)
 {
     const QDir folder = QFileInfo(projectFile).absoluteDir();
@@ -65,9 +65,12 @@ int resolveRelativePaths(core::Json& project, const QString& projectFile)
         const QString path = QString::fromStdString(m.value("path", std::string()));
         const QString relative = QString::fromStdString(m.value("relative", std::string()));
         m.erase("relative");
-        if (relative.isEmpty() || QFileInfo::exists(path)) continue;
+        if (relative.isEmpty()) continue;
+        // The file next to the project wins when it is there (a copied project folder uses its own copies);
+        // otherwise the absolute path stands.
         const QString candidate = QDir::cleanPath(folder.absoluteFilePath(relative));
         if (!QFileInfo::exists(candidate)) continue;
+        if (QFileInfo(candidate) == QFileInfo(path)) continue; // the same file
         m["path"] = candidate.toStdString();
         ++moved;
     }
