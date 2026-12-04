@@ -150,6 +150,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     for (std::size_t i = 0; i < clips.size(); ++i) {
         const auto& c = clips[i];
         if (c.durationNs <= 0 || c.startNs + c.durationNs <= options.fromNs || c.startNs >= endNs) continue;
+        if (c.plugin == "zoom") continue; // zooms come in options.zooms
         if (!c.plugin.empty()) {
             auto& plugin = loadedPlugins[c.plugin];
             if (!plugin) {
@@ -251,11 +252,23 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
                                          o.plugin->lastError());
             }
         }
+        // Zoom: the part of the canvas on screen fills the frame, callouts included.
+        QRectF canvasRect(0, 0, width, height);
+        core::ZoomMap zoom;
+        zoom.unit = static_cast<double>(width) / core::kCanvasWidth;
+        zoom.view = core::zoomViewAt(options.zooms, t);
+        if (!zoom.view.whole()) {
+            const auto map = [&zoom](const QRectF& r) {
+                return QRectF(QPointF(zoom.mapX(r.left()), zoom.mapY(r.top())), QPointF(zoom.mapX(r.right()), zoom.mapY(r.bottom())));
+            };
+            for (Layer& l : layers) l.rect = map(l.rect);
+            canvasRect = map(canvasRect);
+        }
         QRhiCommandBuffer* cb = nullptr;
         if (rhi->beginOffscreenFrame(&cb) != QRhi::FrameOpSuccess) throw std::runtime_error("the GPU refused an export frame");
         QRhiResourceUpdateBatch* updates = rhi->nextResourceUpdateBatch();
         compositor->prepare(updates, target.get(), layers);
-        shapeRenderer->prepare(updates, target.get(), shapes, QRectF(0, 0, width, height));
+        shapeRenderer->prepare(updates, target.get(), shapes, canvasRect);
         cb->beginPass(target.get(), QColor(0, 0, 0), {1.0f, 0}, updates);
         compositor->draw(cb, size);
         shapeRenderer->draw(cb, size);

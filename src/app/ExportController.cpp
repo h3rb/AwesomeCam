@@ -44,6 +44,7 @@ std::vector<render::ExportClip> ExportController::clipsOf(const core::Project& p
         const auto& track = project.tracks[t];
         for (const auto& c : track.clips) {
             render::ExportClip e;
+            if (c.plugin == "zoom") continue; // exported through ExportOptions::zooms
             if (!c.plugin.empty()) {
                 e.plugin = c.plugin;
                 e.paramsJson = c.params.dump();
@@ -174,6 +175,7 @@ bool ExportController::begin(const render::ExportOptions& options, QString* why)
     join(); // the last export's thread has finished; reap it
     render::ExportOptions withPlugins = options;
     if (withPlugins.pluginsDir.empty()) withPlugins.pluginsDir = pluginsDir().toStdString();
+    withPlugins.zooms = core::zoomRegions(project_->project());
     cancel_ = false;
     running_ = true;
     frames_ = 0;

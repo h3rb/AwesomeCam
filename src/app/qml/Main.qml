@@ -102,6 +102,33 @@ ApplicationWindow {
             if (o.id === id) return o
         return null
     }
+    // The selected clip when it is a zoom ({id, start, duration, scale, x, y, ease}), else null.
+    readonly property var selectedZoom: {
+        const id = timeline.selectedClip
+        if (id === "") return null
+        for (const z of project.zooms)
+            if (z.id === id) return z
+        return null
+    }
+    // A zoom selected while the playhead is outside it: show its moment, unzoomed, to place it.
+    onSelectedZoomChanged: {
+        const z = selectedZoom
+        if (z !== null && (preview.position < z.start || preview.position >= z.start + z.duration))
+            preview.seek(z.start + z.duration / 2)
+    }
+    // The selected clip when it is a recording with its clicks saved, for Auto zoom; else null.
+    readonly property var selectedClicks: {
+        const id = timeline.selectedClip
+        if (id === "") return null
+        for (const t of project.tracks)
+            for (const c of t.clips)
+                if (c.id === id) return c.clicks === true ? c : null
+        return null
+    }
+    function addZoom() {
+        const r = project.run("zoom.add", { start: preview.position, duration: 3 })
+        if (r !== undefined && r !== null) timeline.selectedClip = r.id
+    }
     // The selected clip when it is media with sound ({id, volume, fadeIn, fadeOut, duration, ...}), else null.
     readonly property var selectedSound: {
         const id = timeline.selectedClip
@@ -281,6 +308,40 @@ ApplicationWindow {
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Add a callout at the playhead, 3 s long, on the Callouts track (C)")
                     }
+                    ToolButton {
+                        text: qsTr("Zoom")
+                        enabled: project.tracks.length > 0
+                        onClicked: window.addZoom()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Zoom in at the playhead for 3 s; drag the frame on the preview to aim it (Z)")
+                    }
+                    ToolButton {
+                        objectName: "autoZoomButton"
+                        text: qsTr("Auto zoom")
+                        visible: window.selectedClicks !== null
+                        onClicked: project.run("zoom.auto", { clip: window.selectedClicks.id })
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Zoom in where this recording was clicked (one undo step)")
+                    }
+                    RowLayout {
+                        visible: window.selectedZoom !== null
+                        spacing: 4
+                        Label { text: qsTr("Scale") }
+                        SpinBox {
+                            id: zoomScale
+                            objectName: "zoomScaleBox"
+                            // Hundredths: 1.1x to 8x.
+                            from: 110
+                            to: 800
+                            stepSize: 25
+                            editable: true
+                            Layout.preferredWidth: 100
+                            value: window.selectedZoom !== null ? Math.round(window.selectedZoom.scale * 100) : 200
+                            textFromValue: (v, locale) => Number(v / 100).toLocaleString(locale, "f", 2) + "\u00d7"
+                            valueFromText: (text, locale) => Math.round(Number.fromLocaleString(locale, text.replace(/\s*[x\u00d7]$/, "")) * 100)
+                            onValueModified: project.run("zoom.set", { clip: window.selectedZoom.id, scale: value / 100 })
+                        }
+                    }
                     TextField {
                         id: calloutText
                         visible: window.selectedCallout !== null
@@ -423,6 +484,8 @@ ApplicationWindow {
                 hardware: window.hardware
                 clips: project.clips
                 overlays: project.overlays
+                // A selected zoom is edited on the whole picture, with its frame drawn over it.
+                zooms: window.selectedZoom !== null ? [] : project.zooms
 
                 // Handles for the selected callout: drag the box or the arrow's tip. Positions are in the
                 // 1920x1080 canvas, which the preview letterboxes into the item. Each drag is one callout.set.
@@ -524,6 +587,64 @@ ApplicationWindow {
                     }
                 }
 
+                // The selected zoom's frame: what will fill the picture when it is zoomed in. Drag to aim it.
+                Item {
+                    id: zoomEditor
+                    objectName: "zoomEditor"
+                    readonly property var zoom: window.selectedZoom
+                    readonly property real canvasWidth: Math.min(preview.width, preview.height * 16 / 9)
+                    readonly property real k: canvasWidth / 1920
+                    readonly property real viewW: zoom !== null ? 1920 / zoom.scale : 1920
+                    readonly property real viewH: zoom !== null ? 1080 / zoom.scale : 1080
+                    // The view's top-left for a centre, kept on the canvas (as core::zoomViewAt does).
+                    function viewLeft(cx) { return Math.max(0, Math.min(1920 - viewW, cx - viewW / 2)) }
+                    function viewTop(cy) { return Math.max(0, Math.min(1080 - viewH, cy - viewH / 2)) }
+                    visible: zoom !== null
+                    x: (preview.width - canvasWidth) / 2
+                    y: (preview.height - canvasWidth * 9 / 16) / 2
+                    width: canvasWidth
+                    height: canvasWidth * 9 / 16
+                    clip: true
+
+                    Rectangle {
+                        id: zoomFrame
+                        objectName: "zoomFrame"
+                        color: "#2a7dd3f7"
+                        border.color: zoomDrag.active ? "#bae6fd" : "#38bdf8"
+                        border.width: 2
+                        width: zoomEditor.viewW * zoomEditor.k
+                        height: zoomEditor.viewH * zoomEditor.k
+                        x: zoomEditor.zoom !== null ? zoomEditor.viewLeft(zoomEditor.zoom.x) * zoomEditor.k : 0
+                        y: zoomEditor.zoom !== null ? zoomEditor.viewTop(zoomEditor.zoom.y) * zoomEditor.k : 0
+                        DragHandler {
+                            id: zoomDrag
+                            target: zoomFrame
+                            xAxis.minimum: 0
+                            xAxis.maximum: zoomEditor.width - zoomFrame.width
+                            yAxis.minimum: 0
+                            yAxis.maximum: zoomEditor.height - zoomFrame.height
+                            onActiveChanged: {
+                                if (active || zoomEditor.zoom === null) return
+                                const cx = Math.round((zoomFrame.x + zoomFrame.width / 2) / zoomEditor.k)
+                                const cy = Math.round((zoomFrame.y + zoomFrame.height / 2) / zoomEditor.k)
+                                const id = zoomEditor.zoom.id
+                                zoomFrame.x = Qt.binding(() => zoomEditor.zoom !== null ? zoomEditor.viewLeft(zoomEditor.zoom.x) * zoomEditor.k : 0)
+                                zoomFrame.y = Qt.binding(() => zoomEditor.zoom !== null ? zoomEditor.viewTop(zoomEditor.zoom.y) * zoomEditor.k : 0)
+                                Qt.callLater(() => project.run("zoom.set", { clip: id, x: cx, y: cy }))
+                            }
+                        }
+                        HoverHandler { cursorShape: Qt.SizeAllCursor }
+                        Label {
+                            anchors.left: parent.left
+                            anchors.top: parent.top
+                            anchors.margins: 4
+                            color: "#e0f2fe"
+                            font.pixelSize: 11
+                            text: zoomEditor.zoom !== null ? qsTr("Zoom %1\u00d7").arg(Number(zoomEditor.zoom.scale).toFixed(2)) : ""
+                        }
+                    }
+                }
+
                 Label {
                     anchors.centerIn: parent
                     visible: project.tracks.length === 0
@@ -594,6 +715,7 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Left"; onActivated: preview.stepFrames(-1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "S"; onActivated: window.splitClips() }
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus; sequence: "C"; onActivated: window.addCallout() }
+    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus; sequence: "Z"; onActivated: window.addZoom() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.Delete, "Backspace"]; onActivated: window.deleteSelected() }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Escape"; onActivated: timeline.selectedClip = "" }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.ZoomIn, "Ctrl+=", "="]; onActivated: timeline.zoomIn() }
