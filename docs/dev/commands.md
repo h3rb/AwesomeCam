@@ -45,6 +45,7 @@ Tests: `tests/core/CommandBusTest.cpp`.
 | Command | Params | Returns |
 |---|---|---|
 | `media.add` | `path`, `duration`, `video` (true), `audio` (false) | `{id}` |
+| `media.relink` | `media`, `path`, optional `duration`, `video`, `audio` (refused when `duration` is shorter than a clip needs) | `{id, path, duration}` |
 | `track.add` | `kind` (`video` or `audio`), `name`, `at` (index) | `{id, index}` |
 | `clip.add` | `track`, `media`, `start`, `in` (0), `duration` (rest of the media) | the clip |
 | `clip.move` | `clip`, `start`, `track` (optional, to change track) | the clip |
@@ -98,6 +99,8 @@ The saved form is `Project::toJson()` (`"format": "camawesome-project/0"`). `Pro
 | `project.save` | `path` (optional after the first save) | `{path}` |
 | `project.open` | `path` | `{path}` |
 | `project.new` | none | null |
+| `project.missing-media` | none | `[{id, path, name}]`, media whose file is gone |
+| `project.relink` | `media`, `path` | `{missing}`: probes the file, runs `media.relink`, then relinks other missing files found by name in the same folder, as one undo step |
 
 ## Export commands
 

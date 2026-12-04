@@ -192,6 +192,26 @@ void ProjectController::addProjectCommands()
                  newProject();
                  return core::CommandResult{};
              });
+    bus_.add({"project.missing-media", "List media whose file is not where the project says",
+              schema(R"({"type":"object","additionalProperties":false})"), false},
+             [this](const core::Json&) {
+                 core::CommandResult r;
+                 r.value = core::Json::array();
+                 for (const QVariant& v : missingMedia()) r.value.push_back(toJson(v.toMap()));
+                 return r;
+             });
+    bus_.add({"project.relink", "Point missing media at a file (probed first); other missing files found by name in its folder follow",
+              schema(R"({"type":"object","properties":{"media":{"type":"string"},"path":{"type":"string","minLength":1}},
+                         "required":["media","path"],"additionalProperties":false})"),
+              false},
+             [this, fail](const core::Json& a) {
+                 if (!relink(QString::fromStdString(a["media"].get<std::string>()), QString::fromStdString(a["path"].get<std::string>()))) {
+                     fail(QStringLiteral("could not relink"));
+                 }
+                 core::CommandResult r;
+                 r.value = {{"missing", static_cast<int>(missingMedia().size())}};
+                 return r;
+             });
 }
 
 ProjectController::~ProjectController()
@@ -409,6 +429,53 @@ void ProjectController::redo()
     if (!bus_.canRedo()) return;
     bus_.redo();
     setError({});
+}
+
+QVariantList ProjectController::missingMedia() const
+{
+    QVariantList out;
+    for (const auto& m : project_.media) {
+        const QString path = QString::fromStdString(m.path);
+        if (QFileInfo::exists(path)) continue;
+        out.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(m.id)},
+                               {QStringLiteral("path"), path},
+                               {QStringLiteral("name"), QFileInfo(path).fileName()}});
+    }
+    return out;
+}
+
+bool ProjectController::relink(const QString& mediaId, const QString& given)
+{
+    const QString path = QFileInfo(given).absoluteFilePath();
+    const auto relinkOne = [this](const QString& id, const QString& file) {
+        Probe probe;
+        try {
+            probe = prober_(file);
+        } catch (const std::exception& e) {
+            setError(tr("%1: %2").arg(QFileInfo(file).fileName(), QString::fromUtf8(e.what())));
+            return false;
+        }
+        return run(QStringLiteral("media.relink"), {{QStringLiteral("media"), id},
+                                                    {QStringLiteral("path"), file},
+                                                    {QStringLiteral("duration"), probe.seconds},
+                                                    {QStringLiteral("video"), probe.video},
+                                                    {QStringLiteral("audio"), probe.audio}})
+            .isValid();
+    };
+    bus_.beginGroup("Relink " + QFileInfo(path).fileName().toStdString());
+    const bool ok = relinkOne(mediaId, path);
+    if (ok) {
+        // Files that moved together: look for the other missing ones next to this one.
+        const QDir folder = QFileInfo(path).absoluteDir();
+        for (const QVariant& v : missingMedia()) {
+            const QVariantMap m = v.toMap();
+            const QString candidate = folder.filePath(m.value(QStringLiteral("name")).toString());
+            if (QFileInfo::exists(candidate)) relinkOne(m.value(QStringLiteral("id")).toString(), candidate);
+        }
+    }
+    bus_.endGroup();
+    if (ok) setError({});
+    return ok;
 }
 
 bool ProjectController::addFiles(const QStringList& paths)
