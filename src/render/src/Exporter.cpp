@@ -159,7 +159,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
         if (c.durationNs <= 0 || c.startNs + c.durationNs <= options.fromNs || c.startNs >= endNs) continue;
         if (c.plugin == "zoom") continue; // zooms come in options.zooms
         if (c.plugin == "caption") {
-            captionClips.push_back(i);
+            if (options.burnCaptions) captionClips.push_back(i);
             continue;
         }
         if (!c.plugin.empty()) {
