@@ -53,6 +53,8 @@ void writeInput(const std::string& path, const std::vector<cap::InputEvent>& eve
 struct VideoCounter {
     std::atomic<std::uint64_t> frames{0};
     std::atomic<std::uint64_t> dropped{0};
+    std::atomic<std::int64_t> firstNs{-1};
+    std::atomic<std::int64_t> lastNs{-1};
 };
 
 } // namespace
@@ -69,7 +71,12 @@ struct Session::Impl {
     VideoCounter screenCount;
     std::unique_ptr<cap::CameraCapture> camera;
     std::string cameraName;
+    cap::CameraMode cameraMode;
     med::VideoEncoder* cameraEncoder = nullptr;
+    double refreshHz = 0;
+    double submitMsTotal = 0; // under pacingMutex
+    std::uint64_t submitCount = 0;
+    std::int64_t endNs = 0;
     VideoCounter cameraCount;
     std::vector<std::unique_ptr<cap::AudioCapture>> audio;
     std::vector<med::AudioTrackEncoder*> tracks;
@@ -103,16 +110,19 @@ void Session::start(const SessionOptions& options)
     if (d_->running) throw std::logic_error("already recording");
     auto d = std::make_unique<Impl>();
     d->options = options;
-    if (options.path.empty()) throw std::runtime_error("no output file");
     if (!options.screen && options.webcam.empty() && options.mics.empty() && !options.systemAudio) {
         throw std::runtime_error("nothing to record");
     }
-    d->recording = med::createRecording(options.path);
-    if (!d->recording) throw std::runtime_error("this build has no encoder (FFmpeg)");
+    const bool toFile = !options.path.empty();
+    if (!toFile && (!options.mics.empty() || options.systemAudio)) throw std::runtime_error("audio needs an output file");
+    if (toFile) {
+        d->recording = med::createRecording(options.path);
+        if (!d->recording) throw std::runtime_error("this build has no encoder (FFmpeg)");
+    }
 
     // Screen.
     if (options.screen) {
-        d->screen = cap::createScreenCapture();
+        d->screen = options.screenSource ? options.screenSource() : cap::createScreenCapture();
         if (!d->screen) throw std::runtime_error("screen capture is not supported on this system");
         const auto displays = cap::listDisplays();
         cap::DisplayInfo display;
@@ -125,6 +135,9 @@ void Session::start(const SessionOptions& options)
         so.window = options.window;
         so.region = options.region;
         so.maxFps = options.fps;
+        so.drawCursor = options.drawCursor;
+        so.session = options.captureSession;
+        so.allowDmaBuf = options.allowDmaBuf;
         d->area = display.bounds;
 #ifdef _WIN32
         if (options.target == cap::TargetKind::Window) {
@@ -137,17 +150,20 @@ void Session::start(const SessionOptions& options)
         if (!source.empty()) d->area = source;
         if (!options.region.empty()) d->area = options.region;
         if (d->area.empty()) throw std::runtime_error("nothing to capture: no such display or window");
-        const double refresh = display.refreshHz > 0 ? display.refreshHz : options.fps;
+        const double refresh = options.sourceHz > 0 ? options.sourceHz : display.refreshHz > 0 ? display.refreshHz : options.fps;
+        d->refreshHz = display.refreshHz;
         d->pacing = std::make_unique<cap::FrameStats>(refresh, options.fps);
 
         med::EncoderOptions eo;
-        eo.width = d->area.width;
-        eo.height = d->area.height;
+        eo.width = options.width > 0 ? options.width : d->area.width;
+        eo.height = options.height > 0 ? options.height : d->area.height;
         eo.fps = options.fps;
         eo.codec = options.codec;
         eo.encoder = options.encoder;
+        eo.convert = options.convert;
+        eo.bitrate = options.bitrate;
         eo.title = "Screen";
-        d->screenEncoder = &d->recording->addVideo(eo, d->screen->device());
+        if (d->recording) d->screenEncoder = &d->recording->addVideo(eo, d->screen->device());
     }
 
     // Webcam.
@@ -163,6 +179,7 @@ void Session::start(const SessionOptions& options)
         co.height = options.webcamHeight;
         co.fps = options.webcamFps;
         const cap::CameraMode mode = d->camera->open(co);
+        d->cameraMode = mode;
         med::EncoderOptions eo;
         eo.width = mode.width;
         eo.height = mode.height;
@@ -170,7 +187,7 @@ void Session::start(const SessionOptions& options)
         eo.codec = options.codec;
         eo.encoder = options.encoder;
         eo.title = d->cameraName.empty() ? std::string("Webcam") : d->cameraName;
-        d->cameraEncoder = &d->recording->addVideo(eo, d->camera->device());
+        if (d->recording) d->cameraEncoder = &d->recording->addVideo(eo, d->camera->device());
     }
 
     // Microphones and system audio, one track each.
@@ -182,6 +199,8 @@ void Session::start(const SessionOptions& options)
         if (!ac) throw std::runtime_error("audio capture is not supported on this system");
         med::AudioTrackOptions to;
         to.title = ac->device().name;
+        to.codec = options.audioCodec;
+        to.driftCorrection = options.driftCorrection;
         d->tracks.push_back(&d->recording->addAudio(to, ac->format(), ac->device().system));
         d->trackKinds.push_back(system ? "system" : "mic");
         d->audio.push_back(std::move(ac));
@@ -193,7 +212,7 @@ void Session::start(const SessionOptions& options)
     }
 
     // The marker goes down before the first byte of the recording, so a crash at any point leaves it.
-    {
+    if (toFile) {
         std::ofstream marker(markerFor(options.path), std::ios::binary | std::ios::trunc);
         marker << "recording started " << std::time(nullptr) << "\n";
     }
@@ -201,32 +220,41 @@ void Session::start(const SessionOptions& options)
     Impl* raw = d.get();
     try {
         for (std::size_t i = 0; i < d->audio.size(); ++i) {
-            d->audio[i]->start([track = d->tracks[i]](const cap::AudioPacket& p) { track->submit(p); });
+            d->audio[i]->start([raw, i, track = d->tracks[i]](const cap::AudioPacket& p) {
+                if (raw->options.onAudioPacket) raw->options.onAudioPacket(i, p);
+                track->submit(p);
+            });
         }
         d->originNs = cap::monotonicNowNs();
-        d->recording->start(d->originNs);
+        if (d->recording) d->recording->start(d->originNs);
         if (d->camera) {
             d->camera->start([raw](const cap::VideoFrame& f) {
                 if (f.timestampNs < raw->originNs) return;
-                if (raw->cameraEncoder->submit(f)) ++raw->cameraCount.frames;
+                std::int64_t none = -1;
+                raw->cameraCount.firstNs.compare_exchange_strong(none, f.timestampNs);
+                raw->cameraCount.lastNs = f.timestampNs;
+                if (raw->cameraEncoder == nullptr || raw->cameraEncoder->submit(f)) ++raw->cameraCount.frames;
                 else ++raw->cameraCount.dropped;
             });
         }
         if (d->screen) {
             d->screen->start(d->screenOptions, [raw](const cap::VideoFrame& f) {
-                {
-                    std::lock_guard lock(raw->pacingMutex);
-                    if (!raw->pacing->accept(f.timestampNs)) return;
-                }
-                if (raw->screenEncoder->submit(f)) ++raw->screenCount.frames;
+                std::lock_guard lock(raw->pacingMutex);
+                const bool keep = raw->pacing->accept(f.timestampNs);
+                if (raw->options.onScreenFrame) raw->options.onScreenFrame(f.timestampNs, keep);
+                if (!keep) return;
+                const std::int64_t t0 = cap::monotonicNowNs();
+                if (raw->screenEncoder == nullptr || raw->screenEncoder->submit(f)) ++raw->screenCount.frames;
                 else ++raw->screenCount.dropped;
+                raw->submitMsTotal += static_cast<double>(cap::monotonicNowNs() - t0) / 1e6;
+                ++raw->submitCount;
             });
         }
     } catch (...) {
         d->stopAll();
-        d->recording->finish(cap::monotonicNowNs());
+        if (d->recording) d->recording->finish(cap::monotonicNowNs());
         std::error_code ec;
-        fs::remove(markerFor(options.path), ec);
+        if (toFile) fs::remove(markerFor(options.path), ec);
         throw;
     }
     d->running = true;
@@ -239,13 +267,15 @@ void Session::stop()
     d_->running = false;
     d_->stopAll();
     const std::int64_t endNs = cap::monotonicNowNs();
-    d_->recording->finish(endNs);
+    d_->endNs = endNs;
+    if (d_->recording) d_->recording->finish(endNs);
     if (d_->input) {
         d_->input->stop();
-        writeInput(d_->options.path + ".input.jsonl", d_->input->drain(), d_->originNs, d_->area);
+        const std::string inputPath = !d_->options.inputPath.empty() ? d_->options.inputPath : d_->options.path + ".input.jsonl";
+        writeInput(inputPath, d_->input->drain(), d_->originNs, d_->area);
     }
     std::error_code ec;
-    fs::remove(markerFor(d_->options.path), ec);
+    if (!d_->options.path.empty()) fs::remove(markerFor(d_->options.path), ec);
 }
 
 SessionStatus Session::status() const
@@ -253,10 +283,10 @@ SessionStatus Session::status() const
     SessionStatus s;
     s.recording = d_->running;
     if (d_->originNs > 0) s.seconds = static_cast<double>(cap::monotonicNowNs() - d_->originNs) / 1e9;
-    if (d_->screenEncoder) {
+    if (d_->screen) {
         s.tracks.push_back({"Screen", "screen", d_->screenCount.frames.load(), d_->screenCount.dropped.load(), -120});
     }
-    if (d_->cameraEncoder) {
+    if (d_->camera) {
         s.tracks.push_back({d_->cameraName, "webcam", d_->cameraCount.frames.load(), d_->cameraCount.dropped.load(), -120});
     }
     for (std::size_t i = 0; i < d_->tracks.size(); ++i) {
@@ -265,6 +295,33 @@ SessionStatus Session::status() const
         if (!t.error.empty() && s.error.empty()) s.error = t.title + ": " + t.error;
     }
     return s;
+}
+
+SessionReport Session::report() const
+{
+    SessionReport r;
+    r.area = d_->area;
+    r.refreshHz = d_->refreshHz;
+    r.originNs = d_->originNs;
+    r.endNs = d_->endNs;
+    if (d_->pacing) {
+        std::lock_guard lock(d_->pacingMutex);
+        r.screen = d_->pacing->summary();
+        r.submitMsAverage = d_->submitCount > 0 ? d_->submitMsTotal / static_cast<double>(d_->submitCount) : 0;
+    }
+    if (d_->screenEncoder) r.screenEncoder = d_->screenEncoder->stats();
+    if (d_->camera) {
+        r.cameraName = d_->cameraName;
+        r.cameraMode = d_->cameraMode;
+        r.camera = d_->camera->stats();
+        r.cameraFrames = d_->cameraCount.frames.load();
+        r.cameraDropped = d_->cameraCount.dropped.load();
+        r.cameraFirstNs = d_->cameraCount.firstNs.load();
+        r.cameraLastNs = d_->cameraCount.lastNs.load();
+        if (d_->cameraEncoder) r.cameraEncoder = d_->cameraEncoder->stats();
+    }
+    for (const auto* t : d_->tracks) r.audio.push_back(t->stats());
+    return r;
 }
 
 std::vector<fs::path> findUnfinished(const fs::path& folder)

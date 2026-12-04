@@ -3,16 +3,22 @@
 <#
 .SYNOPSIS
   Build a release and produce the NSIS installer, the portable ZIP and SHA256SUMS.
+  Also copies the portable ZIP to build\portable-latest\ and unzips it into build\portable-test-latest\ for review.
+.PARAMETER NoTestCopy
+  Skip build\portable-latest\ and build\portable-test-latest\ (the release workflow passes it).
 .EXAMPLE
   scripts\package-windows.ps1 -Channel github
 .NOTES
   Needs QT_ROOT_DIR and NSIS 3 (makensis; CPack finds the default install folder). Downloads FFmpeg if missing.
-  Output: build\windows-msvc-release\dist\
+  Output: build\windows-msvc-release\dist\, plus build\portable-latest\ (the ZIP) and build\portable-test-latest\
+  (the ZIP unzipped, CamAwesome.exe at its top). The test copy's data\ folder (portable settings) is kept across
+  rebuilds. Close CamAwesome if it runs from the test copy, or the script stops.
 #>
 param(
     [ValidateSet("dev", "github", "winget", "steam", "msstore", "epic", "gog", "itch")]
     [string]$Channel = "github",
-    [string]$VersionSuffix = ""
+    [string]$VersionSuffix = "",
+    [switch]$NoTestCopy
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -50,3 +56,34 @@ Get-ChildItem $dist -File | Where-Object Extension -in ".zip", ".exe" | ForEach-
     "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
 } | Set-Content -Encoding ascii (Join-Path $dist "SHA256SUMS-windows.txt")
 Write-Host "Packages in $dist"
+
+if (-not $NoTestCopy) {
+    $zip = Get-ChildItem $dist -Filter "CamAwesome-*-windows-x64-portable.zip" | Select-Object -First 1
+    if (-not $zip) { throw "No portable ZIP in $dist" }
+
+    $latest = Join-Path $root "build\portable-latest"
+    New-Item -ItemType Directory -Force $latest | Out-Null
+    Get-ChildItem $latest -Filter "CamAwesome-*-portable.zip" | Remove-Item -Force
+    Copy-Item $zip.FullName $latest
+
+    # Unzipped copy for review. Its data\ folder holds the reviewer's portable settings, so it survives rebuilds.
+    $test = Join-Path $root "build\portable-test-latest"
+    New-Item -ItemType Directory -Force $test | Out-Null
+    $testFull = (Resolve-Path $test).Path.TrimEnd('\') + '\'
+    $running = Get-Process camawesome -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -and $_.Path.StartsWith($testFull, [StringComparison]::OrdinalIgnoreCase) }
+    if ($running) {
+        throw "CamAwesome is running from $test. Close it, then run this script again (or pass -NoTestCopy)."
+    }
+    Get-ChildItem $test -Force | Where-Object Name -ne "data" | Remove-Item -Recurse -Force
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ("camawesome-portable-" + [Guid]::NewGuid().ToString("N"))
+    try {
+        Expand-Archive $zip.FullName $tmp
+        $top = Get-ChildItem $tmp -Directory | Select-Object -First 1
+        Get-ChildItem $top.FullName -Force | Where-Object Name -ne "data" | Move-Item -Destination $test
+    } finally {
+        Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+    }
+    Write-Host "Portable ZIP in $latest"
+    Write-Host "Unzipped for review in $test (its data\ folder is kept)"
+}
