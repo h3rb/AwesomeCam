@@ -4,6 +4,7 @@
 
 #include "camawesome/plugins/Shape.hpp"
 
+#include <QRect>
 #include <QRectF>
 #include <QSize>
 
@@ -34,11 +35,15 @@ public:
                  QRectF canvas);
     // Inside the render pass.
     void draw(QRhiCommandBuffer* cb, QSize outputPixels);
+    // Draws only inside this rectangle (output pixels); empty: the whole output. For a zoomed picture that
+    // must stay inside the preview's letterbox.
+    void setClip(QRect clip) { clip_ = clip; }
 
     [[nodiscard]] std::uint64_t textRasterized() const { return textRasterized_; }
     [[nodiscard]] std::size_t lastDrawCalls() const { return lastDrawCalls_; }
 
 private:
+    QRect clip_;
     struct Impl;
     std::unique_ptr<Impl> d_;
     std::uint64_t textRasterized_ = 0;

@@ -12,6 +12,14 @@
 
 namespace camawesome::render {
 
+// The scissor for `clip` (output pixels, top-left origin), or the whole output when it is empty. QRhi
+// scissors count from the bottom left.
+inline QRhiScissor scissorFor(QRect clip, QSize output)
+{
+    if (clip.isEmpty()) return QRhiScissor(0, 0, output.width(), output.height());
+    return QRhiScissor(clip.x(), output.height() - clip.y() - clip.height(), clip.width(), clip.height());
+}
+
 namespace {
 
 QShader loadShader(const char* path)
@@ -98,6 +106,7 @@ void Compositor::ensurePipeline(QRhiRenderTarget* target)
     input.setAttributes({{0, 0, QRhiVertexInputAttribute::Float2, 0}});
     res_->pipeline->setVertexInputLayout(input);
     res_->pipeline->setTopology(QRhiGraphicsPipeline::TriangleStrip);
+    res_->pipeline->setFlags(QRhiGraphicsPipeline::UsesScissor);
     QRhiGraphicsPipeline::TargetBlend blend;
     blend.enable = true;
     blend.srcColor = QRhiGraphicsPipeline::One;
@@ -209,6 +218,7 @@ void Compositor::draw(QRhiCommandBuffer* cb, QSize outputPixels)
     if (res_->pipeline == nullptr) return;
     cb->setGraphicsPipeline(res_->pipeline.get());
     cb->setViewport(QRhiViewport(0, 0, static_cast<float>(outputPixels.width()), static_cast<float>(outputPixels.height())));
+    cb->setScissor(scissorFor(clip_, outputPixels));
     const QRhiCommandBuffer::VertexInput vertices(res_->quad.get(), 0);
     for (std::size_t i = 0; i < active_; ++i) {
         Slot& slot = *slots_[i];

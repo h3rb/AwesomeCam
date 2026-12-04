@@ -26,3 +26,4 @@ Numbered, never renumbered. Superseded decisions stay, marked as such.
 | [[decisions/0020 Export pipeline\|0020]] | Export pipeline | Accepted |
 | [[decisions/0021 Callouts as plugin clips\|0021]] | Callouts as plugin clips | Accepted |
 | [[decisions/0022 Project-relative media paths\|0022]] | Project-relative media paths | Accepted |
+| [[decisions/0023 Zoom clips\|0023]] | Zoom clips | Accepted |

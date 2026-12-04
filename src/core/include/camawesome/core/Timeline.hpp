@@ -45,7 +45,9 @@ struct Clip {
 // Clips on a track never overlap and are kept sorted by start. Track 0 is drawn at the back.
 struct Track {
     std::string id;
-    std::string kind = "video"; // video, audio, or overlay (plugin clips such as callouts, drawn above video)
+    // video, audio, overlay (plugin clips such as callouts, drawn above video) or zoom (zoom clips: the
+    // part of the canvas shown, for the whole picture)
+    std::string kind = "video";
     std::string name;
     std::vector<Clip> clips;
 };
