@@ -62,11 +62,27 @@ inline std::string toSrt(const std::vector<Caption>& captions)
 // when no block has a time line.
 inline std::vector<Caption> parseSrt(const std::string& text)
 {
+    // "hh:mm:ss,mmm" (or '.'), after any spaces.
     const auto parseTime = [](const std::string& s, Micros& out) {
-        int h = 0, m = 0, sec = 0, ms = 0;
-        char sep = 0;
-        if (std::sscanf(s.c_str(), " %d:%d:%d%c%d", &h, &m, &sec, &sep, &ms) != 5 || (sep != ',' && sep != '.')) return false;
-        out = ((static_cast<Micros>(h) * 60 + m) * 60 + sec) * 1'000'000 + static_cast<Micros>(ms) * 1000;
+        long long parts[4] = {0, 0, 0, 0};
+        const char seps[3] = {':', ':', ','};
+        std::size_t i = s.find_first_not_of(" \t");
+        for (int k = 0; k < 4; ++k) {
+            if (i == std::string::npos || i >= s.size() || s[i] < '0' || s[i] > '9') return false;
+            int digits = 0;
+            while (i < s.size() && s[i] >= '0' && s[i] <= '9' && digits < 9) {
+                parts[k] = parts[k] * 10 + (s[i] - '0');
+                ++i;
+                ++digits;
+            }
+            if (k < 3) {
+                if (i >= s.size() || (s[i] != seps[k] && !(k == 2 && s[i] == '.'))) return false;
+                ++i;
+            }
+        }
+        // Anything after a space (some files add positions) is ignored.
+        if ((i < s.size() && s[i] != ' ' && s[i] != '\t') || parts[1] > 59 || parts[2] > 59 || parts[3] > 999) return false;
+        out = ((parts[0] * 60 + parts[1]) * 60 + parts[2]) * 1'000'000 + parts[3] * 1000;
         return true;
     };
     std::vector<Caption> out;
