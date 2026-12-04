@@ -188,6 +188,40 @@ ApplicationWindow {
                 Button { text: qsTr("Discard"); onClicked: project.discardRecovery(recoveryBanner.item.path) }
             }
         }
+        // Media files that are not where the project says: locate one, and others in the same folder follow.
+        Rectangle {
+            id: missingBanner
+            objectName: "missingBanner"
+            readonly property var item: project.missingMedia.length > 0 ? project.missingMedia[0] : null
+            visible: item !== null
+            width: parent.width
+            height: visible ? 44 : 0
+            color: "#3f1d1d"
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 8
+                spacing: 8
+                Label {
+                    Layout.fillWidth: true
+                    elide: Text.ElideMiddle
+                    color: "#fecaca"
+                    text: missingBanner.item === null ? ""
+                          : project.missingMedia.length === 1 ? qsTr("Can't find %1").arg(missingBanner.item.path)
+                          : qsTr("Can't find %1 and %n other media file(s)", "", project.missingMedia.length - 1).arg(missingBanner.item.name)
+                }
+                Button {
+                    text: qsTr("Locate %1…").arg(missingBanner.item !== null ? missingBanner.item.name : "")
+                    onClicked: relinkDialog.open()
+                }
+            }
+            FileDialog {
+                id: relinkDialog
+                title: qsTr("Locate %1").arg(missingBanner.item !== null ? missingBanner.item.name : "")
+                nameFilters: [qsTr("Video (*.mkv *.mp4 *.mov *.webm)"), qsTr("All files (*)")]
+                onAccepted: if (missingBanner.item !== null) project.relinkUrl(missingBanner.item.id, selectedFile)
+            }
+        }
         TabBar {
             id: tabs
             width: parent.width
