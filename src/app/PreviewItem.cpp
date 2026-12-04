@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "PreviewItem.hpp"
 
+#include "camawesome/render/Layout.hpp"
+
 #include "camawesome/plugins/Plugin.hpp"
 #include "camawesome/render/Compositor.hpp"
 #include "camawesome/render/ShapeRenderer.hpp"
@@ -29,27 +31,6 @@ namespace {
 std::int64_t toNs(PreviewItem::Clock::duration d)
 {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(d).count();
-}
-
-// Where each track sits on a 16:9 canvas of the given size: track 1 full frame, the others as
-// picture-in-picture tiles (a third of the width), slightly rotated and translucent to exercise blending.
-render::Layer placeLayer(std::size_t index, QSizeF canvas, QPointF origin)
-{
-    render::Layer l;
-    if (index == 0) {
-        l.rect = QRectF(origin, canvas);
-        return l;
-    }
-    const double w = canvas.width() / 3.0;
-    const double h = canvas.height() / 3.0;
-    const double m = canvas.width() / 40.0;
-    static constexpr std::array<std::array<double, 2>, 3> corners = {{{1, 0}, {1, 1}, {0, 1}}};
-    const auto& c = corners[(index - 1) % 3];
-    l.rect = QRectF(origin.x() + (c[0] > 0 ? canvas.width() - w - m : m), origin.y() + (c[1] > 0 ? canvas.height() - h - m : m),
-                    w, h);
-    l.opacity = 0.85f;
-    l.rotationDeg = index == 2 ? -4.0f : 0.0f;
-    return l;
 }
 
 // The parameters of callout `i` of `count`: spread over the canvas, each pointing somewhere nearby and
@@ -117,7 +98,7 @@ public:
             // A clip off the playhead draws nothing; its source waits on its first (or last) frame.
             if (!item->showing(i, t)) continue;
             const std::int64_t st = item->sourceTime(i, t);
-            render::Layer l = placeLayer(static_cast<std::size_t>(item->placements_[i].track), canvas, origin);
+            render::Layer l = render::placeTrack(static_cast<std::size_t>(item->placements_[i].track), canvas, origin);
             l.frame = item->tracks_[i]->frameAt(st);
             const bool current = l.frame != nullptr && media::covers(*l.frame, st);
             allCover = allCover && current;

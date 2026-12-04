@@ -1,0 +1,77 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "camawesome/core/Timeline.hpp"
+#include "camawesome/render/Exporter.hpp"
+
+#include "ProjectController.hpp"
+
+#include <QObject>
+#include <QPointer>
+#include <QString>
+#include <QUrl>
+#include <QtQml/qqmlregistration.h>
+
+#include <atomic>
+#include <thread>
+#include <vector>
+
+namespace camawesome::app {
+
+// Renders the project to a video file on a worker thread (render::exportTimeline), and registers the
+// export.start, export.status and export.cancel commands on the project's bus.
+class ExportController : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    Q_PROPERTY(camawesome::app::ProjectController* project READ project WRITE setProject NOTIFY projectChanged)
+    Q_PROPERTY(bool exporting READ exporting NOTIFY stateChanged)
+    Q_PROPERTY(double progress READ progress NOTIFY stateChanged) // 0 to 1
+    Q_PROPERTY(QString status READ status NOTIFY stateChanged)
+    Q_PROPERTY(QString lastFile READ lastFile NOTIFY stateChanged)
+
+public:
+    explicit ExportController(QObject* parent = nullptr);
+    ~ExportController() override;
+
+    ProjectController* project() const { return project_; }
+    void setProject(ProjectController* project);
+    bool exporting() const { return running_; }
+    double progress() const { return totalFrames_ > 0 ? static_cast<double>(frames_) / static_cast<double>(totalFrames_) : 0; }
+    QString status() const { return status_; }
+    QString lastFile() const { return lastFile_; }
+
+    // Starts an export of the whole timeline at 1080p60 (or the given size and rate). Returns false and
+    // sets status when one is already running or the project is empty.
+    Q_INVOKABLE bool start(const QString& path, int width = 1920, int height = 1080, int fps = 60);
+    Q_INVOKABLE bool startUrl(const QUrl& url, int width = 1920, int height = 1080, int fps = 60)
+    {
+        return start(url.toLocalFile(), width, height, fps);
+    }
+    Q_INVOKABLE void cancel() { cancel_ = true; }
+
+    // The timeline as the exporter sees it: video clips on video tracks, sound from every clip whose file has it.
+    static std::vector<render::ExportClip> clipsOf(const core::Project& project);
+
+signals:
+    void projectChanged();
+    void stateChanged();
+    // After every export: error is empty on success (a cancelled export also succeeds, shorter).
+    void finished(const QString& path, const QString& error);
+
+private:
+    bool begin(const render::ExportOptions& options, QString* why);
+    void done(const render::ExportResult& result, const QString& error);
+    void join();
+
+    QPointer<ProjectController> project_;
+    std::thread worker_;
+    std::atomic<bool> cancel_{false};
+    bool running_ = false;
+    std::int64_t frames_ = 0;
+    std::int64_t totalFrames_ = 0;
+    QString status_;
+    QString lastFile_;
+};
+
+} // namespace camawesome::app

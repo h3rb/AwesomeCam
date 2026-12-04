@@ -1,0 +1,37 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "camawesome/render/Compositor.hpp"
+
+#include <QPointF>
+#include <QSizeF>
+
+#include <array>
+#include <cstddef>
+
+namespace camawesome::render {
+
+// Where a track's frame sits on the canvas, until clips carry their own transforms: track 0 fills the
+// frame, the others are picture-in-picture tiles a third of the width in the corners, slightly rotated and
+// translucent. The preview and the export both use this, so an export looks like the preview.
+inline Layer placeTrack(std::size_t index, QSizeF canvas, QPointF origin = {})
+{
+    Layer l;
+    if (index == 0) {
+        l.rect = QRectF(origin, canvas);
+        return l;
+    }
+    const double w = canvas.width() / 3.0;
+    const double h = canvas.height() / 3.0;
+    const double m = canvas.width() / 40.0;
+    static constexpr std::array<std::array<double, 2>, 3> corners = {{{1, 0}, {1, 1}, {0, 1}}};
+    const auto& c = corners[(index - 1) % 3];
+    l.rect = QRectF(origin.x() + (c[0] > 0 ? canvas.width() - w - m : m), origin.y() + (c[1] > 0 ? canvas.height() - h - m : m),
+                    w, h);
+    l.opacity = 0.85f;
+    l.rotationDeg = index == 2 ? -4.0f : 0.0f;
+    return l;
+}
+
+} // namespace camawesome::render
