@@ -58,9 +58,12 @@ const Media& mediaFor(const Project& p, const Clip& c)
 void place(Track& t, Clip c)
 {
     if (c.start < 0) refuse("a clip cannot start before 0 s");
-    const bool plugin = !c.plugin.empty();
+    const bool zoom = c.plugin == "zoom";
+    const bool plugin = !c.plugin.empty() && !zoom;
+    if (zoom && t.kind != "zoom") refuse("a zoom goes on the zoom track, not " + t.id);
+    if (!zoom && t.kind == "zoom") refuse(t.id + " is the zoom track: only zooms go there");
     if (plugin && t.kind != "overlay") refuse("a " + c.plugin + " goes on an overlay track, not " + t.id);
-    if (!plugin && t.kind == "overlay") refuse(t.id + " is an overlay track: only callouts go there");
+    if (!plugin && !zoom && t.kind == "overlay") refuse(t.id + " is an overlay track: only callouts go there");
     for (const auto& other : t.clips) {
         if (other.id != c.id && c.start < other.end() && other.start < c.end()) {
             refuse("clip would overlap " + other.id + " on " + t.id + " (" + std::to_string(toSeconds(other.start)) + " s to " +
@@ -104,6 +107,32 @@ Track& overlayTrack(Project& p, Micros start, Micros end)
     t.name = "Callouts";
     p.tracks.push_back(std::move(t));
     return p.tracks.back();
+}
+
+// The project's zoom track: zooms never overlap, so there is one, on top of every other track.
+Track& zoomTrack(Project& p)
+{
+    for (auto& t : p.tracks)
+        if (t.kind == "zoom") return t;
+    Track t;
+    t.id = newId(p, 't');
+    t.kind = "zoom";
+    t.name = "Zoom";
+    p.tracks.push_back(std::move(t));
+    return p.tracks.back();
+}
+
+// Zoom params: how far in (`scale`, 1 is the whole canvas), the point to zoom on (`x`, `y`, canvas units on
+// a 1920x1080 canvas) and the seconds spent zooming in and out at each end (`ease`).
+constexpr const char* kZoomParams = R"("scale":{"type":"number","minimum":1,"maximum":8},"x":{"type":"number","minimum":0,"maximum":1920},
+    "y":{"type":"number","minimum":0,"maximum":1080},"ease":{"type":"number","minimum":0,"maximum":5})";
+
+Json zoomParams(const Json& a)
+{
+    Json params = Json::object();
+    for (const char* k : {"scale", "x", "y", "ease"})
+        if (a.contains(k)) params[k] = a[k];
+    return params;
 }
 
 // The callout params a command may set (the plugin's own manifest supplies defaults for the rest).
@@ -258,7 +287,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
             });
 
     bus.add({"track.add", "Add track",
-             schema(R"({"type":"object","properties":{"kind":{"enum":["video","audio","overlay"],"default":"video"},
+             schema(R"({"type":"object","properties":{"kind":{"enum":["video","audio","overlay","zoom"],"default":"video"},
                         "name":{"type":"string","default":""},"at":{"type":"integer","minimum":0}},"additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {
@@ -421,7 +450,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
             [&p](const Json& a) {
                 return changing(p, [&] {
                     Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
-                    if (c.plugin.empty()) refuse(c.id + " is not a callout");
+                    if (c.plugin != "callout") refuse(c.id + " is not a callout");
                     c.params.update(calloutParams(a));
                     return clipJson(c);
                 });
@@ -434,13 +463,48 @@ void addTimelineCommands(CommandBus& bus, Project& p)
             [&p](const Json& a) {
                 return changing(p, [&] {
                     Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
-                    if (!c.plugin.empty()) refuse(c.id + " is a callout and has no sound");
+                    if (!c.plugin.empty()) refuse(c.id + " has no sound (it is a " + c.plugin + ")");
                     const Micros fadeIn = a.contains("fadeIn") ? toMicros(a["fadeIn"]) : c.fadeIn;
                     const Micros fadeOut = a.contains("fadeOut") ? toMicros(a["fadeOut"]) : c.fadeOut;
                     if (fadeIn + fadeOut > c.duration) refuse("the fades are longer than the clip (" + std::to_string(toSeconds(c.duration)) + " s)");
                     if (a.contains("volume")) c.volume = a["volume"].get<double>();
                     c.fadeIn = fadeIn;
                     c.fadeOut = fadeOut;
+                    return clipJson(c);
+                });
+            });
+
+    bus.add({"zoom.add", "Zoom in on a point of the picture for a while (the zoom track is made when needed)",
+             schema((std::string(R"({"type":"object","properties":{"start":{"type":"number","minimum":0},
+                        "duration":{"type":"number","minimum":0.1,"default":3},)") +
+                     kZoomParams + R"(},"required":["start"],"additionalProperties":false})")
+                        .c_str())},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    Clip c;
+                    c.plugin = "zoom";
+                    c.params = {{"scale", 2.0}, {"x", 960.0}, {"y", 540.0}, {"ease", 0.4}};
+                    c.params.update(zoomParams(a));
+                    c.start = toMicros(a["start"]);
+                    c.duration = toMicros(a["duration"]);
+                    Track& t = zoomTrack(p);
+                    c.id = newId(p, 'c');
+                    Json out = clipJson(c);
+                    out["track"] = t.id;
+                    place(t, std::move(c));
+                    return out;
+                });
+            });
+
+    bus.add({"zoom.set", "Change a zoom's scale, point or ease",
+             schema((std::string(R"({"type":"object","properties":{"clip":{"type":"string"},)") + kZoomParams +
+                     R"(},"required":["clip"],"additionalProperties":false})")
+                        .c_str())},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
+                    if (c.plugin != "zoom") refuse(c.id + " is not a zoom");
+                    c.params.update(zoomParams(a));
                     return clipJson(c);
                 });
             });

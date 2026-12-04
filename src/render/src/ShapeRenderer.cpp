@@ -21,6 +21,14 @@
 
 namespace camawesome::render {
 
+// The scissor for `clip` (output pixels, top-left origin), or the whole output when it is empty. QRhi
+// scissors count from the bottom left.
+inline QRhiScissor scissorFor(QRect clip, QSize output)
+{
+    if (clip.isEmpty()) return QRhiScissor(0, 0, output.width(), output.height());
+    return QRhiScissor(clip.x(), output.height() - clip.y() - clip.height(), clip.width(), clip.height());
+}
+
 namespace {
 
 using plugins::Shape;
@@ -175,6 +183,7 @@ struct ShapeRenderer::Impl {
         });
         shapePipeline->setVertexInputLayout(input);
         shapePipeline->setTopology(QRhiGraphicsPipeline::TriangleStrip);
+        shapePipeline->setFlags(QRhiGraphicsPipeline::UsesScissor);
         shapePipeline->setTargetBlends({premultipliedBlend()});
         shapePipeline->setShaderResourceBindings(shapeSrb.get());
         shapePipeline->setRenderPassDescriptor(rp);
@@ -188,6 +197,7 @@ struct ShapeRenderer::Impl {
         textInput.setAttributes({{0, 0, QRhiVertexInputAttribute::Float2, 0}});
         textPipeline->setVertexInputLayout(textInput);
         textPipeline->setTopology(QRhiGraphicsPipeline::TriangleStrip);
+        textPipeline->setFlags(QRhiGraphicsPipeline::UsesScissor);
         textPipeline->setTargetBlends({premultipliedBlend()});
         textPipeline->setShaderResourceBindings(textLayoutSrb.get());
         textPipeline->setRenderPassDescriptor(rp);
@@ -407,6 +417,7 @@ void ShapeRenderer::draw(QRhiCommandBuffer* cb, QSize outputPixels)
             if (!shapeBound) {
                 cb->setGraphicsPipeline(d.shapePipeline.get());
                 cb->setViewport(viewport);
+                cb->setScissor(scissorFor(clip_, outputPixels));
                 cb->setShaderResources(d.shapeSrb.get());
                 shapeBound = true;
                 textBound = false;
@@ -420,6 +431,7 @@ void ShapeRenderer::draw(QRhiCommandBuffer* cb, QSize outputPixels)
             if (!textBound) {
                 cb->setGraphicsPipeline(d.textPipeline.get());
                 cb->setViewport(viewport);
+                cb->setScissor(scissorFor(clip_, outputPixels));
                 textBound = true;
                 shapeBound = false;
             }

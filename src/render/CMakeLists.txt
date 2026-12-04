@@ -7,7 +7,7 @@ add_library(CamAwesome::render ALIAS camawesome_render)
 
 target_include_directories(camawesome_render PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 # QRhi's headers ship with Qt's private ones (semi-public API with limited compatibility promises).
-target_link_libraries(camawesome_render PUBLIC CamAwesome::media CamAwesome::plugins Qt6::Gui Qt6::GuiPrivate)
+target_link_libraries(camawesome_render PUBLIC CamAwesome::core CamAwesome::media CamAwesome::plugins Qt6::Gui Qt6::GuiPrivate)
 camawesome_set_warnings(camawesome_render)
 
 # GLSL compiled at build time to SPIR-V, HLSL, MSL and GLSL variants packed in .qsb files.
