@@ -55,9 +55,13 @@ Tests: `tests/core/CommandBusTest.cpp`.
 | `clip.set-audio` | `clip`, any of `volume` (0 to 4, 1 as recorded), `fadeIn`, `fadeOut` (seconds; together no longer than the clip) | the clip |
 | `callout.add` | `start`, `duration` (3), `text` ("Note"), `x`, `y`, `targetX`, `targetY` (canvas pixels, 1920×1080), `color`, `textColor`, `size`, `track` (optional) | the clip, plus `track` |
 | `callout.set` | `clip`, then any of the `callout.add` params except `start`, `duration`, `track` | the clip |
+| `zoom.add` | `start`, `duration` (3), `scale` (2, 1 to 8), `x`, `y` (960, 540: the point zoomed on, canvas units), `ease` (0.4 s) | the clip, plus `track` |
+| `zoom.set` | `clip`, then any of `scale`, `x`, `y`, `ease` | the clip |
 | `project.get` | none | the project document, plus `duration` |
 
 A **callout** is a plugin clip: instead of media it names a plugin (`callout`) and its params, and it lives on an `overlay` track, drawn above every video track. `clip.move`, `clip.trim`, `clip.split` and `clip.delete` work on callouts too. A callout's `in` is the animation time at its start, so the second half of a split carries on mid-animation. `callout.add` without `track` picks the lowest overlay track with room, or adds one on top, so callouts at the same time stack. Callouts and media never share a track. In the app, the selected callout shows two handles on the preview: drag the round one to move the box and the small one to move the arrow's tip. Each drag is one `callout.set`. Selecting a callout moves the playhead into it if it is outside.
+
+A **zoom** is a clip on the zoom track (made on first use, one per project, since zooms never overlap). For its length the picture shows part of the canvas, `scale` times larger around `x`, `y`, easing in from the whole picture and back out over `ease` seconds; callouts zoom with it. `clip.move`, `clip.trim`, `clip.split` and `clip.delete` work on zooms. In the app, Zoom (Z) adds one at the playhead; a selected zoom shows the whole picture with its frame drawn on it, to drag, and a Scale box on the toolbar. Why: [decision 0023](../../2nd/decisions/0023%20Zoom%20clips.md).
 
 A clip's **sound** has a volume and a fade in and fade out (`clip.set-audio`), used by the export. A split keeps the volume on both halves, the fade in on the left one and the fade out on the right one. In the app, selecting a clip with sound shows a Volume slider and Fade in and out boxes on the toolbar, and its waveform on the strip takes the shape of the volume and fades. Why: [decision 0021](../../2nd/decisions/0021%20Callouts%20as%20plugin%20clips.md).
 

@@ -329,6 +329,25 @@ QVariantList ProjectController::clips() const
     return out;
 }
 
+QVariantList ProjectController::zooms() const
+{
+    QVariantList out;
+    for (const auto& track : project_.tracks) {
+        if (track.kind != "zoom") continue;
+        for (const auto& c : track.clips) {
+            if (c.plugin != "zoom") continue;
+            out.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(c.id)},
+                                   {QStringLiteral("start"), seconds(c.start)},
+                                   {QStringLiteral("duration"), seconds(c.duration)},
+                                   {QStringLiteral("scale"), c.params.value("scale", 2.0)},
+                                   {QStringLiteral("x"), c.params.value("x", 960.0)},
+                                   {QStringLiteral("y"), c.params.value("y", 540.0)},
+                                   {QStringLiteral("ease"), c.params.value("ease", 0.4)}});
+        }
+    }
+    return out;
+}
+
 QVariantList ProjectController::overlays() const
 {
     QVariantList out;
@@ -364,7 +383,8 @@ QVariantList ProjectController::tracks() const
         for (const auto& c : track.clips) {
             const core::Media* m = project_.findMedia(c.media);
             clips.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(c.id)},
-                                     {QStringLiteral("name"), !c.plugin.empty()
+                                     {QStringLiteral("name"), c.plugin == "zoom" ? QStringLiteral("Zoom %1×").arg(c.params.value("scale", 2.0), 0, 'g', 3)
+                                                                  : !c.plugin.empty()
                                                                   ? QStringLiteral("\u201c%1\u201d").arg(QString::fromStdString(c.params.value("text", std::string())))
                                                                   : m != nullptr ? QFileInfo(QString::fromStdString(m->path)).fileName() : QString()},
                                      {QStringLiteral("plugin"), QString::fromStdString(c.plugin)},

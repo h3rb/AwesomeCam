@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "camawesome/core/Zoom.hpp"
+
 #include "camawesome/media/FrameSource.hpp"
 
 #include <QQuickRhiItem>
@@ -38,6 +40,8 @@ class PreviewItem : public QQuickRhiItem {
     Q_PROPERTY(int callouts READ callouts WRITE setCallouts NOTIFY calloutsChanged)
     // Plugin clips drawn over the video (ProjectController.overlays): [{id, plugin, params, start, in, duration}].
     Q_PROPERTY(QVariantList overlays READ overlays WRITE setOverlays NOTIFY overlaysChanged)
+    // The zoom track (ProjectController.zooms): [{start, duration, scale, x, y, ease}], seconds and canvas units.
+    Q_PROPERTY(QVariantList zooms READ zooms WRITE setZooms NOTIFY zoomsChanged)
 
 public:
     using Clock = std::chrono::steady_clock;
@@ -59,6 +63,8 @@ public:
     int callouts() const { return callouts_; }
     QVariantList overlays() const { return overlays_; }
     void setOverlays(const QVariantList& overlays);
+    QVariantList zooms() const { return zooms_; }
+    void setZooms(const QVariantList& zooms);
     void setCallouts(int n);
 
     Q_INVOKABLE void play();
@@ -114,6 +120,7 @@ signals:
     void statusChanged();
     void calloutsChanged();
     void overlaysChanged();
+    void zoomsChanged();
 
 protected:
     QQuickRhiItemRenderer* createRenderer() override;
@@ -154,6 +161,8 @@ private:
     int callouts_ = 0;
     QVariantList overlays_;
     int overlaysVersion_ = 0;
+    QVariantList zooms_;
+    std::vector<core::ZoomRegion> zoomRegions_; // read by the renderer while the GUI thread is blocked
 };
 
 } // namespace camawesome::app
