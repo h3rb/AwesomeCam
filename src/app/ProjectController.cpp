@@ -4,6 +4,7 @@
 
 #include "PortableMode.hpp"
 
+#include "camawesome/media/AudioReader.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
 
 #include <QCoreApplication>
@@ -19,6 +20,7 @@
 
 #include <cmath>
 #include <exception>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -39,6 +41,42 @@ core::Json toJson(const QVariantMap& map)
     return core::Json::parse(QJsonDocument(QJsonObject::fromVariantMap(map)).toJson(QJsonDocument::Compact).toStdString());
 }
 
+// A saved project keeps each media file's absolute path and, next to it, the path relative to the project
+// file's folder. Opening uses the relative path when that file exists, else the absolute one, so a project
+// folder moved or copied together with its media opens with the media next to it (decision 0022).
+void addRelativePaths(core::Json& project, const QString& projectFile)
+{
+    const QDir folder = QFileInfo(projectFile).absoluteDir();
+    for (auto& m : project["media"]) {
+        const QString path = QString::fromStdString(m.value("path", std::string()));
+        if (path.isEmpty()) continue;
+        const QString relative = folder.relativeFilePath(path);
+        // A file on another drive has no relative path; Qt then returns it absolute.
+        if (QDir::isRelativePath(relative)) m["relative"] = QDir::fromNativeSeparators(relative).toStdString();
+    }
+}
+
+int resolveRelativePaths(core::Json& project, const QString& projectFile)
+{
+    const QDir folder = QFileInfo(projectFile).absoluteDir();
+    int moved = 0;
+    if (!project.contains("media")) return 0;
+    for (auto& m : project["media"]) {
+        const QString path = QString::fromStdString(m.value("path", std::string()));
+        const QString relative = QString::fromStdString(m.value("relative", std::string()));
+        m.erase("relative");
+        if (relative.isEmpty()) continue;
+        // The file next to the project wins when it is there (a copied project folder uses its own copies);
+        // otherwise the absolute path stands.
+        const QString candidate = QDir::cleanPath(folder.absoluteFilePath(relative));
+        if (!QFileInfo::exists(candidate)) continue;
+        if (QFileInfo(candidate) == QFileInfo(path)) continue; // the same file
+        m["path"] = candidate.toStdString();
+        ++moved;
+    }
+    return moved;
+}
+
 double seconds(core::Micros us)
 {
     return static_cast<double>(us) / 1e6;
@@ -52,6 +90,11 @@ ProjectController::Probe probeWithFfmpeg(const QString& path)
     const auto decoder = media::VideoDecoder::open(path.toStdString(), opts);
     ProjectController::Probe p;
     p.seconds = static_cast<double>(decoder->info().durationNs) / 1e9;
+    try {
+        p.audio = media::AudioReader::open(path.toStdString())->streams() > 0;
+    } catch (const std::exception&) {
+        p.audio = false;
+    }
     return p;
 }
 
@@ -80,6 +123,98 @@ ProjectController::ProjectController(QObject* parent) : QObject(parent), prober_
     if (!lock_->tryLock(0)) qWarning("autosave: cannot lock %s", qPrintable(journalPath_));
     scanRecoverable();
     restartJournal();
+    addProjectCommands();
+    connect(&waveforms_, &Waveforms::ready, this, [this] {
+        ++waveformVersion_;
+        emit waveformsChanged();
+    });
+}
+
+// Commands that need the app (FFmpeg probing, files on disk): for agents, the CLI and the socket. None is
+// undoable itself; project.add-files and project.append run undoable timeline commands as one step.
+void ProjectController::addProjectCommands()
+{
+    const auto schema = [](const char* text) { return core::Json::parse(text); };
+    const auto fail = [this](const QString& fallback) { throw std::runtime_error((error_.isEmpty() ? fallback : error_).toStdString()); };
+    bus_.add({"media.probe", "Read a media file's duration and streams",
+              schema(R"({"type":"object","properties":{"path":{"type":"string","minLength":1}},"required":["path"],"additionalProperties":false})"),
+              false},
+             [this](const core::Json& a) {
+                 const QString path = QFileInfo(QString::fromStdString(a["path"].get<std::string>())).absoluteFilePath();
+                 const Probe p = prober_(path); // throws: reported as failed
+                 core::CommandResult r;
+                 r.value = {{"path", path.toStdString()}, {"duration", p.seconds}, {"video", p.video}, {"audio", p.audio}};
+                 return r;
+             });
+    bus_.add({"project.add-files", "Add files, each on a new track from 0 s",
+              schema(R"({"type":"object","properties":{"paths":{"type":"array","items":{"type":"string"}}},"required":["paths"],
+                        "additionalProperties":false})"),
+              false},
+             [this, fail](const core::Json& a) {
+                 QStringList paths;
+                 for (const auto& p : a["paths"]) paths << QString::fromStdString(p.get<std::string>());
+                 if (paths.isEmpty()) throw std::runtime_error("no paths");
+                 if (!addFiles(paths)) fail(QStringLiteral("could not add the files"));
+                 core::CommandResult r;
+                 r.value = project_.toJson();
+                 return r;
+             });
+    bus_.add({"project.append", "Put a file at the end of the first video track",
+              schema(R"({"type":"object","properties":{"path":{"type":"string","minLength":1}},"required":["path"],"additionalProperties":false})"),
+              false},
+             [this, fail](const core::Json& a) {
+                 const QString clip = appendFile(QString::fromStdString(a["path"].get<std::string>()));
+                 if (clip.isEmpty()) fail(QStringLiteral("could not add the file"));
+                 core::CommandResult r;
+                 r.value = {{"clip", clip.toStdString()}};
+                 return r;
+             });
+    bus_.add({"project.save", "Save the project (to path, or where it was last saved)",
+              schema(R"({"type":"object","properties":{"path":{"type":"string","minLength":1}},"additionalProperties":false})"), false},
+             [this, fail](const core::Json& a) {
+                 const QString path = a.contains("path") ? QFileInfo(QString::fromStdString(a["path"].get<std::string>())).absoluteFilePath() : filePath_;
+                 if (path.isEmpty()) throw std::runtime_error("the project has no file yet: give a path");
+                 if (!save(path)) fail(QStringLiteral("could not save"));
+                 core::CommandResult r;
+                 r.value = {{"path", path.toStdString()}};
+                 return r;
+             });
+    bus_.add({"project.open", "Open a project file, replacing the open project and its history",
+              schema(R"({"type":"object","properties":{"path":{"type":"string","minLength":1}},"required":["path"],"additionalProperties":false})"),
+              false},
+             [this, fail](const core::Json& a) {
+                 const QString path = QFileInfo(QString::fromStdString(a["path"].get<std::string>())).absoluteFilePath();
+                 if (!load(path)) fail(QStringLiteral("could not open"));
+                 core::CommandResult r;
+                 r.value = {{"path", path.toStdString()}};
+                 return r;
+             });
+    bus_.add({"project.new", "Start an empty project, discarding the open one and its history",
+              schema(R"({"type":"object","additionalProperties":false})"), false},
+             [this](const core::Json&) {
+                 newProject();
+                 return core::CommandResult{};
+             });
+    bus_.add({"project.missing-media", "List media whose file is not where the project says",
+              schema(R"({"type":"object","additionalProperties":false})"), false},
+             [this](const core::Json&) {
+                 core::CommandResult r;
+                 r.value = core::Json::array();
+                 for (const QVariant& v : missingMedia()) r.value.push_back(toJson(v.toMap()));
+                 return r;
+             });
+    bus_.add({"project.relink", "Point missing media at a file (probed first); other missing files found by name in its folder follow",
+              schema(R"({"type":"object","properties":{"media":{"type":"string"},"path":{"type":"string","minLength":1}},
+                         "required":["media","path"],"additionalProperties":false})"),
+              false},
+             [this, fail](const core::Json& a) {
+                 if (!relink(QString::fromStdString(a["media"].get<std::string>()), QString::fromStdString(a["path"].get<std::string>()))) {
+                     fail(QStringLiteral("could not relink"));
+                 }
+                 core::CommandResult r;
+                 r.value = {{"missing", static_cast<int>(missingMedia().size())}};
+                 return r;
+             });
 }
 
 ProjectController::~ProjectController()
@@ -194,6 +329,33 @@ QVariantList ProjectController::clips() const
     return out;
 }
 
+QVariantList ProjectController::overlays() const
+{
+    QVariantList out;
+    for (const auto& track : project_.tracks) {
+        if (track.kind != "overlay") continue;
+        for (const auto& c : track.clips) {
+            if (c.plugin.empty()) continue;
+            out.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(c.id)},
+                                   {QStringLiteral("plugin"), QString::fromStdString(c.plugin)},
+                                   {QStringLiteral("params"), QJsonDocument::fromJson(QByteArray::fromStdString(c.params.dump()))
+                                                                  .object()
+                                                                  .toVariantMap()},
+                                   {QStringLiteral("start"), seconds(c.start)},
+                                   {QStringLiteral("in"), seconds(c.in)},
+                                   {QStringLiteral("duration"), seconds(c.duration)}});
+        }
+    }
+    return out;
+}
+
+QVariantList ProjectController::peaks(const QString& mediaId, double from, double to, int count)
+{
+    const core::Media* m = project_.findMedia(mediaId.toStdString());
+    if (m == nullptr || !m->audio) return {};
+    return waveforms_.peaks(QString::fromStdString(m->path), seconds(m->duration), from, to, count);
+}
+
 QVariantList ProjectController::tracks() const
 {
     QVariantList out;
@@ -202,7 +364,17 @@ QVariantList ProjectController::tracks() const
         for (const auto& c : track.clips) {
             const core::Media* m = project_.findMedia(c.media);
             clips.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(c.id)},
-                                     {QStringLiteral("name"), m != nullptr ? QFileInfo(QString::fromStdString(m->path)).fileName() : QString()},
+                                     {QStringLiteral("name"), !c.plugin.empty()
+                                                                  ? QStringLiteral("\u201c%1\u201d").arg(QString::fromStdString(c.params.value("text", std::string())))
+                                                                  : m != nullptr ? QFileInfo(QString::fromStdString(m->path)).fileName() : QString()},
+                                     {QStringLiteral("plugin"), QString::fromStdString(c.plugin)},
+                                     {QStringLiteral("text"), QString::fromStdString(c.params.value("text", std::string()))},
+                                     {QStringLiteral("media"), QString::fromStdString(c.media)},
+                                     {QStringLiteral("audio"), m != nullptr && m->audio},
+                                     {QStringLiteral("in"), seconds(c.in)},
+                                     {QStringLiteral("volume"), c.volume},
+                                     {QStringLiteral("fadeIn"), seconds(c.fadeIn)},
+                                     {QStringLiteral("fadeOut"), seconds(c.fadeOut)},
                                      {QStringLiteral("start"), seconds(c.start)},
                                      {QStringLiteral("duration"), seconds(c.duration)}});
         }
@@ -260,6 +432,53 @@ void ProjectController::redo()
     if (!bus_.canRedo()) return;
     bus_.redo();
     setError({});
+}
+
+QVariantList ProjectController::missingMedia() const
+{
+    QVariantList out;
+    for (const auto& m : project_.media) {
+        const QString path = QString::fromStdString(m.path);
+        if (QFileInfo::exists(path)) continue;
+        out.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(m.id)},
+                               {QStringLiteral("path"), path},
+                               {QStringLiteral("name"), QFileInfo(path).fileName()}});
+    }
+    return out;
+}
+
+bool ProjectController::relink(const QString& mediaId, const QString& given)
+{
+    const QString path = QFileInfo(given).absoluteFilePath();
+    const auto relinkOne = [this](const QString& id, const QString& file) {
+        Probe probe;
+        try {
+            probe = prober_(file);
+        } catch (const std::exception& e) {
+            setError(tr("%1: %2").arg(QFileInfo(file).fileName(), QString::fromUtf8(e.what())));
+            return false;
+        }
+        return run(QStringLiteral("media.relink"), {{QStringLiteral("media"), id},
+                                                    {QStringLiteral("path"), file},
+                                                    {QStringLiteral("duration"), probe.seconds},
+                                                    {QStringLiteral("video"), probe.video},
+                                                    {QStringLiteral("audio"), probe.audio}})
+            .isValid();
+    };
+    bus_.beginGroup("Relink " + QFileInfo(path).fileName().toStdString());
+    const bool ok = relinkOne(mediaId, path);
+    if (ok) {
+        // Files that moved together: look for the other missing ones next to this one.
+        const QDir folder = QFileInfo(path).absoluteDir();
+        for (const QVariant& v : missingMedia()) {
+            const QVariantMap m = v.toMap();
+            const QString candidate = folder.filePath(m.value(QStringLiteral("name")).toString());
+            if (QFileInfo::exists(candidate)) relinkOne(m.value(QStringLiteral("id")).toString(), candidate);
+        }
+    }
+    bus_.endGroup();
+    if (ok) setError({});
+    return ok;
 }
 
 bool ProjectController::addFiles(const QStringList& paths)
@@ -387,7 +606,9 @@ bool ProjectController::save(const QString& path)
         setError(tr("Could not write %1: %2").arg(path, f.errorString()));
         return false;
     }
-    const std::string text = project_.toJson().dump(2) + "\n";
+    core::Json json = project_.toJson();
+    addRelativePaths(json, path);
+    const std::string text = json.dump(2) + "\n";
     f.write(text.data(), static_cast<qint64>(text.size()));
     if (!f.commit()) {
         setError(tr("Could not write %1: %2").arg(path, f.errorString()));
@@ -408,15 +629,19 @@ bool ProjectController::load(const QString& path)
         setError(tr("Could not open %1: %2").arg(path, f.errorString()));
         return false;
     }
+    int relinked = 0;
     try {
-        core::Project loaded = core::Project::fromJson(core::Json::parse(f.readAll().toStdString()));
+        core::Json json = core::Json::parse(f.readAll().toStdString());
+        relinked = resolveRelativePaths(json, path);
+        core::Project loaded = core::Project::fromJson(json);
         project_ = std::move(loaded);
     } catch (const std::exception& e) {
         setError(tr("%1 is not a project CamAwesome can open: %2").arg(QFileInfo(path).fileName(), QString::fromUtf8(e.what())));
         return false;
     }
     bus_.clearHistory();
-    modified_ = false;
+    // Media found next to the project instead of at its saved path: the project changed, so it asks to be saved.
+    modified_ = relinked > 0;
     filePath_ = path;
     restartJournal();
     setError({});

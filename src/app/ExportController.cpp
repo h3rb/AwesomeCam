@@ -1,0 +1,230 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "ExportController.hpp"
+
+#include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QMetaObject>
+
+#include <algorithm>
+
+#include <stdexcept>
+
+namespace camawesome::app {
+
+namespace {
+
+constexpr std::int64_t kNsPerUs = 1000;
+
+} // namespace
+
+ExportController::ExportController(QObject* parent) : QObject(parent) {}
+
+ExportController::~ExportController()
+{
+    cancel_ = true;
+    join();
+}
+
+void ExportController::join()
+{
+    if (worker_.joinable()) worker_.join();
+}
+
+QString ExportController::pluginsDir()
+{
+    return QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("plugins"));
+}
+
+std::vector<render::ExportClip> ExportController::clipsOf(const core::Project& project)
+{
+    std::vector<render::ExportClip> out;
+    for (std::size_t t = 0; t < project.tracks.size(); ++t) {
+        const auto& track = project.tracks[t];
+        for (const auto& c : track.clips) {
+            render::ExportClip e;
+            if (!c.plugin.empty()) {
+                e.plugin = c.plugin;
+                e.paramsJson = c.params.dump();
+                e.track = static_cast<int>(t);
+                e.video = false;
+                e.audio = false;
+                e.startNs = c.start * kNsPerUs;
+                e.inNs = c.in * kNsPerUs;
+                e.durationNs = c.duration * kNsPerUs;
+                out.push_back(std::move(e));
+                continue;
+            }
+            const core::Media* m = project.findMedia(c.media);
+            if (m == nullptr) continue;
+            e.path = m->path;
+            e.track = static_cast<int>(t);
+            e.video = track.kind == "video" && m->video;
+            // Projects saved before the probe looked for sound say audio: false; the exporter checks each file.
+            e.audio = true;
+            e.startNs = c.start * kNsPerUs;
+            e.inNs = c.in * kNsPerUs;
+            e.durationNs = c.duration * kNsPerUs;
+            e.volume = c.volume;
+            e.fadeInNs = c.fadeIn * kNsPerUs;
+            e.fadeOutNs = c.fadeOut * kNsPerUs;
+            if (e.video || e.audio) out.push_back(std::move(e));
+        }
+    }
+    return out;
+}
+
+void ExportController::setProject(ProjectController* project)
+{
+    if (project == project_) return;
+    if (project_ != nullptr || project == nullptr) return; // commands are registered once, on the first project
+    project_ = project;
+    emit projectChanged();
+    core::CommandBus& bus = project->bus();
+    // export.* change no project state: not undoable.
+    bus.add({"export.start", "Render the timeline to a video file (in the background; see export.status)",
+             core::Json::parse(R"({"type":"object","properties":{
+                 "path":{"type":"string","minLength":1},
+                 "width":{"type":"integer","minimum":16,"maximum":7680,"default":1920},
+                 "height":{"type":"integer","minimum":16,"maximum":4320,"default":1080},
+                 "fps":{"type":"integer","minimum":1,"maximum":240,"default":60},
+                 "codec":{"enum":["h264","hevc"],"default":"h264"},
+                 "audio":{"type":"boolean","default":true},
+                 "from":{"type":"number","minimum":0,"default":0},
+                 "to":{"type":"number","minimum":0}},
+                 "required":["path"],"additionalProperties":false})"),
+             false},
+            [this](const core::Json& a) {
+                render::ExportOptions o;
+                o.path = QFileInfo(QString::fromStdString(a["path"].get<std::string>())).absoluteFilePath().toStdString();
+                o.width = a.value("width", 1920);
+                o.height = a.value("height", 1080);
+                o.fps = a.value("fps", 60);
+                o.codec = a.value("codec", std::string("h264"));
+                o.audio = a.value("audio", true);
+                o.fromNs = static_cast<std::int64_t>(a.value("from", 0.0) * 1e9);
+                if (a.contains("to")) o.toNs = static_cast<std::int64_t>(a["to"].get<double>() * 1e9);
+                QString why;
+                if (!begin(o, &why)) throw std::runtime_error(why.toStdString());
+                core::CommandResult r;
+                r.value = {{"exporting", true}, {"path", o.path}, {"frames", totalFrames_}};
+                return r;
+            });
+    bus.add({"export.status", "Export progress", core::Json::parse(R"({"type":"object","additionalProperties":false})"), false},
+            [this](const core::Json&) {
+                core::CommandResult r;
+                r.value = {{"exporting", running_},
+                           {"frames", frames_},
+                           {"totalFrames", totalFrames_},
+                           {"progress", progress()},
+                           {"lastFile", lastFile_.toStdString()},
+                           {"message", status_.toStdString()}};
+                return r;
+            });
+    bus.add({"export.cancel", "Stop the running export (the file keeps what was rendered)",
+             core::Json::parse(R"({"type":"object","additionalProperties":false})"), false},
+            [this](const core::Json&) {
+                if (!running_) throw std::runtime_error("not exporting");
+                cancel_ = true;
+                return core::CommandResult{};
+            });
+}
+
+bool ExportController::start(const QString& path, int width, int height, int fps)
+{
+    render::ExportOptions o;
+    o.path = QFileInfo(path).absoluteFilePath().toStdString();
+    o.width = width;
+    o.height = height;
+    o.fps = fps;
+    QString why;
+    if (!begin(o, &why)) {
+        status_ = why;
+        emit stateChanged();
+        return false;
+    }
+    return true;
+}
+
+bool ExportController::begin(const render::ExportOptions& options, QString* why)
+{
+    if (running_) {
+        *why = tr("An export is already running");
+        return false;
+    }
+    if (project_ == nullptr) {
+        *why = tr("No project");
+        return false;
+    }
+    std::vector<render::ExportClip> clips = clipsOf(project_->project());
+    if (clips.empty()) {
+        *why = tr("Nothing to export: the timeline is empty");
+        return false;
+    }
+    std::int64_t end = options.toNs;
+    if (end < 0) {
+        end = 0;
+        for (const auto& c : clips) end = std::max(end, c.startNs + c.durationNs);
+    }
+    if (end <= options.fromNs) {
+        *why = tr("Nothing to export in that range");
+        return false;
+    }
+    join(); // the last export's thread has finished; reap it
+    render::ExportOptions withPlugins = options;
+    if (withPlugins.pluginsDir.empty()) withPlugins.pluginsDir = pluginsDir().toStdString();
+    cancel_ = false;
+    running_ = true;
+    frames_ = 0;
+    totalFrames_ = std::max<std::int64_t>(1, ((end - options.fromNs) * options.fps + 999'999'999) / 1'000'000'000);
+    status_ = tr("Exporting %1").arg(QDir::toNativeSeparators(QString::fromStdString(options.path)));
+    emit stateChanged();
+
+    // The worker gets a copy of the timeline, so editing during an export changes nothing in the file.
+    worker_ = std::thread([this, clips = std::move(clips), options = std::move(withPlugins)] {
+        render::ExportResult result;
+        QString error;
+        try {
+            std::int64_t shown = -1;
+            result = render::exportTimeline(
+                clips, options,
+                [this, &shown](const render::ExportProgress& p) {
+                    // A few updates a second are plenty for a progress bar.
+                    if (p.frames - shown < std::max<std::int64_t>(1, p.totalFrames / 200) && p.frames != p.totalFrames) return;
+                    shown = p.frames;
+                    QMetaObject::invokeMethod(this, [this, f = p.frames] {
+                        frames_ = f;
+                        emit stateChanged();
+                    }, Qt::QueuedConnection);
+                },
+                &cancel_);
+        } catch (const std::exception& e) {
+            error = QString::fromUtf8(e.what());
+            result.path = options.path;
+        }
+        QMetaObject::invokeMethod(this, [this, result, error] { done(result, error); }, Qt::QueuedConnection);
+    });
+    return true;
+}
+
+void ExportController::done(const render::ExportResult& result, const QString& error)
+{
+    join();
+    running_ = false;
+    const QString path = QDir::toNativeSeparators(QString::fromStdString(result.path));
+    if (error.isEmpty()) {
+        frames_ = result.frames;
+        lastFile_ = path;
+        status_ = (result.cancelled ? tr("Export cancelled after %1 s: %2") : tr("Exported %1 s in %3 s: %2"))
+                      .arg(result.durationS, 0, 'f', 1)
+                      .arg(path)
+                      .arg(result.elapsedS, 0, 'f', 1);
+    } else {
+        status_ = tr("Export failed: %1").arg(error);
+    }
+    emit stateChanged();
+    emit finished(path, error);
+}
+
+} // namespace camawesome::app

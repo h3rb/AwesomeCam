@@ -6,6 +6,8 @@
 #include "camawesome/core/Journal.hpp"
 #include "camawesome/core/Timeline.hpp"
 
+#include "Waveforms.hpp"
+
 #include <QObject>
 #include <QStringList>
 #include <QUrl>
@@ -28,6 +30,12 @@ class ProjectController : public QObject {
     Q_PROPERTY(QVariantList clips READ clips NOTIFY changed)
     // For the timeline strip: [{id, name, kind, clips: [{id, name, start, duration}]}].
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY changed)
+    // For PreviewItem.overlays: plugin clips (callouts) on overlay tracks, [{id, plugin, params, start, in, duration}].
+    Q_PROPERTY(QVariantList overlays READ overlays NOTIFY changed)
+    // Media whose file is not where the project says: [{id, path, name}]. Relink them with relink().
+    Q_PROPERTY(QVariantList missingMedia READ missingMedia NOTIFY changed)
+    // Goes up each time a media file's waveform is ready: bind to it to ask peaks() again.
+    Q_PROPERTY(int waveformVersion READ waveformVersion NOTIFY waveformsChanged)
     Q_PROPERTY(double duration READ duration NOTIFY changed)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY changed)
@@ -56,6 +64,7 @@ public:
 
     QVariantList clips() const;
     QVariantList tracks() const;
+    QVariantList overlays() const;
     double duration() const;
     bool canUndo() const { return bus_.canUndo(); }
     bool canRedo() const { return bus_.canRedo(); }
@@ -78,6 +87,15 @@ public:
     // a finished recording goes. One undo step. Returns the new clip's id, or "" (and sets error).
     Q_INVOKABLE QString appendFile(const QString& path);
     Q_INVOKABLE bool hasMedia(const QString& path) const;
+    QVariantList missingMedia() const;
+    // Points missing media at `path` (probed first), then finds any other missing files by name in the same
+    // folder. One undo step. False, with error set, when the file is not usable.
+    Q_INVOKABLE bool relink(const QString& mediaId, const QString& path);
+    Q_INVOKABLE bool relinkUrl(const QString& mediaId, const QUrl& url) { return relink(mediaId, url.toLocalFile()); }
+    // A media file's loudness over [from, to) seconds of the file, as `count` values from 0 to 1 (Waveforms).
+    // Empty while the file is still being read, and for media without sound.
+    Q_INVOKABLE QVariantList peaks(const QString& mediaId, double from, double to, int count);
+    int waveformVersion() const { return waveformVersion_; }
     // Splits whichever clips run under `seconds`: one undo step.
     Q_INVOKABLE bool splitAt(double seconds);
     Q_INVOKABLE void newProject();
@@ -99,12 +117,14 @@ signals:
     void changed();
     void errorChanged();
     void recoverableChanged();
+    void waveformsChanged();
 
 private:
     void setError(const QString& e);
     // A new journal whose base is the project as it is now (after new, open, save or a recovery).
     void restartJournal();
     void scanRecoverable();
+    void addProjectCommands();
 
     core::Project project_;
     core::CommandBus bus_;
@@ -118,6 +138,8 @@ private:
     std::unique_ptr<QLockFile> lock_; // held while this run owns journalPath_
     bool replaying_ = false;
     QVariantList recoverable_;
+    Waveforms waveforms_;
+    int waveformVersion_ = 0;
 };
 
 } // namespace camawesome::app

@@ -20,6 +20,9 @@ struct AudioTrackOptions {
     int sampleRate = 48000;
     int channels = 0;             // 0: a mono source stays mono, anything else becomes stereo
     bool driftCorrection = true;  // off: only gaps are filled, the device clock is trusted
+    // Samples come from a render (export), not a device: submit() waits for room instead of dropping, and
+    // no silence is filled in from the wall clock.
+    bool offline = false;
 };
 
 struct AudioTrackStats {

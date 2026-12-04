@@ -1,0 +1,93 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "Waveforms.hpp"
+
+#include "camawesome/media/AudioReader.hpp"
+
+#include <QMetaObject>
+
+#include <algorithm>
+#include <cmath>
+#include <exception>
+
+namespace camawesome::app {
+
+namespace {
+
+// A low rate is plenty for an outline and decodes faster to resample.
+constexpr int kRate = 8000;
+constexpr int kFramesPerPeak = kRate / Waveforms::kPeaksPerSecond;
+
+} // namespace
+
+Waveforms::Waveforms(QObject* parent)
+    : QObject(parent)
+{
+}
+
+Waveforms::~Waveforms()
+{
+    stop_ = true;
+    for (auto& w : workers_) w.join();
+}
+
+QVariantList Waveforms::peaks(const QString& path, double durationS, double from, double to, int count)
+{
+    QVariantList out;
+    if (path.isEmpty() || count <= 0 || to <= from) return out;
+    const auto found = done_.constFind(path);
+    if (found == done_.constEnd()) {
+        if (!pending_.contains(path) && durationS > 0) {
+            pending_.insert(path, true);
+            const std::int64_t total = static_cast<std::int64_t>(std::ceil(durationS * kPeaksPerSecond));
+            workers_.emplace_back([this, path, total] {
+                auto result = std::make_shared<std::vector<float>>();
+                try {
+                    auto reader = media::AudioReader::open(path.toStdString(), kRate, 1);
+                    if (reader->streams() > 0) {
+                        result->reserve(static_cast<std::size_t>(total));
+                        std::vector<float> chunk(static_cast<std::size_t>(kFramesPerPeak) * kPeaksPerSecond);
+                        while (static_cast<std::int64_t>(result->size()) < total && !stop_) {
+                            reader->read(chunk.data(), static_cast<int>(chunk.size()));
+                            for (std::size_t i = 0; i < chunk.size() && static_cast<std::int64_t>(result->size()) < total;
+                                 i += kFramesPerPeak) {
+                                float peak = 0;
+                                for (std::size_t k = i; k < i + kFramesPerPeak; ++k) peak = (std::max)(peak, std::fabs(chunk[k]));
+                                result->push_back((std::min)(peak, 1.0f));
+                            }
+                        }
+                    }
+                } catch (const std::exception&) {
+                    result->clear(); // no outline for a file that will not decode
+                }
+                if (stop_) return;
+                QMetaObject::invokeMethod(this, [this, path, result] { finish(path, result); }, Qt::QueuedConnection);
+            });
+        }
+        return out;
+    }
+    const std::vector<float>& p = *found.value();
+    if (p.empty()) return out;
+    out.reserve(count);
+    const double step = (to - from) / count;
+    const auto last = static_cast<std::int64_t>(p.size()) - 1;
+    for (int i = 0; i < count; ++i) {
+        auto a = static_cast<std::int64_t>(std::floor((from + step * i) * kPeaksPerSecond));
+        auto b = static_cast<std::int64_t>(std::floor((from + step * (i + 1)) * kPeaksPerSecond));
+        a = std::clamp<std::int64_t>(a, 0, last);
+        b = std::clamp<std::int64_t>(b, a + 1, last + 1);
+        float peak = 0;
+        for (std::int64_t k = a; k < b; ++k) peak = (std::max)(peak, p[static_cast<std::size_t>(k)]);
+        out.append(static_cast<double>(peak));
+    }
+    return out;
+}
+
+void Waveforms::finish(const QString& path, std::shared_ptr<std::vector<float>> peaks)
+{
+    pending_.remove(path);
+    done_.insert(path, std::move(peaks));
+    emit ready(path);
+}
+
+} // namespace camawesome::app

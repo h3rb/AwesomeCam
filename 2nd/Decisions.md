@@ -22,3 +22,7 @@ Numbered, never renumbered. Superseded decisions stay, marked as such.
 | [[decisions/0016 Recorder session and window\|0016]] | Recorder session and window | Accepted |
 | [[decisions/0017 Command bus\|0017]] | Command bus | Accepted |
 | [[decisions/0018 Autosave journal\|0018]] | Autosave journal | Accepted |
+| [[decisions/0019 Agent socket\|0019]] | Agent socket | Accepted |
+| [[decisions/0020 Export pipeline\|0020]] | Export pipeline | Accepted |
+| [[decisions/0021 Callouts as plugin clips\|0021]] | Callouts as plugin clips | Accepted |
+| [[decisions/0022 Project-relative media paths\|0022]] | Project-relative media paths | Accepted |
