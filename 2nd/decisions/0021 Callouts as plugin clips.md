@@ -21,5 +21,5 @@ Callouts (speech bubbles with arrows) are the first annotation educators need. T
 
 ## Limits
 
-- Callouts are placed by params (x, y, target). There is no dragging on the preview yet; text is edited in the toolbar, and agents can set everything.
+- Callouts are placed with two handles on the preview (box and arrow tip) and their text in the toolbar. Colour and size are set by command or agent only.
 - Only the built-in `callout` plugin is offered in the UI.
