@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
+import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -10,6 +11,8 @@ ApplicationWindow {
     id: window
     required property list<string> initialFiles
     property string hardware: "software"
+    // --agent turns the agent socket on for this run, whatever the saved setting says.
+    property bool agentSocket: false
 
     visible: true
     color: "#121214"
@@ -34,6 +37,19 @@ ApplicationWindow {
     ProjectController {
         id: project
         objectName: "project"
+    }
+
+    Settings {
+        id: agentSettings
+        category: "agent"
+        property bool enabled: false
+    }
+    // JSON-RPC for agents and camawesome-cli call: off unless switched on (toolbar) or --agent.
+    AgentServer {
+        id: agent
+        objectName: "agent"
+        project: project
+        enabled: window.agentSocket || agentSettings.enabled
     }
     Component.onCompleted: if (initialFiles.length > 0) project.addFiles(initialFiles)
 
@@ -188,6 +204,18 @@ ApplicationWindow {
                         elide: Text.ElideLeft
                         color: "#f87171"
                         text: project.error
+                    }
+                    ToolSeparator {}
+                    ToolButton {
+                        text: agent.listening ? (agent.clients > 0 ? qsTr("Agents: %1 connected").arg(agent.clients) : qsTr("Agents: on"))
+                                              : qsTr("Agents: off")
+                        checkable: true
+                        checked: agent.enabled
+                        enabled: !window.agentSocket
+                        onToggled: agentSettings.enabled = checked
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Let local programs and AI agents edit this project through the command bus " +
+                                           "(camawesome-cli call). Only your user account can connect.\n%1").arg(agent.status)
                     }
                 }
             }

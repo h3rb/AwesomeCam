@@ -105,6 +105,7 @@ private:
     // A new journal whose base is the project as it is now (after new, open, save or a recovery).
     void restartJournal();
     void scanRecoverable();
+    void addProjectCommands();
 
     core::Project project_;
     core::CommandBus bus_;

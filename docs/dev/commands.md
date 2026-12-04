@@ -78,3 +78,41 @@ The saved form is `Project::toJson()` (`"format": "camawesome-project/0"`). `Pro
 `core::Journal` (`src/core/include/camawesome/core/Journal.hpp`) records every undoable change the bus makes, so a crash loses nothing. `ProjectController` owns one per run, in `<app data>/autosave` (or the portable data folder), and restarts it on New, Open and Save. At startup it offers journals left by runs that are gone (their `QLockFile` is free) through `recoverable`, and `recover(path)` replays one, undo history included. Why: [decision 0018](../../2nd/decisions/0018%20Autosave%20journal.md).
 
 `camawesome --journal-crash FILE a.mp4 b.mp4` edits, writes the project to FILE and exits without cleaning up. `camawesome --journal-recover FILE` then recovers the newest journal and checks that it matches FILE and that undo still works.
+
+## Project commands
+
+`ProjectController` registers these. They are not undoable themselves. `project.add-files` and `project.append` run timeline commands as one undo step, and `project.open` and `project.new` clear the history.
+
+| Command | Params | Returns |
+|---|---|---|
+| `media.probe` | `path` | `{path, duration, video, audio}`, read with FFmpeg |
+| `project.add-files` | `paths` | the project document: each file on a new track from 0 s |
+| `project.append` | `path` | `{clip}`: at the end of the first video track |
+| `project.save` | `path` (optional after the first save) | `{path}` |
+| `project.open` | `path` | `{path}` |
+| `project.new` | none | null |
+
+## Agent socket
+
+Local programs and AI agents can drive a running app through the same bus. It's off by default. Switch it on with the "Agents" button in the Preview toolbar (remembered) or with `camawesome --agent` (this run only, and the app prints `agent: Listening on …` to stderr). The app then listens on the local socket `camawesome-agent`: a named pipe on Windows, a Unix socket in the temp folder elsewhere. Only the signed-in user's processes can connect. If another CamAwesome already answers on that name, the second one doesn't listen and says so. Why: [decision 0019](../../2nd/decisions/0019%20Agent%20socket.md).
+
+The protocol is JSON-RPC 2.0, one request per line, answered one line per request (`core::rpc::handleLine`, `src/core/include/camawesome/core/Rpc.hpp`). The method is a command name, and `params` are its params. Requests run on the GUI thread one at a time, exactly as a click would, so they show up in the UI, the undo history and the autosave journal. Notifications (no `id`) and batches work. There are three extra methods: `commands.list` (each command's name, description, params schema and whether it is undoable), `undo` and `redo`.
+
+| `error.code` | Meaning | `error.data.code` |
+|---|---|---|
+| -32700 | the line is not JSON | |
+| -32600 | not a JSON-RPC request, or a line over 4 MB | |
+| -32601 | no such method | `unknown_command` |
+| -32602 | params don't match the schema | `invalid_params` |
+| -32000 | the command refused or failed (an overlap, a missing clip) | `failed` |
+| -32001 / -32002 | nothing to undo / redo | `nothing_to_undo` / `nothing_to_redo` |
+
+`camawesome-cli call METHOD [PARAMS]` sends one request and prints the result. It exits with 0 for a result, 1 when the command was refused, and 2 when nothing is listening or the arguments are wrong.
+
+```sh
+camawesome-cli call --list
+camawesome-cli call project.get
+camawesome-cli call clip.split '{"clip":"c3","at":1.5}'
+camawesome-cli call undo
+camawesome-cli call record.start '{"target":"display","fps":60}'
+```
