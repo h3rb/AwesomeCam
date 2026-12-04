@@ -4,6 +4,7 @@
 
 #include "PortableMode.hpp"
 
+#include "camawesome/media/AudioReader.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
 
 #include <QCoreApplication>
@@ -53,6 +54,11 @@ ProjectController::Probe probeWithFfmpeg(const QString& path)
     const auto decoder = media::VideoDecoder::open(path.toStdString(), opts);
     ProjectController::Probe p;
     p.seconds = static_cast<double>(decoder->info().durationNs) / 1e9;
+    try {
+        p.audio = media::AudioReader::open(path.toStdString())->streams() > 0;
+    } catch (const std::exception&) {
+        p.audio = false;
+    }
     return p;
 }
 

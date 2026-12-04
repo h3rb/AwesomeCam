@@ -1,0 +1,31 @@
+# Export
+
+How the editor renders the timeline to a video file. Why it is built this way: [decision 0020](../../2nd/decisions/0020%20Export%20pipeline.md).
+
+## Pipeline
+
+```
+clips ─▶ VideoDecoder per clip ─▶ Compositor (QRhi, headless D3D11) ─▶ BGRA texture ─▶ VideoEncoder (NVENC, AMF, MF) ─▶ MP4/MKV
+      └▶ AudioReader per clip (every stream, 48 kHz stereo) ─▶ sum ─▶ AudioTrackEncoder (AAC) ──────────────────────▶ same file
+```
+
+- **`render::exportTimeline`** (`src/render/src/Exporter.cpp`) takes a plain list of clips (`ExportClip`: path, track, start, in, duration, video, audio) and options (size, fps, codec, range). It creates one D3D11 device with video support, hands it to QRhi and to the hardware encoder, and draws every frame with the preview's own `Compositor` and `placeTrack()` layout (`Layout.hpp`), so an export looks like the preview. The finished texture goes to the encoder without leaving the GPU. Decoders open when a clip first shows and close after it ends.
+- **Sound**: `media::AudioReader` (`src/media/src/ffmpeg/AudioReader.cpp`) decodes every audio stream in a file (a recording keeps each microphone and the system audio apart), resamples them to 48 kHz stereo float and sums them. The exporter mixes all clips sample-exactly against the frame clock (`k * 48000 / fps` samples per frame), clamps, and writes one AAC track named "Mix". Files without sound are left out, and an export with no sound has no audio track.
+- **Offline encoders**: `EncoderOptions::offline` and `AudioTrackOptions::offline` make `submit()` wait for room instead of dropping, and stop the audio writer from filling silence by the wall clock. Export runs faster than real time, so both matter.
+- **Threads**: in the app, `ExportController` runs the export on a worker thread with a copy of the timeline, so editing during an export changes nothing in the file. The command line runs it on the main thread.
+- Windows only for now. On Linux `exportTimeline` throws; the plan is the same compositor on Vulkan with a read-back into the VA-API encoder.
+
+## Running it
+
+- App: **Export…** in the Preview toolbar writes 1920×1080 at 60 fps. A progress bar and **Cancel export** show while it runs.
+- Headless: `camawesome --export out.mp4 [--export-size 1280x720] [--export-fps 30] project.camawesome` (or video files, one per track). It prints progress and a summary, then exits with 0, 1 for a failed export, or 2 for bad input.
+- Commands: `export.start {path, width, height, fps, codec, audio, from, to}`, `export.status`, `export.cancel` (see [commands](commands.md)). For example, `camawesome-cli call export.start '{"path":"C:/tmp/out.mp4"}'`.
+
+## Measured (REMORSE, RTX, h264_nvenc)
+
+| Timeline | Output | Time | Speed |
+|---|---|---|---|
+| Two 1080p tracks, 30 s, no sound | 1920×1080, 60 fps | 9.1 s | 3.3× real time |
+| Two clips (one trimmed, one moved, two audio streams), 9 s | 1280×720, 30 fps | 1.0 s | 9.1× real time |
+
+The check for the second one: per-second tone levels in the export match the edit (silence until 1 s, 440 Hz from 1 to 6 s, 1000 Hz from 4 to 9 s, 250 Hz from 4 to 7 s), and the video has one frame per 1/30 s with no repeated timestamps.

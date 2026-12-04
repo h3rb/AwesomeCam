@@ -91,7 +91,10 @@ public:
         q.discontinuity = p.discontinuity;
         q.samples.assign(p.samples, p.samples + static_cast<std::size_t>(p.frames) * static_cast<std::size_t>(in_.channels));
         {
-            std::lock_guard lock(mutex_);
+            std::unique_lock lock(mutex_);
+            if (options_.offline) {
+                space_.wait(lock, [&] { return queuedFrames_ <= kMaxQueuedS * in_.sampleRate || stopping_ || failed_; });
+            }
             if (queuedFrames_ > kMaxQueuedS * in_.sampleRate) {
                 ++stats_.queueDrops;
                 return;
@@ -214,6 +217,7 @@ private:
                 queue_.pop_front();
                 queuedFrames_ -= q.frames;
             }
+            space_.notify_all();
             lastPacketNs = q.arrivalNs;
             try {
                 process(q);
@@ -232,6 +236,7 @@ private:
         stats_.error = what;
         queue_.clear();
         queuedFrames_ = 0;
+        space_.notify_all(); // an offline submit() waiting for room
     }
 
     // While the device sends nothing, keep the track growing with silence so the file stays playable and
@@ -239,7 +244,7 @@ private:
     void fillQuietGap(std::int64_t lastPacketNs)
     {
         const std::int64_t origin = origin_->load();
-        if (origin < 0 || failed_) return;
+        if (origin < 0 || failed_ || options_.offline) return;
         const std::int64_t now = capture::monotonicNowNs();
         if (lastPacketNs >= 0 && static_cast<double>(now - lastPacketNs) / 1e9 < kFillAfterS) return;
         const double target = (static_cast<double>(now - origin) / 1e9 - kFillLagS) * options_.sampleRate;
@@ -411,6 +416,7 @@ private:
 
     mutable std::mutex mutex_;
     std::condition_variable wake_;
+    std::condition_variable space_; // offline: the queue has room again
     std::deque<Queued> queue_;
     double queuedFrames_ = 0;
     bool stopping_ = false;

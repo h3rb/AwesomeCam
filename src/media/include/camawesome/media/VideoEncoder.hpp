@@ -21,6 +21,9 @@ struct EncoderOptions {
     std::string convert = "auto"; // Linux VA-API: "auto" converts to NV12 on the GPU when it can, "cpu" forces swscale
     std::int64_t bitrate = 0;    // bits per second, 0 = picked from size and fps
     std::string title = "Screen"; // track name stored in the file
+    // Frames come from a render (export), not a live source: submit() waits for room in the queue
+    // instead of dropping the frame.
+    bool offline = false;
 };
 
 struct EncoderStats {
