@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "PreviewItem.hpp"
 
+#include "ProjectController.hpp"
+
+#include "camawesome/media/AudioOutput.hpp"
+
 #include "camawesome/render/Layout.hpp"
 
 #include "camawesome/plugins/CursorShapes.hpp"
@@ -76,6 +80,10 @@ public:
         // Playback time starts at the first refresh after play(), so later refreshes land on whole periods.
         if (item->playStartPending_) {
             item->baseTime_ = PreviewItem::Clock::now();
+            // With sound, the picture starts when the first sample is heard.
+            if (item->audioOut_) {
+                item->baseTime_ = std::max(item->baseTime_, item->audioStarted_ + std::chrono::nanoseconds(item->audioLatencyNs_));
+            }
             item->playStartPending_ = false;
         }
         const std::int64_t t = item->playheadNs();
@@ -293,7 +301,10 @@ PreviewItem::PreviewItem(QQuickItem* parent) : QQuickRhiItem(parent)
     });
 }
 
-PreviewItem::~PreviewItem() = default;
+PreviewItem::~PreviewItem()
+{
+    stopSound();
+}
 
 QQuickRhiItemRenderer* PreviewItem::createRenderer()
 {
@@ -541,6 +552,7 @@ void PreviewItem::play()
     const double hz = window() != nullptr && window()->screen() != nullptr ? window()->screen()->refreshRate() : 0;
     refreshNs_ = hz >= 23 ? static_cast<std::int64_t>(1e9 / hz) : 0;
     for (std::size_t i = 0; i < tracks_.size(); ++i) tracks_[i]->play(sourceTime(i, basePosNs_));
+    startSound(basePosNs_);
     baseTime_ = Clock::now();
     playStartPending_ = true;
     playing_ = true;
@@ -553,6 +565,7 @@ void PreviewItem::pause()
     if (!playing_) return;
     basePosNs_ = playheadNs();
     playing_ = false;
+    stopSound();
     for (auto& t : tracks_) t->pause();
     emit playingChanged();
     emit positionChanged();
@@ -566,6 +579,7 @@ void PreviewItem::seek(double seconds)
         baseTime_ = Clock::now();
         playStartPending_ = true;
         for (std::size_t i = 0; i < tracks_.size(); ++i) tracks_[i]->play(sourceTime(i, t));
+        startSound(t);
     } else {
         basePosNs_ = t;
         ++seekId_;
@@ -573,6 +587,119 @@ void PreviewItem::seek(double seconds)
     }
     emit positionChanged();
     update();
+}
+
+void PreviewItem::setSounds(const QVariantList& sounds)
+{
+    if (sounds == sounds_) return;
+    sounds_ = sounds;
+    mixClips_.clear();
+    const auto ns = [](const QVariant& v) { return static_cast<std::int64_t>(std::llround(v.toDouble() * 1e9)); };
+    for (const QVariant& v : sounds) {
+        const QVariantMap m = v.toMap();
+        media::MixClip c;
+        c.path = m.value(QStringLiteral("path")).toString().toStdString();
+        c.startNs = ns(m.value(QStringLiteral("start")));
+        c.inNs = ns(m.value(QStringLiteral("in")));
+        c.durationNs = ns(m.value(QStringLiteral("duration")));
+        c.volume = m.value(QStringLiteral("volume"), 1.0).toDouble();
+        c.fadeInNs = ns(m.value(QStringLiteral("fadeIn")));
+        c.fadeOutNs = ns(m.value(QStringLiteral("fadeOut")));
+        mixClips_.push_back(std::move(c));
+    }
+    // An edit while playing is heard from where the playhead is.
+    if (playing_) startSound(playheadNs());
+    emit soundsChanged();
+}
+
+void PreviewItem::setMuted(bool muted)
+{
+    if (muted_->exchange(muted) == muted) return;
+    emit mutedChanged();
+}
+
+void PreviewItem::startSound(std::int64_t atNs)
+{
+    stopSound();
+    if (mixClips_.empty()) return;
+    auto mixer = std::make_shared<media::AudioMixer>(mixClips_);
+    mixer->seek(atNs);
+    // Runs on the output's thread; the mixer belongs to it alone.
+    auto pull = [mixer, muted = muted_](float* out, int frames) {
+        mixer->mix(out, frames);
+        if (muted->load()) std::fill(out, out + static_cast<std::size_t>(frames) * static_cast<std::size_t>(mixer->channels()), 0.0f);
+    };
+    QString status;
+    try {
+        // For tests: CAMAWESOME_PREVIEW_AUDIO_FILE writes what would be played to a WAV file instead.
+        const QString file = qEnvironmentVariable("CAMAWESOME_PREVIEW_AUDIO_FILE");
+        audioOut_ = file.isEmpty() ? media::AudioOutput::open(mixer->sampleRate(), mixer->channels(), pull)
+                                   : media::AudioOutput::openFile(file.toStdString(), mixer->sampleRate(), mixer->channels(), pull);
+        audioStarted_ = Clock::now();
+        audioLatencyNs_ = audioOut_->latencyNs();
+        status = QString::fromStdString(audioOut_->name());
+    } catch (const std::exception& e) {
+        audioOut_.reset();
+        status = tr("No sound: %1").arg(QString::fromUtf8(e.what()));
+    }
+    if (status != audioStatus_) {
+        audioStatus_ = status;
+        emit audioStatusChanged();
+    }
+}
+
+void PreviewItem::stopSound()
+{
+    audioOut_.reset(); // joins its thread
+}
+
+void PreviewItem::setProject(ProjectController* project)
+{
+    if (project == project_) return;
+    if (project_ != nullptr || project == nullptr) return; // commands are registered once, on the first project
+    project_ = project;
+    emit projectChanged();
+    core::CommandBus& bus = project->bus();
+    const auto state = [this] {
+        return core::Json{{"playing", playing_},
+                          {"position", position()},
+                          {"duration", duration()},
+                          {"muted", muted()},
+                          {"audio", audioStatus_.toStdString()}};
+    };
+    // Playback changes no project state: not undoable.
+    bus.add({"preview.play", "Play the timeline in the preview, with sound (muted: true plays it silently)",
+             core::Json::parse(R"({"type":"object","properties":{"muted":{"type":"boolean"}},"additionalProperties":false})"), false},
+            [this, state](const core::Json& a) {
+                if (a.contains("muted")) setMuted(a["muted"].get<bool>());
+                play();
+                if (!playing_) throw std::runtime_error("nothing to play");
+                core::CommandResult r;
+                r.value = state();
+                return r;
+            });
+    bus.add({"preview.pause", "Pause the preview", core::Json::parse(R"({"type":"object","additionalProperties":false})"), false},
+            [this, state](const core::Json&) {
+                pause();
+                core::CommandResult r;
+                r.value = state();
+                return r;
+            });
+    bus.add({"preview.seek", "Move the preview's playhead",
+             core::Json::parse(R"({"type":"object","properties":{"seconds":{"type":"number","minimum":0}},"required":["seconds"],"additionalProperties":false})"), false},
+            [this, state](const core::Json& a) {
+                seek(a["seconds"].get<double>());
+                core::CommandResult r;
+                r.value = state();
+                return r;
+            });
+    bus.add({"preview.status", "The preview's playhead, and where its sound goes",
+             core::Json::parse(R"({"type":"object","additionalProperties":false})"), false},
+            [state](const core::Json&) {
+                core::CommandResult r;
+                r.value = state();
+                return r;
+            });
 }
 
 void PreviewItem::stepFrames(int count)

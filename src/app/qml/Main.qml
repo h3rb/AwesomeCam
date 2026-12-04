@@ -605,6 +605,8 @@ ApplicationWindow {
                 clips: project.clips
                 cursors: project.cursors
                 captions: project.captions
+                sounds: project.sounds
+                project: project
                 overlays: project.overlays
                 // A selected zoom is edited on the whole picture, with its frame drawn over it.
                 zooms: window.selectedZoom !== null ? [] : project.zooms
@@ -800,6 +802,14 @@ ApplicationWindow {
                         onClicked: preview.playing ? preview.pause() : preview.play()
                     }
                     Button {
+                        text: preview.muted ? "🔇" : "🔊"
+                        checkable: true
+                        checked: preview.muted
+                        onToggled: preview.muted = checked
+                        ToolTip.visible: hovered
+                        ToolTip.text: preview.muted ? qsTr("Sound off (M)") : (preview.audioStatus !== "" ? qsTr("Sound on: %1 (M)").arg(preview.audioStatus) : qsTr("Sound on (M)"))
+                    }
+                    Button {
                         text: "◀"
                         enabled: preview.duration > 0
                         onClicked: preview.stepFrames(-1)
@@ -833,6 +843,7 @@ ApplicationWindow {
     }
 
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Space"; onActivated: preview.playing ? preview.pause() : preview.play() }
+    Shortcut { enabled: tabs.currentIndex === 1; sequence: "M"; onActivated: preview.muted = !preview.muted }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Right"; onActivated: preview.stepFrames(1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Left"; onActivated: preview.stepFrames(-1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "S"; onActivated: window.splitClips() }

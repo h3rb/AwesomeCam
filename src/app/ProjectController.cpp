@@ -524,6 +524,28 @@ QVariantList ProjectController::clips() const
     return out;
 }
 
+QVariantList ProjectController::sounds() const
+{
+    QVariantList out;
+    for (const auto& track : project_.tracks) {
+        for (const auto& c : track.clips) {
+            if (!c.plugin.empty()) continue;
+            const core::Media* m = project_.findMedia(c.media);
+            if (m == nullptr) continue;
+            // Projects saved before the probe looked for sound say audio: false, so every file is offered;
+            // the mixer leaves out files with no sound.
+            out.append(QVariantMap{{QStringLiteral("path"), QString::fromStdString(m->path)},
+                                   {QStringLiteral("start"), seconds(c.start)},
+                                   {QStringLiteral("in"), seconds(c.in)},
+                                   {QStringLiteral("duration"), seconds(c.duration)},
+                                   {QStringLiteral("volume"), c.volume},
+                                   {QStringLiteral("fadeIn"), seconds(c.fadeIn)},
+                                   {QStringLiteral("fadeOut"), seconds(c.fadeOut)}});
+        }
+    }
+    return out;
+}
+
 QVariantList ProjectController::zooms() const
 {
     QVariantList out;
