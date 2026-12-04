@@ -19,6 +19,7 @@
 
 #include <cmath>
 #include <exception>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -80,6 +81,74 @@ ProjectController::ProjectController(QObject* parent) : QObject(parent), prober_
     if (!lock_->tryLock(0)) qWarning("autosave: cannot lock %s", qPrintable(journalPath_));
     scanRecoverable();
     restartJournal();
+    addProjectCommands();
+}
+
+// Commands that need the app (FFmpeg probing, files on disk): for agents, the CLI and the socket. None is
+// undoable itself; project.add-files and project.append run undoable timeline commands as one step.
+void ProjectController::addProjectCommands()
+{
+    const auto schema = [](const char* text) { return core::Json::parse(text); };
+    const auto fail = [this](const QString& fallback) { throw std::runtime_error((error_.isEmpty() ? fallback : error_).toStdString()); };
+    bus_.add({"media.probe", "Read a media file's duration and streams",
+              schema(R"({"type":"object","properties":{"path":{"type":"string","minLength":1}},"required":["path"],"additionalProperties":false})"),
+              false},
+             [this](const core::Json& a) {
+                 const QString path = QFileInfo(QString::fromStdString(a["path"].get<std::string>())).absoluteFilePath();
+                 const Probe p = prober_(path); // throws: reported as failed
+                 core::CommandResult r;
+                 r.value = {{"path", path.toStdString()}, {"duration", p.seconds}, {"video", p.video}, {"audio", p.audio}};
+                 return r;
+             });
+    bus_.add({"project.add-files", "Add files, each on a new track from 0 s",
+              schema(R"({"type":"object","properties":{"paths":{"type":"array","items":{"type":"string"}}},"required":["paths"],
+                        "additionalProperties":false})"),
+              false},
+             [this, fail](const core::Json& a) {
+                 QStringList paths;
+                 for (const auto& p : a["paths"]) paths << QString::fromStdString(p.get<std::string>());
+                 if (paths.isEmpty()) throw std::runtime_error("no paths");
+                 if (!addFiles(paths)) fail(QStringLiteral("could not add the files"));
+                 core::CommandResult r;
+                 r.value = project_.toJson();
+                 return r;
+             });
+    bus_.add({"project.append", "Put a file at the end of the first video track",
+              schema(R"({"type":"object","properties":{"path":{"type":"string","minLength":1}},"required":["path"],"additionalProperties":false})"),
+              false},
+             [this, fail](const core::Json& a) {
+                 const QString clip = appendFile(QString::fromStdString(a["path"].get<std::string>()));
+                 if (clip.isEmpty()) fail(QStringLiteral("could not add the file"));
+                 core::CommandResult r;
+                 r.value = {{"clip", clip.toStdString()}};
+                 return r;
+             });
+    bus_.add({"project.save", "Save the project (to path, or where it was last saved)",
+              schema(R"({"type":"object","properties":{"path":{"type":"string","minLength":1}},"additionalProperties":false})"), false},
+             [this, fail](const core::Json& a) {
+                 const QString path = a.contains("path") ? QFileInfo(QString::fromStdString(a["path"].get<std::string>())).absoluteFilePath() : filePath_;
+                 if (path.isEmpty()) throw std::runtime_error("the project has no file yet: give a path");
+                 if (!save(path)) fail(QStringLiteral("could not save"));
+                 core::CommandResult r;
+                 r.value = {{"path", path.toStdString()}};
+                 return r;
+             });
+    bus_.add({"project.open", "Open a project file, replacing the open project and its history",
+              schema(R"({"type":"object","properties":{"path":{"type":"string","minLength":1}},"required":["path"],"additionalProperties":false})"),
+              false},
+             [this, fail](const core::Json& a) {
+                 const QString path = QFileInfo(QString::fromStdString(a["path"].get<std::string>())).absoluteFilePath();
+                 if (!load(path)) fail(QStringLiteral("could not open"));
+                 core::CommandResult r;
+                 r.value = {{"path", path.toStdString()}};
+                 return r;
+             });
+    bus_.add({"project.new", "Start an empty project, discarding the open one and its history",
+              schema(R"({"type":"object","additionalProperties":false})"), false},
+             [this](const core::Json&) {
+                 newProject();
+                 return core::CommandResult{};
+             });
 }
 
 ProjectController::~ProjectController()

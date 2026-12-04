@@ -17,6 +17,7 @@ add_library(camawesome_core STATIC
     src/BuildInfo.cpp
     src/CommandBus.cpp
     src/Journal.cpp
+    src/Rpc.cpp
     src/Timeline.cpp)
 add_library(CamAwesome::core ALIAS camawesome_core)
 

@@ -4,6 +4,7 @@
 #include "PortableMode.hpp"
 #include "PreviewBench.hpp"
 #include "ProjectController.hpp"
+#include "AgentServer.hpp"
 #include "PreviewItem.hpp"
 #include "RecordTray.hpp"
 #include "RecorderController.hpp"
@@ -92,6 +93,10 @@ int main(int argc, char* argv[])
                                             QStringLiteral("file"));
     parser.addOptions({hwOption, benchOption, reportOption, sizeOption, calloutsOption, grabOption, atOption, recordOption,
                        regionTestOption, hotkeyTestOption, countdownTestOption, editTestOption});
+    const QCommandLineOption agentOption(QStringLiteral("agent"),
+                                         QStringLiteral("Turn on the agent socket for this run (JSON-RPC on the local socket "
+                                                        "camawesome-agent; see camawesome-cli call)."));
+    parser.addOption(agentOption);
     const QCommandLineOption stripTestOption(QStringLiteral("strip-test"),
                                              QStringLiteral("Smoke test: drive the timeline strip with the mouse (select, split, trim, "
                                                             "move, delete, undo), print each step, save the window to <file> and exit."),
@@ -117,6 +122,7 @@ int main(int argc, char* argv[])
     engine.setInitialProperties({
         {QStringLiteral("initialFiles"), parser.positionalArguments()},
         {QStringLiteral("hardware"), parser.value(hwOption)},
+        {QStringLiteral("agentSocket"), parser.isSet(agentOption)},
         {QStringLiteral("width"), size.value(0).toInt() > 0 ? size.value(0).toInt() : 1280},
         {QStringLiteral("height"), size.value(1).toInt() > 0 ? size.value(1).toInt() : 800},
     });
@@ -128,6 +134,14 @@ int main(int argc, char* argv[])
                         ? nullptr
                         : engine.rootObjects().constFirst()->findChild<camawesome::app::PreviewItem*>(QStringLiteral("preview"));
     if (preview != nullptr) preview->setCallouts(parser.value(calloutsOption).toInt());
+    if (parser.isSet(agentOption) && !engine.rootObjects().isEmpty()) {
+        // Say where the socket is (or why it is not), for scripts that start the app and then connect.
+        if (auto* agent = engine.rootObjects().constFirst()->findChild<camawesome::app::AgentServer*>(QStringLiteral("agent"))) {
+            const auto report = [agent] { std::fprintf(stderr, "agent: %s\n", agent->status().toUtf8().constData()); };
+            report();
+            QObject::connect(agent, &camawesome::app::AgentServer::statusChanged, agent, report);
+        }
+    }
     if ((parser.isSet(journalCrashOption) || parser.isSet(journalRecoverOption)) && !engine.rootObjects().isEmpty()) {
         auto* project = engine.rootObjects().constFirst()->findChild<camawesome::app::ProjectController*>(QStringLiteral("project"));
         if (project == nullptr) return 1;
