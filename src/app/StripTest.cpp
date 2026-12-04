@@ -159,6 +159,31 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
         QMetaObject::invokeMethod(item, "zoomToFit");
         check("zoom to fit", item->property("zoom").toDouble() == 1.0 && strip->scroll() == 0.0);
     });
+    auto calloutId = std::make_shared<QString>();
+    steps->push_back([=] {
+        const QVariant r = project->run(QStringLiteral("callout.add"), {{QStringLiteral("start"), 0.5}, {QStringLiteral("text"), QStringLiteral("Drag me")},
+                                                                       {QStringLiteral("x"), 600.0}, {QStringLiteral("y"), 400.0}});
+        *calloutId = r.toMap().value(QStringLiteral("id")).toString();
+        item->setProperty("selectedClip", *calloutId);
+        check("add a callout and select it", !calloutId->isEmpty() && project->overlays().size() == 1);
+    });
+    steps->push_back([=] {
+        auto* box = rootObject->findChild<QQuickItem*>(QStringLiteral("calloutBoxHandle"));
+        auto* editor = rootObject->findChild<QQuickItem*>(QStringLiteral("calloutEditor"));
+        if (box == nullptr || editor == nullptr || !box->isVisible()) {
+            check("drag the callout's box on the preview", false);
+            return;
+        }
+        const double k = editor->width() / 1920.0;
+        const QPointF from = box->mapToScene(QPointF(box->width() / 2, box->height() / 2));
+        drag(w, from, from + QPointF(120 * k, -60 * k)); // 120 canvas px right, 60 up
+    });
+    steps->push_back([=] {
+        const QVariantMap params = project->overlays().value(0).toMap().value(QStringLiteral("params")).toMap();
+        check("drag the callout's box on the preview", std::abs(params.value(QStringLiteral("x")).toDouble() - 720) <= 2 &&
+                                                           std::abs(params.value(QStringLiteral("y")).toDouble() - 340) <= 2 &&
+                                                           params.value(QStringLiteral("text")).toString() == QStringLiteral("Drag me"));
+    });
     steps->push_back([=] {
         if (!grabFile.isEmpty()) w->grabWindow().save(grabFile); // the edited timeline, before undoing it
     });
@@ -168,7 +193,7 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
             project->undo();
             ++undone;
         }
-        check("undo everything, back to an empty project", undone == 7 && project->tracks().isEmpty());
+        check("undo everything, back to an empty project", undone == 9 && project->tracks().isEmpty());
     });
     steps->push_back([=] {
         std::printf("%s\n", *failures == 0 ? "strip test passed" : "strip test FAILED");
