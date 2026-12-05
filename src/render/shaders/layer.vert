@@ -8,6 +8,7 @@ layout(location = 0) out vec2 uv;
 layout(std140, binding = 0) uniform Layer {
     mat4 mvp;
     vec4 params; // x opacity, y 1 = NV12 (else three planes), z 1 = full range, w 1 = BT.601 (else BT.709)
+    vec4 shape;  // x corner radius, y width, z height (output pixels)
 } layer;
 
 void main()

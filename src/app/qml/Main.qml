@@ -663,6 +663,37 @@ ApplicationWindow {
                         ToolTip.visible: hovered && project.canRedo
                         ToolTip.text: qsTr("Redo %1 (Ctrl+Y)").arg(project.redoText)
                     }
+                    // The look of the whole video: the picture on a background, with rounded corners and a shadow.
+                    ComboBox {
+                        id: lookBox
+                        objectName: "lookBox"
+                        Layout.preferredWidth: 150
+                        enabled: project.tracks.length > 0
+                        textRole: "text"
+                        model: [
+                            { text: qsTr("Look: full frame"), value: "" },
+                            { text: qsTr("Look: midnight"), value: "midnight" },
+                            { text: qsTr("Look: ocean"), value: "ocean" },
+                            { text: qsTr("Look: sunset"), value: "sunset" },
+                            { text: qsTr("Look: forest"), value: "forest" },
+                            { text: qsTr("Look: graphite"), value: "graphite" },
+                            { text: qsTr("Look: paper"), value: "paper" }
+                        ]
+                        currentIndex: {
+                            const l = project.look
+                            if (l.padding === undefined || l.padding <= 0) return 0
+                            for (let i = 1; i < model.length; ++i)
+                                if (model[i].value === l.background) return i
+                            return 0
+                        }
+                        onActivated: index => {
+                            const v = model[index].value
+                            project.run("project.set-look", v === "" ? { padding: 0, radius: 0, shadow: false }
+                                                                     : { padding: 0.06, radius: 22, shadow: true, background: v })
+                        }
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Set the picture in on a background with rounded corners and a shadow, in the preview and the export (one undo step)")
+                    }
                     ToolSeparator {}
                     ToolButton {
                         text: qsTr("Export…")
