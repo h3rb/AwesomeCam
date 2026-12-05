@@ -30,6 +30,9 @@ class ExportController : public QObject {
     Q_PROPERTY(double progress READ progress NOTIFY stateChanged) // 0 to 1
     Q_PROPERTY(QString status READ status NOTIFY stateChanged)
     Q_PROPERTY(QString lastFile READ lastFile NOTIFY stateChanged)
+    // The part of the timeline start() exports, in seconds: from fromSeconds to toSeconds (below 0: the end).
+    Q_PROPERTY(double fromSeconds MEMBER fromSeconds_ NOTIFY rangeChanged)
+    Q_PROPERTY(double toSeconds MEMBER toSeconds_ NOTIFY rangeChanged)
 
 public:
     explicit ExportController(QObject* parent = nullptr);
@@ -70,6 +73,7 @@ public:
 signals:
     void projectChanged();
     void stateChanged();
+    void rangeChanged();
     // After every export: error is empty on success (a cancelled export also succeeds, shorter).
     void finished(const QString& path, const QString& error);
 
@@ -87,6 +91,8 @@ private:
     QString status_;
     QString lastFile_;
     std::string srt_; // the captions file to write when the export finishes; empty: none
+    double fromSeconds_ = 0;
+    double toSeconds_ = -1;
 };
 
 } // namespace camawesome::app
