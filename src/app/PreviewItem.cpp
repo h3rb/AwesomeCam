@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "PreviewItem.hpp"
 
+#include "ExportController.hpp"
 #include "ProjectController.hpp"
 
 #include "camawesome/media/AudioOutput.hpp"
@@ -196,7 +197,12 @@ private:
             const QDir folder(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("plugins")));
             auto pluginFor = [&](const QString& name) -> plugins::Plugin* {
                 auto& slot = plugins_[name.toStdString()];
-                if (!slot) slot = plugins::Plugin::loadFolder(folder.filePath(name).toStdWString());
+                if (!slot) {
+                    // A built-in first, else one the user added (plugins.install).
+                    const QString own = folder.filePath(name);
+                    slot = plugins::Plugin::loadFolder(
+                        (QDir(own).exists() ? own : QDir(ExportController::userPluginsDir()).filePath(name)).toStdWString());
+                }
                 return slot.get();
             };
             try {
