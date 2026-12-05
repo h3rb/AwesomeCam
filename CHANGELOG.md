@@ -6,6 +6,7 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Added
 
+- Duplicate a clip (Ctrl+D), or copy it (Ctrl+C) and paste a copy at the playhead (Ctrl+V), with its keyframes, sound settings and text.
 - An app icon for the program, its window, the portable launcher and the installer.
 - The window opens where it was last time, maximized or not.
 - The editor asks whether to save changes before New, Open or closing the window, instead of dropping them.

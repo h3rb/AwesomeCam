@@ -414,6 +414,26 @@ ApplicationWindow {
         if (timeline.selectedClip === "") return
         if (project.run("clip.delete", { clip: timeline.selectedClip }) !== undefined) timeline.selectedClip = ""
     }
+    // Copy and paste of clips: Ctrl+C remembers the selected clip, Ctrl+V puts a copy of it at the playhead
+    // on its track, Ctrl+D puts one right after it. The copy is selected.
+    property string copiedClip: ""
+    function typing() {
+        const f = window.activeFocusItem
+        return f !== null && f.selectedText !== undefined // a text field has the keys
+    }
+    function copyClip() {
+        if (timeline.selectedClip !== "") copiedClip = timeline.selectedClip
+    }
+    function pasteClip() {
+        if (copiedClip === "") return
+        const r = project.run("clip.duplicate", { clip: copiedClip, start: preview.position })
+        if (r !== undefined) timeline.selectedClip = r.id
+    }
+    function duplicateClip() {
+        if (timeline.selectedClip === "") return
+        const r = project.run("clip.duplicate", { clip: timeline.selectedClip })
+        if (r !== undefined) timeline.selectedClip = r.id
+    }
     function saveProject() {
         if (project.filePath !== "") project.save(project.filePath)
         else saveDialog.open()
@@ -1732,6 +1752,9 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "T"; onActivated: window.addCaption() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.Delete, "Backspace"]; onActivated: window.deleteSelected() }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Escape"; onActivated: timeline.selectedClip = "" }
+    Shortcut { enabled: tabs.currentIndex === 1 && !window.typing(); sequences: [StandardKey.Copy]; onActivated: window.copyClip() }
+    Shortcut { enabled: tabs.currentIndex === 1 && !window.typing(); sequences: [StandardKey.Paste]; onActivated: window.pasteClip() }
+    Shortcut { enabled: tabs.currentIndex === 1 && !window.typing(); sequence: "Ctrl+D"; onActivated: window.duplicateClip() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.ZoomIn, "Ctrl+=", "="]; onActivated: timeline.zoomIn() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.ZoomOut, "-"]; onActivated: timeline.zoomOut() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: ["Ctrl+0", "0"]; onActivated: timeline.zoomToFit() }

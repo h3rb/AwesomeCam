@@ -640,3 +640,29 @@ TEST_CASE("a blur is an annotation with a rectangle and a block size", "[core][t
     CHECK(b["params"]["block"] == 16.0);
     CHECK(failure(bus, "annotation.add", {{"kind", "blur"}, {"start", 0.0}, {"params", {{"text", "x"}}}}).find("no \"text\"") != std::string::npos);
 }
+
+TEST_CASE("a duplicate copies the clip after it, or where asked, and refuses to overlap", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 10.0}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {{"name", "Screen"}})["id"].get<std::string>();
+    const auto c = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 1.0}, {"in", 2.0}, {"duration", 3.0}})["id"].get<std::string>();
+    bus.execute("clip.set-audio", {{"clip", c}, {"volume", 0.5}});
+
+    const Json copy = bus.execute("clip.duplicate", {{"clip", c}});
+    REQUIRE(p.tracks[0].clips.size() == 2);
+    const Clip& d = p.tracks[0].clips[1];
+    CHECK(copy["id"] == d.id);
+    CHECK(d.id != c);
+    CHECK(d.start == 4'000'000); // right after the original
+    CHECK(d.in == 2'000'000);
+    CHECK(d.duration == 3'000'000);
+    CHECK(d.volume == Catch::Approx(0.5));
+
+    CHECK(failure(bus, "clip.duplicate", {{"clip", c}, {"start", 2.0}}).find("overlap") != std::string::npos);
+    bus.execute("clip.duplicate", {{"clip", c}, {"start", 20.0}});
+    CHECK(p.tracks[0].clips.size() == 3);
+    CHECK(p.duration() == 23'000'000);
+}

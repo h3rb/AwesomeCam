@@ -39,6 +39,8 @@ Dialog {
         { name: qsTr("Timeline"), keys: [
             [qsTr("S"), qsTr("Split at the playhead (the selected clip, or every track when nothing is selected)")],
             [qsTr("Delete or Backspace"), qsTr("Delete the selected clip")],
+            [qsTr("Ctrl+C / Ctrl+V"), qsTr("Copy the selected clip; paste a copy at the playhead on its track")],
+            [qsTr("Ctrl+D"), qsTr("Duplicate the selected clip right after itself")],
             [qsTr("Escape"), qsTr("Clear the selection")],
             [qsTr("= or Ctrl+="), qsTr("Zoom the timeline in")],
             [qsTr("- or Ctrl+-"), qsTr("Zoom the timeline out")],
