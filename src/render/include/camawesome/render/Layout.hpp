@@ -11,6 +11,7 @@
 #include <QSizeF>
 
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <cstddef>
 #include <string>
@@ -37,6 +38,29 @@ inline Layer placeTrack(std::size_t index, QSizeF canvas, QPointF origin = {})
     l.opacity = 0.85f;
     l.rotationDeg = index == 2 ? -4.0f : 0.0f;
     return l;
+}
+
+// `r` narrowed to `aspect` (width / height), centred in it: a picture that is not the shape of its place is
+// letterboxed or pillarboxed rather than stretched.
+inline QRectF fitAspect(const QRectF& r, double aspect)
+{
+    if (aspect <= 0 || r.width() <= 0 || r.height() <= 0) return r;
+    const double own = r.width() / r.height();
+    if (std::abs(own - aspect) < 1e-3 * aspect) return r;
+    if (aspect > own) {
+        const double h = r.width() / aspect;
+        return QRectF(r.x(), r.y() + (r.height() - h) / 2, r.width(), h);
+    }
+    const double w = r.height() * aspect;
+    return QRectF(r.x() + (r.width() - w) / 2, r.y(), w, r.height());
+}
+
+// A layer fitted to its frame's shape (fitAspect): a window recording, a phone video or a photo keeps its
+// proportions inside its place. Before applyCrop and applyShape, which work on what is shown.
+inline void fitToFrame(Layer& l)
+{
+    if (l.frame == nullptr || l.frame->width <= 0 || l.frame->height <= 0) return;
+    l.rect = fitAspect(l.rect, static_cast<double>(l.frame->width) / l.frame->height);
 }
 
 // A layer cut down to its clip's crop: the part kept stays where it was in the whole picture, and only

@@ -103,3 +103,20 @@ TEST_CASE("the cursor is drawn as an outlined arrow over its click rings, on its
     appendCursorShapes(shapes, cursorAt(path, 0), {}, style);
     CHECK(shapes.empty());
 }
+
+TEST_CASE("a recording that is not 16:9 has its cursor drawn where its picture is", "[core][cursor]")
+{
+    using namespace camawesome::plugins;
+    // Here 4:3: pillarboxed in its layer, so the right edge of the recording is at the right edge of the
+    // 1440-wide picture centred in the 1920 frame.
+    CursorPath narrow = parseCursorPath(kLog);
+    CHECK(narrow.aspect == Approx(16.0 / 9.0)); // as captured: 2560 x 1440
+    narrow.aspect = 4.0 / 3.0;
+    std::vector<Shape> shapes;
+    CursorStyle style;
+    style.rings = false;
+    appendCursorShapes(shapes, cursorAt(narrow, 1'000'000), {}, style, 0, 0, 1920, 1080, narrow.aspect);
+    REQUIRE(shapes.size() == 4);
+    CHECK(shapes[0].x == Approx(240 + 1440));
+    CHECK(shapes[0].y2 - shapes[0].y == Approx(21.0)); // the arrow keeps its size
+}
