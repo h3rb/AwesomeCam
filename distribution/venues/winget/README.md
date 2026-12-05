@@ -9,8 +9,8 @@ Status: **Active** from the first stable release.
 ## Per release
 
 1. Publish the GitHub Release (installer asset must be final; its hash goes into the manifest).
-2. `scripts\winget-manifest.ps1 -Version X.Y.Z -Installer <setup.exe>` (license defaults to `GPL-3.0-or-later`)
-3. `winget validate build\winget\manifests\e\EntergalacticLC\CamAwesome\X.Y.Z`
+2. `scripts\winget-manifest.ps1 -Version X.Y.Z -Installer <setup.exe> -Validate` (license defaults to `GPL-3.0-or-later`). It writes the manifests to `build\winget\manifests\e\EntergalacticLC\CamAwesome\X.Y.Z` and runs `winget validate` on them.
+3. Read the rendered manifests once: description, tags and URLs.
 4. `winget install --manifest <same dir>` in a clean VM or Windows Sandbox.
 5. `wingetcreate submit <same dir> --token $env:WINGET_GITHUB_TOKEN`
 
