@@ -7,6 +7,9 @@ if(WIN32)
     target_sources(camawesome PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/camawesome.rc")
 endif()
 
+# Pictures for the timeline strip (image://thumbnails).
+target_sources(camawesome PRIVATE Thumbnails.cpp Thumbnails.hpp)
+
 qt_add_qml_module(camawesome
     URI CamAwesome
     VERSION 1.0

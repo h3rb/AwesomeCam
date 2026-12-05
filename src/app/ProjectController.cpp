@@ -724,6 +724,8 @@ QVariantList ProjectController::tracks() const
                                      {QStringLiteral("text"), QString::fromStdString(c.params.value("text", std::string()))},
                                      {QStringLiteral("media"), QString::fromStdString(c.media)},
                                      {QStringLiteral("audio"), m != nullptr && m->audio},
+                                     {QStringLiteral("video"), m != nullptr && m->video},
+                                     {QStringLiteral("path"), m != nullptr ? QString::fromStdString(m->path) : QString()},
                                      {QStringLiteral("clicks"), m != nullptr && QFileInfo::exists(inputLogFor(QString::fromStdString(m->path)))},
                                      {QStringLiteral("in"), seconds(c.in)},
                                      {QStringLiteral("volume"), c.volume},
