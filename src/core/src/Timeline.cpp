@@ -527,7 +527,8 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                         "track":{"type":"string"},"params":{"type":"object"}},"required":["kind","start"],"additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {
-                    const AnnotationKind& kind = annotationKind(a["kind"].get<std::string>());
+                    const std::string kindName = a["kind"].get<std::string>();
+                    const AnnotationKind& kind = annotationKind(kindName);
                     Clip c;
                     c.plugin = kind.plugin;
                     c.params = annotationParams(kind, a.value("params", Json::object()));
