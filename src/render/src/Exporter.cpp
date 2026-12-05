@@ -323,6 +323,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             Layer l = placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), stage.size(), stage.topLeft());
             if (!c.keyframes.empty()) applyMotion(l, core::motionAt(c.keyframes, c.sourceNs(t) / 1000), stage.width() / core::kCanvasWidth);
             applyTransition(l, *look, stage.size());
+            applyCrop(l, c.crop);
             l.frame = frameAt(c, s, t);
             if (l.frame != nullptr) layers.push_back(std::move(l));
         }

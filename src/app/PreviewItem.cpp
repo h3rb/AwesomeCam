@@ -151,6 +151,7 @@ public:
                                                    place.extendNs, place.transitionOut, t, place.exitType, place.exitNs)) {
                 render::applyTransition(l, *look, canvas);
             }
+            render::applyCrop(l, place.crop);
             l.frame = item->tracks_[i]->frameAt(st);
             const bool current = l.frame != nullptr && media::covers(*l.frame, st);
             allCover = allCover && current;
@@ -551,6 +552,9 @@ void PreviewItem::openSources(bool reuse)
         w.place.exitType = c.value(QStringLiteral("exit")).toString().toStdString();
         w.place.exitNs = toNsSeconds(c.value(QStringLiteral("exitDuration")));
         w.place.keyframes = keyframesFrom(c.value(QStringLiteral("keyframes")));
+        if (const QVariantList crop = c.value(QStringLiteral("crop")).toList(); crop.size() == 4) {
+            w.place.crop = {crop[0].toDouble(), crop[1].toDouble(), crop[2].toDouble(), crop[3].toDouble()};
+        }
         wanted.push_back(std::move(w));
     }
     std::stable_sort(wanted.begin(), wanted.end(), [](const Wanted& a, const Wanted& b) { return a.place.track < b.place.track; });

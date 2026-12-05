@@ -1,0 +1,45 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "camawesome/core/CommandBus.hpp"
+
+#include <algorithm>
+#include <array>
+
+namespace camawesome::core {
+
+// How much of a video clip's picture is cut away at each edge, as fractions of its width and height. What
+// is left stays where it was: cropping a recording to a window does not move the window. Saved in the
+// clip's params as "crop": [left, top, right, bottom]; set with clip.set-crop.
+struct Crop {
+    double left = 0, top = 0, right = 0, bottom = 0;
+
+    static constexpr double kMaxEach = 0.9;  // one edge
+    static constexpr double kMinKept = 0.05; // what has to stay across or down
+
+    [[nodiscard]] bool none() const { return left <= 0 && top <= 0 && right <= 0 && bottom <= 0; }
+    // The part kept, in the picture's own 0..1 coordinates: x, y, w, h.
+    [[nodiscard]] std::array<double, 4> kept() const { return {left, top, 1 - left - right, 1 - top - bottom}; }
+    [[nodiscard]] bool valid() const
+    {
+        const auto in = [](double v) { return v >= 0 && v <= kMaxEach; };
+        return in(left) && in(top) && in(right) && in(bottom) && 1 - left - right >= kMinKept - 1e-9 &&
+               1 - top - bottom >= kMinKept - 1e-9;
+    }
+};
+
+// A clip's crop from its params; anything malformed or out of range reads as no crop.
+inline Crop cropOf(const Json& params)
+{
+    Crop c;
+    if (!params.is_object() || !params.contains("crop")) return c;
+    const Json& a = params["crop"];
+    if (!a.is_array() || a.size() != 4) return c;
+    for (const Json& v : a)
+        if (!v.is_number()) return c;
+    const Crop read{a[0].get<double>(), a[1].get<double>(), a[2].get<double>(), a[3].get<double>()};
+    return read.valid() ? read : c;
+}
+
+} // namespace camawesome::core
