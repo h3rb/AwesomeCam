@@ -268,6 +268,27 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
                                       std::abs(c.value(QStringLiteral("duration")).toDouble() - 1.2) < 1e-6 &&
                                       item->property("selectedClip").toString() == *captionId);
     });
+    // Ctrl+D duplicates the selected clip right after itself; Ctrl+C and Ctrl+V paste a copy at the playhead.
+    steps->push_back([=] {
+        const int before = static_cast<int>(project->tracks().value(0).toMap().value(QStringLiteral("clips")).toList().size());
+        const QVariantMap last = clipAt(0, before - 1);
+        item->setProperty("selectedClip", last.value(QStringLiteral("id")));
+        QMetaObject::invokeMethod(rootObject, "duplicateClip");
+        const QVariantMap copy = clipAt(0, before);
+        check("Ctrl+D duplicates the clip after itself",
+              std::abs(copy.value(QStringLiteral("start")).toDouble() - last.value(QStringLiteral("start")).toDouble() -
+                       last.value(QStringLiteral("duration")).toDouble()) < 1e-6 &&
+                  item->property("selectedClip").toString() == copy.value(QStringLiteral("id")).toString());
+        QMetaObject::invokeMethod(rootObject, "copyClip");
+        preview->seek(project->duration() + 1.0); // past the end: clamped to the last frame
+    });
+    steps->push_back([=] {
+        const int before = static_cast<int>(project->tracks().value(0).toMap().value(QStringLiteral("clips")).toList().size());
+        preview->seek(0); // a paste over another clip is refused
+        QMetaObject::invokeMethod(rootObject, "pasteClip");
+        const bool refused = project->tracks().value(0).toMap().value(QStringLiteral("clips")).toList().size() == static_cast<qsizetype>(before);
+        check("Ctrl+V over another clip is refused", refused && !project->error().isEmpty());
+    });
     steps->push_back([=] {
         if (!grabFile.isEmpty()) w->grabWindow().save(grabFile); // the edited timeline, before undoing it
     });
@@ -277,7 +298,7 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
             project->undo();
             ++undone;
         }
-        check("undo everything, back to an empty project", undone == 14 && project->tracks().isEmpty());
+        check("undo everything, back to an empty project", undone == 15 && project->tracks().isEmpty());
     });
     // The shortcuts list opens and lists every shortcut.
     steps->push_back([=] {
