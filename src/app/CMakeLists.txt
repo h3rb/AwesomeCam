@@ -39,3 +39,14 @@ qt_generate_deploy_qml_app_script(
     OUTPUT_SCRIPT deploy_script
     NO_UNSUPPORTED_PLATFORM_ERROR)
 install(SCRIPT ${deploy_script})
+
+# So the built app runs by double-click from the build folder too, not only from an install: copy Qt's DLLs,
+# plugins and QML imports next to it after each build (windeployqt skips files that are already current).
+option(CAMAWESOME_DEPLOY_QT_IN_BUILD "Copy Qt's runtime next to the app after building (Windows)" ON)
+if(WIN32 AND CAMAWESOME_DEPLOY_QT_IN_BUILD AND TARGET Qt6::windeployqt)
+    add_custom_command(TARGET camawesome POST_BUILD
+        COMMAND Qt6::windeployqt --no-translations --no-compiler-runtime --no-system-d3d-compiler
+                --qmldir "${CMAKE_CURRENT_SOURCE_DIR}/qml" "$<TARGET_FILE:camawesome>"
+        COMMENT "Copying Qt's runtime next to camawesome.exe"
+        VERBATIM)
+endif()

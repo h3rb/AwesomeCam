@@ -76,7 +76,7 @@ cmake --preset linux-gcc-release -DCAMAWESOME_WITH_FFMPEG=ON
 
 Testing capture also needs PipeWire, a portal and a compositor, which WSL2 lacks: `scripts/setup-linux-capture.sh` installs them, and `scripts/linux-test-desktop.sh` runs the bench inside a headless GNOME or sway. See [capture-linux.md](capture-linux.md).
 
-On Windows the build copies FFmpeg's DLLs next to `camawesome-cli.exe`. Without FFmpeg, `camawesome-cli capture` still measures capture but cannot write a file. Capture pipeline and the bench: [capture.md](capture.md).
+On Windows the build copies FFmpeg's DLLs next to `camawesome.exe` and `camawesome-cli.exe`. It also runs `windeployqt` after each app build, so Qt's DLLs, plugins and QML imports sit next to `camawesome.exe`. The app then starts from the build folder by double-click, without Qt on `PATH`. Turn that off with `-DCAMAWESOME_DEPLOY_QT_IN_BUILD=OFF`. Without FFmpeg, `camawesome-cli capture` still measures capture but cannot write a file. Capture pipeline and the bench: [capture.md](capture.md).
 
 ## Options
 
