@@ -119,7 +119,8 @@ void ExportController::setProject(ProjectController* project)
     emit projectChanged();
     core::CommandBus& bus = project->bus();
     // export.* change no project state: not undoable.
-    bus.add({"export.start", "Render the timeline to a video file (in the background; see export.status)",
+    bus.add({"export.start", "Render the timeline to a file (in the background; see export.status): a video (.mp4, .mkv), "
+                             "an animated GIF (.gif, no sound) or one picture of the frame at `from` (.png, .jpg)",
              core::Json::parse(R"({"type":"object","properties":{
                  "path":{"type":"string","minLength":1},
                  "width":{"type":"integer","minimum":16,"maximum":7680,"default":1920},
@@ -254,6 +255,34 @@ bool ExportController::start(const QString& path, int width, int height, int fps
     return true;
 }
 
+bool ExportController::saveFrame(const QString& path, double seconds, int width, int height)
+{
+    render::ExportOptions o;
+    o.path = QFileInfo(path).absoluteFilePath().toStdString();
+    o.width = width;
+    o.height = height;
+    o.audio = false;
+    o.fromNs = static_cast<std::int64_t>(std::max(0.0, seconds) * 1e9);
+    QString why;
+    if (!isStill(path) || !begin(o, false, &why)) {
+        status_ = why.isEmpty() ? tr("Save the frame as .png or .jpg") : why;
+        emit stateChanged();
+        return false;
+    }
+    return true;
+}
+
+bool ExportController::isStill(const QString& path)
+{
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    return suffix == QStringLiteral("png") || suffix == QStringLiteral("jpg") || suffix == QStringLiteral("jpeg");
+}
+
+bool ExportController::isGif(const QString& path)
+{
+    return QFileInfo(path).suffix().toLower() == QStringLiteral("gif");
+}
+
 bool ExportController::begin(const render::ExportOptions& options, bool captionsFile, QString* why)
 {
     if (running_) {
@@ -294,7 +323,9 @@ bool ExportController::begin(const render::ExportOptions& options, bool captions
     cancel_ = false;
     running_ = true;
     frames_ = 0;
-    totalFrames_ = std::max<std::int64_t>(1, ((end - options.fromNs) * options.fps + 999'999'999) / 1'000'000'000);
+    totalFrames_ = isStill(QString::fromStdString(options.path))
+                       ? 1
+                       : std::max<std::int64_t>(1, ((end - options.fromNs) * options.fps + 999'999'999) / 1'000'000'000);
     status_ = tr("Exporting %1").arg(QDir::toNativeSeparators(QString::fromStdString(options.path)));
     emit stateChanged();
 
@@ -340,10 +371,13 @@ void ExportController::done(const render::ExportResult& result, const QString& e
     if (error.isEmpty()) {
         frames_ = result.frames;
         lastFile_ = path;
-        status_ = (result.cancelled ? tr("Export cancelled after %1 s: %2") : tr("Exported %1 s in %3 s: %2"))
-                      .arg(result.durationS, 0, 'f', 1)
-                      .arg(path)
-                      .arg(result.elapsedS, 0, 'f', 1);
+        if (isStill(path) && !result.cancelled)
+            status_ = tr("Saved the frame: %1").arg(path);
+        else
+            status_ = (result.cancelled ? tr("Export cancelled after %1 s: %2") : tr("Exported %1 s in %3 s: %2"))
+                          .arg(result.durationS, 0, 'f', 1)
+                          .arg(path)
+                          .arg(result.elapsedS, 0, 'f', 1);
     } else {
         status_ = tr("Export failed: %1").arg(error);
     }

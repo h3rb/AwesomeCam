@@ -170,7 +170,7 @@ ApplicationWindow {
     Dialog {
         id: exportOptions
         objectName: "exportOptions"
-        title: qsTr("Export video")
+        title: qsTr("Export")
         modal: true
         anchors.centerIn: parent
         Overlay.modal: Rectangle { color: "#99000000" }
@@ -184,12 +184,26 @@ ApplicationWindow {
             property alias fps: exportFps.currentIndex
             property alias motionBlur: exportBlur.checked
             property alias captions: exportCaptions.currentIndex
+            property alias format: exportFormat.currentIndex
+            property alias gifWidth: gifWidth.currentIndex
+            property alias gifFps: gifFps.currentIndex
         }
+        readonly property bool gif: exportFormat.currentIndex === 1
 
         GridLayout {
             columns: 2
             columnSpacing: 16
             rowSpacing: 10
+
+            Label { text: qsTr("Format") }
+            ComboBox {
+                id: exportFormat
+                objectName: "exportFormat"
+                Layout.preferredWidth: 240
+                model: [qsTr("Video (MP4 or MKV)"), qsTr("Animated GIF (no sound)")]
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("A GIF plays anywhere a picture can go, such as chats, issues and docs. Keep it short and small")
+            }
 
             Label { text: qsTr("Shape") }
             // Landscape as edited, or vertical and square for phones and feeds.
@@ -214,8 +228,29 @@ ApplicationWindow {
                 text: qsTr("Cropped fills the frame and cuts off the sides of the picture; whole shows all of it with bars.")
             }
 
-            Label { text: qsTr("Frame rate") }
+            Label { text: qsTr("GIF size"); visible: exportOptions.gif }
             ComboBox {
+                id: gifWidth
+                objectName: "gifWidth"
+                visible: exportOptions.gif
+                Layout.preferredWidth: 240
+                model: [qsTr("Small (480 px)"), qsTr("Medium (640 px)"), qsTr("Large (960 px)")]
+                currentIndex: 1
+                readonly property int pixels: [480, 640, 960][currentIndex]
+            }
+            Label { text: qsTr("GIF frame rate"); visible: exportOptions.gif }
+            ComboBox {
+                id: gifFps
+                objectName: "gifFps"
+                visible: exportOptions.gif
+                Layout.preferredWidth: 240
+                model: ["10 fps", "15 fps", "20 fps"]
+                currentIndex: 1
+            }
+
+            Label { text: qsTr("Frame rate"); visible: !exportOptions.gif }
+            ComboBox {
+                visible: !exportOptions.gif
                 id: exportFps
                 objectName: "exportFps"
                 Layout.preferredWidth: 240
@@ -238,6 +273,8 @@ ApplicationWindow {
             ComboBox {
                 id: exportCaptions
                 objectName: "exportCaptions"
+                // A GIF can only carry them in the picture.
+                enabled: !exportOptions.gif
                 Layout.preferredWidth: 240
                 textRole: "text"
                 valueRole: "value"
@@ -254,13 +291,30 @@ ApplicationWindow {
         id: exportDialog
         title: qsTr("Export video")
         fileMode: FileDialog.SaveFile
-        defaultSuffix: "mp4"
-        nameFilters: [qsTr("MP4 video (*.mp4)"), qsTr("Matroska video (*.mkv)")]
+        defaultSuffix: exportOptions.gif ? "gif" : "mp4"
+        nameFilters: exportOptions.gif ? [qsTr("Animated GIF (*.gif)")] : [qsTr("MP4 video (*.mp4)"), qsTr("Matroska video (*.mkv)")]
         onAccepted: {
             const shape = exportShape.model[exportShape.currentIndex]
-            exporter.startUrl(selectedFile, shape.width, shape.height, parseInt(exportFps.currentText), exportCaptions.currentValue, shape.framing,
-                              exportBlur.checked)
+            if (exportOptions.gif) {
+                // The longer side at the chosen size, the other in proportion (even, as encoders like).
+                const k = gifWidth.pixels / Math.max(shape.width, shape.height)
+                const even = v => Math.max(16, Math.round(v * k / 2) * 2)
+                exporter.startUrl(selectedFile, even(shape.width), even(shape.height), parseInt(gifFps.currentText),
+                                  exportCaptions.currentValue === "none" ? "none" : "burn", shape.framing, exportBlur.checked)
+            } else {
+                exporter.startUrl(selectedFile, shape.width, shape.height, parseInt(exportFps.currentText), exportCaptions.currentValue, shape.framing,
+                                  exportBlur.checked)
+            }
         }
+    }
+    // Save frame…: the picture at the playhead as the export draws it, at 1920 x 1080.
+    FileDialog {
+        id: frameDialog
+        title: qsTr("Save frame")
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "png"
+        nameFilters: [qsTr("PNG picture (*.png)"), qsTr("JPEG picture (*.jpg)")]
+        onAccepted: exporter.saveFrameUrl(selectedFile, preview.position)
     }
     // The selected clip when it is an annotation: a callout, step number, highlight or arrow
     // ({id, plugin, params, start, in, duration}), else null.
@@ -751,9 +805,20 @@ ApplicationWindow {
                         enabled: project.duration > 0
                         onClicked: exportOptions.open()
                         ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Render the timeline to a video file, with every clip's sound mixed: %1, %2%3 (Ctrl+E)")
-                                      .arg(exportShape.currentText).arg(exportFps.currentText)
+                        ToolTip.text: (exportOptions.gif ? qsTr("Render the timeline to an animated GIF: %1, %2%3 (Ctrl+E)")
+                                                         .arg(gifWidth.currentText).arg(gifFps.currentText)
+                                                       : qsTr("Render the timeline to a video file, with every clip's sound mixed: %1, %2%3 (Ctrl+E)")
+                                                         .arg(exportShape.currentText).arg(exportFps.currentText))
                                       .arg(exportBlur.checked ? qsTr(", motion blur") : "")
+                    }
+                    ToolButton {
+                        objectName: "saveFrame"
+                        text: qsTr("Save frame…")
+                        visible: !exporter.exporting
+                        enabled: project.duration > 0
+                        onClicked: frameDialog.open()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Save the picture at the playhead as a PNG or JPEG, 1920 x 1080, as the export draws it")
                     }
                     ProgressBar {
                         visible: exporter.exporting
