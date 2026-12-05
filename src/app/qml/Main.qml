@@ -350,6 +350,22 @@ ApplicationWindow {
         return null
     }
     // One clip.set-audio step for the selected clip; false (and the project's error) when it is refused.
+    // A marker at the playhead, named "Marker N", unless one is already there.
+    function addMarker() {
+        for (const m of project.markers)
+            if (Math.abs(m.at - preview.position) < 0.001) return
+        project.run("marker.add", { at: preview.position, label: qsTr("Marker %1").arg(project.markers.length + 1) })
+    }
+    // Moves the playhead to the next marker (direction 1) or the previous one (-1).
+    function jumpToMarker(direction) {
+        const here = preview.position
+        let best = -1
+        for (const m of project.markers) {
+            if (direction > 0 && m.at > here + 0.001 && (best < 0 || m.at < best)) best = m.at
+            if (direction < 0 && m.at < here - 0.001 && (best < 0 || m.at > best)) best = m.at
+        }
+        if (best >= 0) preview.seek(best)
+    }
     function setSound(params) {
         if (selectedSound === null) return false
         const r = project.run("clip.set-audio", Object.assign({ clip: selectedSound.id }, params))
@@ -413,22 +429,6 @@ ApplicationWindow {
     function deleteSelected() {
         if (timeline.selectedClip === "") return
         if (project.run("clip.delete", { clip: timeline.selectedClip }) !== undefined) timeline.selectedClip = ""
-    }
-    // A marker at the playhead, named "Marker N", unless one is already there.
-    function addMarker() {
-        for (const m of project.markers)
-            if (Math.abs(m.at - preview.position) < 0.001) return
-        project.run("marker.add", { at: preview.position, label: qsTr("Marker %1").arg(project.markers.length + 1) })
-    }
-    // Moves the playhead to the next marker (direction 1) or the previous one (-1).
-    function jumpToMarker(direction) {
-        const here = preview.position
-        let best = -1
-        for (const m of project.markers) {
-            if (direction > 0 && m.at > here + 0.001 && (best < 0 || m.at < best)) best = m.at
-            if (direction < 0 && m.at < here - 0.001 && (best < 0 || m.at > best)) best = m.at
-        }
-        if (best >= 0) preview.seek(best)
     }
     function saveProject() {
         if (project.filePath !== "") project.save(project.filePath)
