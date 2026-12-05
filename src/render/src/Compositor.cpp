@@ -33,9 +33,10 @@ QShader loadShader(const char* path)
 struct LayerUniforms {
     float mvp[16];
     float params[4];
-    float shape[4]; // corner radius, width, height (output pixels)
+    float shape[4]; // corner radius, width, height (output pixels), pixel block size (0: none)
+    float mask[4];  // the part drawn, in the layer's 0..1 coordinates: x, y, w, h (w 0: all of it)
 };
-static_assert(sizeof(LayerUniforms) == 96);
+static_assert(sizeof(LayerUniforms) == 112);
 
 constexpr std::array<float, 8> kQuad = {0, 0, 1, 0, 0, 1, 1, 1}; // triangle strip, top-left origin
 
@@ -214,6 +215,11 @@ void Compositor::prepare(QRhiResourceUpdateBatch* updates, QRhiRenderTarget* tar
         slot.uniforms.shape[0] = std::max(0.0f, layer.radius);
         slot.uniforms.shape[1] = static_cast<float>(layer.rect.width());
         slot.uniforms.shape[2] = static_cast<float>(layer.rect.height());
+        slot.uniforms.shape[3] = std::max(0.0f, layer.pixelate);
+        slot.uniforms.mask[0] = static_cast<float>(layer.mask.x());
+        slot.uniforms.mask[1] = static_cast<float>(layer.mask.y());
+        slot.uniforms.mask[2] = static_cast<float>(layer.mask.width());
+        slot.uniforms.mask[3] = static_cast<float>(layer.mask.height());
         updates->updateDynamicBuffer(slot.ubuf.get(), 0, sizeof(LayerUniforms), &slot.uniforms);
     }
 }

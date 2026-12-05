@@ -394,3 +394,17 @@ TEST_CASE("annotations: step numbers count up, params are checked against the ki
     CHECK(failure(bus, "annotation.set", {{"clip", one["id"]}, {"params", {{"x", "left"}}}}).find("must be a number") != std::string::npos);
     CHECK(failure(bus, "annotation.set", {{"clip", p.tracks[0].clips[0].id}, {"params", Json::object()}}).find("not an annotation") != std::string::npos);
 }
+
+TEST_CASE("a blur is an annotation with a rectangle and a block size", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 10.0}})["id"].get<std::string>();
+    const auto video = bus.execute("track.add", {{"name", "Screen"}})["id"].get<std::string>();
+    bus.execute("clip.add", {{"track", video}, {"media", m}, {"start", 0.0}});
+    const Json b = bus.execute("annotation.add", {{"kind", "blur"}, {"start", 1.0}, {"params", {{"x", 100.0}, {"y", 50.0}, {"w", 300.0}, {"h", 80.0}, {"block", 16.0}}}});
+    CHECK(b["plugin"] == "blur");
+    CHECK(b["params"]["block"] == 16.0);
+    CHECK(failure(bus, "annotation.add", {{"kind", "blur"}, {"start", 0.0}, {"params", {{"text", "x"}}}}).find("no \"text\"") != std::string::npos);
+}

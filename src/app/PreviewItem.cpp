@@ -11,6 +11,7 @@
 #include "camawesome/plugins/CursorShapes.hpp"
 #include "camawesome/plugins/CaptionShapes.hpp"
 #include "camawesome/plugins/LookShapes.hpp"
+#include "camawesome/render/Blur.hpp"
 #include "camawesome/plugins/Plugin.hpp"
 #include "camawesome/render/Compositor.hpp"
 #include "camawesome/render/ShapeRenderer.hpp"
@@ -155,6 +156,22 @@ public:
         if (frameLook.radius > 0) {
             for (auto& l : layers_) l.radius = static_cast<float>(frameLook.radius * unit);
         }
+        {
+            // Blur annotations: the picture under each, pixelated.
+            std::vector<render::BlurRegion> blurs;
+            const double seconds = static_cast<double>(t) / 1e9;
+            for (const QVariant& v : item->overlays_) {
+                const QVariantMap o = v.toMap();
+                if (o.value(QStringLiteral("plugin")).toString() != QStringLiteral("blur")) continue;
+                const double begin = o.value(QStringLiteral("start")).toDouble();
+                if (seconds < begin || seconds >= begin + o.value(QStringLiteral("duration")).toDouble()) continue;
+                const QVariantMap bp = o.value(QStringLiteral("params")).toMap();
+                blurs.push_back({QRectF(bp.value(QStringLiteral("x"), 760).toDouble(), bp.value(QStringLiteral("y"), 390).toDouble(),
+                                        bp.value(QStringLiteral("w"), 400).toDouble(), bp.value(QStringLiteral("h"), 300).toDouble()),
+                                 std::max(2.0, bp.value(QStringLiteral("block"), 24).toDouble())});
+            }
+            render::addBlurLayers(layers_, blurs, QRectF(origin, canvas));
+        }
         runPlugins(item, t, log);
         addCursors(item, t);
         canvas_ = QRectF(origin, canvas);
@@ -231,6 +248,7 @@ private:
                 const QVariantMap o = v.toMap();
                 const QString name = o.value(QStringLiteral("plugin")).toString();
                 // Only plain names: a clip cannot reach outside the plugins folder.
+                if (name == QStringLiteral("blur")) continue; // drawn by the compositor, not a script
                 if (name.isEmpty() || name.contains(QLatin1Char('/')) || name.contains(QLatin1Char('\\')) || name.contains(QLatin1Char('.'))) continue;
                 try {
                     plugins::Plugin* plugin = pluginFor(name);

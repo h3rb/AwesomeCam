@@ -424,6 +424,7 @@ ApplicationWindow {
                             MenuItem { text: qsTr("Step number (N)"); onTriggered: window.addAnnotation("step") }
                             MenuItem { text: qsTr("Highlight (H)"); onTriggered: window.addAnnotation("highlight") }
                             MenuItem { text: qsTr("Arrow (A)"); onTriggered: window.addAnnotation("arrow") }
+                            MenuItem { text: qsTr("Blur (B)"); onTriggered: window.addAnnotation("blur") }
                         }
                     }
                     ToolButton {
@@ -805,7 +806,8 @@ ApplicationWindow {
                         callout: { x: 760, y: 300, targetX: 960, targetY: 540 },
                         step: { x: 960, y: 540 },
                         highlight: { x: 660, y: 340, w: 600, h: 400 },
-                        arrow: { x: 700, y: 300, targetX: 960, targetY: 540 }
+                        arrow: { x: 700, y: 300, targetX: 960, targetY: 540 },
+                        blur: { x: 760, y: 390, w: 400, h: 300 }
                     })
                     readonly property real canvasWidth: Math.min(preview.width, preview.height * 16 / 9)
                     readonly property real k: canvasWidth / 1920
@@ -920,7 +922,7 @@ ApplicationWindow {
                         width: 14
                         height: 14
                         radius: 3
-                        visible: calloutEditor.kind === "highlight"
+                        visible: calloutEditor.kind === "highlight" || calloutEditor.kind === "blur"
                         canvasX: calloutEditor.param("x") + calloutEditor.param("w")
                         canvasY: calloutEditor.param("y") + calloutEditor.param("h")
                         onDropped: calloutEditor.resize(cornerHandle)
@@ -1067,6 +1069,7 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "N"; onActivated: window.addAnnotation("step") }
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "H"; onActivated: window.addAnnotation("highlight") }
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "A"; onActivated: window.addAnnotation("arrow") }
+    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "B"; onActivated: window.addAnnotation("blur") }
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "Z"; onActivated: window.addZoom() }
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "T"; onActivated: window.addCaption() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.Delete, "Backspace"]; onActivated: window.deleteSelected() }
