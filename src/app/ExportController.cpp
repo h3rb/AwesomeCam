@@ -212,6 +212,7 @@ bool ExportController::begin(const render::ExportOptions& options, bool captions
     render::ExportOptions withPlugins = options;
     if (withPlugins.pluginsDir.empty()) withPlugins.pluginsDir = pluginsDir().toStdString();
     withPlugins.zooms = core::zoomRegions(project_->project());
+    withPlugins.look = core::lookOf(project_->project().look);
     // The captions file is written when the video is done, from the timeline as it is now.
     srt_.clear();
     if (captionsFile) {

@@ -56,6 +56,7 @@ struct Project {
     std::vector<Media> media;
     std::vector<Track> tracks;
     int nextId = 1; // ids are "m1", "t2", "c3": unique in the project, never reused
+    Json look = Json::object(); // padding, radius, shadow, background (core/Look.hpp); empty: full frame
 
     [[nodiscard]] Micros duration() const; // end of the last clip
     [[nodiscard]] const Media* findMedia(const std::string& id) const;

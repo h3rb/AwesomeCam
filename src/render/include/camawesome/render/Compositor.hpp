@@ -26,6 +26,7 @@ struct Layer {
     QRectF rect;            // where the frame lands, in output pixels (top-left origin)
     float rotationDeg = 0;  // about the rect's centre
     float opacity = 1;
+    float radius = 0;       // rounded corners, output pixels
 };
 
 // Draws decoded frames as layers with the GPU: uploads each new frame's planes once, converts YUV to RGB

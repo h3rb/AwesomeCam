@@ -10,6 +10,7 @@
 
 #include "camawesome/plugins/CursorShapes.hpp"
 #include "camawesome/plugins/CaptionShapes.hpp"
+#include "camawesome/plugins/LookShapes.hpp"
 #include "camawesome/plugins/Plugin.hpp"
 #include "camawesome/render/Compositor.hpp"
 #include "camawesome/render/ShapeRenderer.hpp"
@@ -70,6 +71,7 @@ public:
             compositor_ = std::make_unique<render::Compositor>(rhi());
             shapes_ = std::make_unique<render::ShapeRenderer>(rhi());
             captionRenderer_ = std::make_unique<render::ShapeRenderer>(rhi());
+            backgroundRenderer_ = std::make_unique<render::ShapeRenderer>(rhi());
             compositorRhi_ = rhi();
         }
     }
@@ -91,7 +93,18 @@ public:
         // Letterbox a 16:9 canvas into the item.
         QSizeF canvas(px.width(), px.width() * 9.0 / 16.0);
         if (canvas.height() > px.height()) canvas = QSizeF(px.height() * 16.0 / 9.0, px.height());
-        const QPointF origin((px.width() - canvas.width()) / 2, (px.height() - canvas.height()) / 2);
+        QPointF origin((px.width() - canvas.width()) / 2, (px.height() - canvas.height()) / 2);
+        // The project's look: the picture set in on a background, with rounded corners.
+        const core::Look frameLook = item->project_ != nullptr ? core::lookOf(item->project_->project().look) : core::Look();
+        backgroundCanvas_ = QRectF(origin, canvas);
+        backgroundShapes_.clear();
+        plugins::appendBackgroundShapes(backgroundShapes_, frameLook);
+        const double unit = canvas.width() / core::kCanvasWidth;
+        if (frameLook.active()) {
+            const auto inner = frameLook.inner();
+            origin += QPointF(inner[0] * unit, inner[1] * unit);
+            canvas = QSizeF(inner[2] * unit, inner[3] * unit);
+        }
 
         layers_.clear();
         bool allCover = !item->tracks_.empty();
@@ -138,6 +151,9 @@ public:
             log.seekShownSync = PreviewItem::Clock::now();
             log.swapPending = true;
         }
+        if (frameLook.radius > 0) {
+            for (auto& l : layers_) l.radius = static_cast<float>(frameLook.radius * unit);
+        }
         runPlugins(item, t, log);
         addCursors(item, t);
         canvas_ = QRectF(origin, canvas);
@@ -172,7 +188,9 @@ public:
         shapes_->prepare(updates, renderTarget(), shapeList_, canvas_);
         captionRenderer_->setClip(clip_);
         captionRenderer_->prepare(updates, renderTarget(), captionShapes_, wholeCanvas_);
+        backgroundRenderer_->prepare(updates, renderTarget(), backgroundShapes_, backgroundCanvas_);
         cb->beginPass(renderTarget(), QColor(18, 18, 20), {1.0f, 0}, updates);
+        backgroundRenderer_->draw(cb, renderTarget()->pixelSize());
         compositor_->draw(cb, renderTarget()->pixelSize());
         shapes_->draw(cb, renderTarget()->pixelSize());
         captionRenderer_->draw(cb, renderTarget()->pixelSize());
@@ -262,6 +280,9 @@ private:
     std::unique_ptr<render::ShapeRenderer> shapes_;
     std::unique_ptr<render::ShapeRenderer> captionRenderer_; // captions: on the whole canvas, never zoomed
     std::vector<plugins::Shape> captionShapes_;
+    std::unique_ptr<render::ShapeRenderer> backgroundRenderer_; // the look's background, behind the picture
+    std::vector<plugins::Shape> backgroundShapes_;
+    QRectF backgroundCanvas_;
     QRectF wholeCanvas_;
     std::unique_ptr<plugins::Plugin> callout_;
     std::vector<Instance> instances_;
@@ -669,6 +690,7 @@ void PreviewItem::setProject(ProjectController* project)
     if (project_ != nullptr || project == nullptr) return; // commands are registered once, on the first project
     project_ = project;
     emit projectChanged();
+    connect(project, &ProjectController::changed, this, [this] { update(); }); // a new look redraws at once
     core::CommandBus& bus = project->bus();
     const auto state = [this] {
         return core::Json{{"playing", playing_},

@@ -6,6 +6,7 @@
 #include <QMatrix4x4>
 #include <rhi/qrhi.h>
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <stdexcept>
@@ -32,8 +33,9 @@ QShader loadShader(const char* path)
 struct LayerUniforms {
     float mvp[16];
     float params[4];
+    float shape[4]; // corner radius, width, height (output pixels)
 };
-static_assert(sizeof(LayerUniforms) == 80);
+static_assert(sizeof(LayerUniforms) == 96);
 
 constexpr std::array<float, 8> kQuad = {0, 0, 1, 0, 0, 1, 1, 1}; // triangle strip, top-left origin
 
@@ -209,6 +211,9 @@ void Compositor::prepare(QRhiResourceUpdateBatch* updates, QRhiRenderTarget* tar
         slot.uniforms.params[1] = f.layout == media::PlaneLayout::Nv12 ? 1.0f : 0.0f;
         slot.uniforms.params[2] = f.fullRange ? 1.0f : 0.0f;
         slot.uniforms.params[3] = f.bt601 ? 1.0f : 0.0f;
+        slot.uniforms.shape[0] = std::max(0.0f, layer.radius);
+        slot.uniforms.shape[1] = static_cast<float>(layer.rect.width());
+        slot.uniforms.shape[2] = static_cast<float>(layer.rect.height());
         updates->updateDynamicBuffer(slot.ubuf.get(), 0, sizeof(LayerUniforms), &slot.uniforms);
     }
 }

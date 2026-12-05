@@ -601,6 +601,11 @@ QVariantList ProjectController::cursors() const
     return out;
 }
 
+QVariantMap ProjectController::look() const
+{
+    return QJsonDocument::fromJson(QByteArray::fromStdString(project_.look.dump())).object().toVariantMap();
+}
+
 QVariantList ProjectController::captions() const
 {
     QVariantList out;
