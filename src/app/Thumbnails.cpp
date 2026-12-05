@@ -5,9 +5,11 @@
 #include "camawesome/media/VideoDecoder.hpp"
 
 #include <QRunnable>
+#include <QThread>
 #include <QUrl>
 
 #include <algorithm>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -27,9 +29,11 @@ public:
 
     void run() override
     {
-        image_ = owner_->frameAt(path_, ms_, height_);
+        if (!cancelled_) image_ = owner_->frameAt(path_, ms_, height_);
         emit finished();
     }
+    // The picture scrolled away or the clip went: skip the decode if it hasn't started.
+    void cancel() override { cancelled_ = true; }
     QQuickTextureFactory* textureFactory() const override { return QQuickTextureFactory::textureFactoryForImage(image_); }
     QString errorString() const override { return image_.isNull() ? QStringLiteral("cannot read a frame of ") + path_ : QString(); }
 
@@ -39,6 +43,7 @@ private:
     qint64 ms_;
     int height_;
     QImage image_;
+    std::atomic<bool> cancelled_{false};
 };
 
 int clampByte(int v)
@@ -46,13 +51,16 @@ int clampByte(int v)
     return std::clamp(v, 0, 255);
 }
 
-constexpr std::size_t kIdleDecoders = 4;
+constexpr std::size_t kIdleDecoders = 2;
 
 } // namespace
 
 Thumbnails::Thumbnails()
 {
-    pool_.setMaxThreadCount(2);
+    // One low-priority worker: thumbnails are a nicety and must never compete with playback, export or the
+    // rest of the machine.
+    pool_.setMaxThreadCount(1);
+    pool_.setThreadPriority(QThread::LowestPriority);
 }
 
 Thumbnails::~Thumbnails()
@@ -85,19 +93,17 @@ QImage Thumbnails::frameAt(const QString& path, qint64 ms, int height)
     }
     QImage image;
     try {
-        if (decoder == nullptr) decoder = media::VideoDecoder::open(path.toStdString());
-        const std::int64_t t = std::clamp<std::int64_t>(ms * 1'000'000, 0, std::max<std::int64_t>(decoder->info().durationNs - 1, 0));
-        decoder->seek(t);
-        std::shared_ptr<media::DecodedFrame> last;
-        // From the keyframe forward to the frame showing at t; past the end, the last frame there is.
-        for (int i = 0; i < 2000; ++i) {
-            auto f = decoder->next(t);
-            if (f == nullptr) break;
-            if (f->holder == nullptr) continue;
-            last = std::move(f);
-            if (last->ptsNs + std::max<std::int64_t>(last->durationNs, 1) > t) break;
+        // On the CPU with one thread, never the GPU: the preview and export own the hardware decoders.
+        if (decoder == nullptr) {
+            media::DecoderOptions options;
+            options.hardware = "software";
+            options.threads = 1;
+            decoder = media::VideoDecoder::open(path.toStdString(), options);
         }
-        if (last != nullptr) image = toImage(*last, height);
+        const std::int64_t t = std::clamp<std::int64_t>(ms * 1'000'000, 0, std::max<std::int64_t>(decoder->info().durationNs - 1, 0));
+        // Only the keyframe at or before t: one decode per picture, however long the file's keyframe interval.
+        decoder->seek(t);
+        if (const auto f = decoder->next(); f != nullptr && f->holder != nullptr) image = toImage(*f, height);
     } catch (const std::exception&) {
         return {}; // missing or unreadable: the clip shows without pictures
     }
