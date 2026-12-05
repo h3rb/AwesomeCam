@@ -132,7 +132,8 @@ void ExportController::setProject(ProjectController* project)
                  "captions":{"enum":["burn","file","both","none"],"default":"burn"},
                  "framing":{"enum":["fit","fill"],"default":"fit"},
                  "focusX":{"type":"number","minimum":0,"maximum":1,"default":0.5},
-                 "focusY":{"type":"number","minimum":0,"maximum":1,"default":0.5}},
+                 "focusY":{"type":"number","minimum":0,"maximum":1,"default":0.5},
+                 "motionBlur":{"type":"boolean","default":false}},
                  "required":["path"],"additionalProperties":false})"),
              false},
             [this](const core::Json& a) {
@@ -150,6 +151,7 @@ void ExportController::setProject(ProjectController* project)
                 o.fill = a.value("framing", std::string("fit")) == "fill";
                 o.focusX = a.value("focusX", 0.5);
                 o.focusY = a.value("focusY", 0.5);
+                o.motionBlur = a.value("motionBlur", false);
                 QString why;
                 if (!begin(o, captions == "file" || captions == "both", &why)) throw std::runtime_error(why.toStdString());
                 core::CommandResult r;
@@ -232,7 +234,8 @@ QString ExportController::srtPathFor(const QString& videoPath)
     return f.dir().filePath(f.completeBaseName() + QStringLiteral(".srt"));
 }
 
-bool ExportController::start(const QString& path, int width, int height, int fps, const QString& captions, const QString& framing)
+bool ExportController::start(const QString& path, int width, int height, int fps, const QString& captions, const QString& framing,
+                             bool motionBlur)
 {
     render::ExportOptions o;
     o.path = QFileInfo(path).absoluteFilePath().toStdString();
@@ -241,6 +244,7 @@ bool ExportController::start(const QString& path, int width, int height, int fps
     o.fps = fps;
     o.burnCaptions = captions == QStringLiteral("burn") || captions == QStringLiteral("both");
     o.fill = framing == QStringLiteral("fill");
+    o.motionBlur = motionBlur;
     QString why;
     if (!begin(o, captions == QStringLiteral("file") || captions == QStringLiteral("both"), &why)) {
         status_ = why;

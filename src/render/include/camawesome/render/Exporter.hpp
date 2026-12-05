@@ -47,6 +47,9 @@ struct ExportClip {
     std::int64_t exitNs = 0;
 };
 
+// Moments averaged per frame for motion blur.
+inline constexpr int kBlurMoments = 8;
+
 struct ExportOptions {
     std::string path;           // .mp4 or .mkv
     int width = 1920;
@@ -69,6 +72,9 @@ struct ExportOptions {
     double focusX = 0.5;
     double focusY = 0.5;
     core::Look look; // padding, rounded corners, shadow and background (the project's look)
+    // Blur what moves (zooms, slides, the cursor, callouts) the way a camera would: each frame averages
+    // kBlurMoments moments over half a frame. Slower to export.
+    bool motionBlur = false;
 };
 
 struct ExportProgress {

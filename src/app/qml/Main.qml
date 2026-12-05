@@ -108,7 +108,8 @@ ApplicationWindow {
         nameFilters: [qsTr("MP4 video (*.mp4)"), qsTr("Matroska video (*.mkv)")]
         onAccepted: {
             const shape = exportShape.model[exportShape.currentIndex]
-            exporter.startUrl(selectedFile, shape.width, shape.height, parseInt(exportFps.currentText), exportCaptions.currentValue, shape.framing)
+            exporter.startUrl(selectedFile, shape.width, shape.height, parseInt(exportFps.currentText), exportCaptions.currentValue, shape.framing,
+                              exportBlur.checked)
         }
     }
     // The selected clip when it is an annotation: a callout, step number, highlight or arrow
@@ -1007,6 +1008,14 @@ ApplicationWindow {
                         currentIndex: 1
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Frames per second of the export. 120 keeps every frame of a 120 fps recording")
+                    }
+                    CheckBox {
+                        id: exportBlur
+                        objectName: "exportBlur"
+                        visible: !exporter.exporting
+                        text: qsTr("Motion blur")
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Blur what moves (zooms, slides, keyframes, the cursor) as a camera would. Exports take several times longer")
                     }
                     ComboBox {
                         id: exportCaptions

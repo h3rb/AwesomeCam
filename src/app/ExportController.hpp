@@ -45,13 +45,15 @@ public:
     // Starts an export of the whole timeline at 1080p60 (or the given size and rate). `captions`: "burn"
     // (drawn into the picture), "file" (a .srt next to the video), "both" or "none". Returns false and sets
     // status when one is already running or the project is empty. `framing`, for a size that is not 16:9:
-    // "fit" (the whole picture, with bars) or "fill" (cut to fill the frame).
+    // "fit" (the whole picture, with bars) or "fill" (cut to fill the frame). `motionBlur` blurs what moves.
     Q_INVOKABLE bool start(const QString& path, int width = 1920, int height = 1080, int fps = 60,
-                           const QString& captions = QStringLiteral("burn"), const QString& framing = QStringLiteral("fit"));
+                           const QString& captions = QStringLiteral("burn"), const QString& framing = QStringLiteral("fit"),
+                           bool motionBlur = false);
     Q_INVOKABLE bool startUrl(const QUrl& url, int width = 1920, int height = 1080, int fps = 60,
-                              const QString& captions = QStringLiteral("burn"), const QString& framing = QStringLiteral("fit"))
+                              const QString& captions = QStringLiteral("burn"), const QString& framing = QStringLiteral("fit"),
+                              bool motionBlur = false)
     {
-        return start(url.toLocalFile(), width, height, fps, captions, framing);
+        return start(url.toLocalFile(), width, height, fps, captions, framing, motionBlur);
     }
     // Where an export's captions file goes: the video's path with .srt.
     static QString srtPathFor(const QString& videoPath);
