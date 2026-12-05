@@ -500,34 +500,6 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 });
             });
 
-    bus.add({"clip.set-speed",
-             "Play a media clip faster or slower: speed 2 plays it twice as fast, so it takes half as long on the "
-             "timeline. It keeps its start and the part of the media it shows; the clips after it on its track move "
-             "by the change in length, so they stay where they were relative to it",
-             schema(R"({"type":"object","properties":{"clip":{"type":"string"},"speed":{"type":"number","minimum":0.25,"maximum":16}},
-                        "required":["clip","speed"],"additionalProperties":false})")},
-            [&p](const Json& a) {
-                return changing(p, [&] {
-                    const ClipRef ref = clipById(p, a["clip"].get<std::string>());
-                    Clip& c = ref.clip();
-                    if (!c.plugin.empty()) refuse(c.id + " is not a media clip");
-                    const double speed = a["speed"].get<double>();
-                    const Micros source = c.sourceSpan(c.duration);
-                    const Micros oldEnd = c.end();
-                    const Micros duration = std::max<Micros>(kMinClip, std::llround(static_cast<double>(source) / speed));
-                    const Micros change = duration - c.duration;
-                    c.speed = speed;
-                    c.duration = duration;
-                    // Fades and transitions are timeline lengths: keep them inside the clip.
-                    c.fadeIn = std::min(c.fadeIn, duration);
-                    c.fadeOut = std::min(c.fadeOut, duration);
-                    for (std::size_t i = ref.index + 1; i < ref.track->clips.size(); ++i) {
-                        if (ref.track->clips[i].start >= oldEnd) ref.track->clips[i].start += change;
-                    }
-                    return clipJson(ref.track->clips[ref.index]);
-                });
-            });
-
     bus.add({"clip.delete", "Delete clip",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"}},"required":["clip"],"additionalProperties":false})")},
             [&p](const Json& a) {
@@ -720,6 +692,34 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     if (c.plugin.empty() || c.plugin == "zoom" || c.plugin == "caption") refuse(c.id + " is not an annotation");
                     c.params.update(annotationParams(annotationKind(c.plugin), a["params"]));
                     return clipJson(c);
+                });
+            });
+
+    bus.add({"clip.set-speed",
+             "Play a media clip faster or slower: speed 2 plays it twice as fast, so it takes half as long on the "
+             "timeline. It keeps its start and the part of the media it shows; the clips after it on its track move "
+             "by the change in length, so they stay where they were relative to it",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},"speed":{"type":"number","minimum":0.25,"maximum":16}},
+                        "required":["clip","speed"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    const ClipRef ref = clipById(p, a["clip"].get<std::string>());
+                    Clip& c = ref.clip();
+                    if (!c.plugin.empty()) refuse(c.id + " is not a media clip");
+                    const double speed = a["speed"].get<double>();
+                    const Micros source = c.sourceSpan(c.duration);
+                    const Micros oldEnd = c.end();
+                    const Micros duration = std::max<Micros>(kMinClip, std::llround(static_cast<double>(source) / speed));
+                    const Micros change = duration - c.duration;
+                    c.speed = speed;
+                    c.duration = duration;
+                    // Fades and transitions are timeline lengths: keep them inside the clip.
+                    c.fadeIn = std::min(c.fadeIn, duration);
+                    c.fadeOut = std::min(c.fadeOut, duration);
+                    for (std::size_t i = ref.index + 1; i < ref.track->clips.size(); ++i) {
+                        if (ref.track->clips[i].start >= oldEnd) ref.track->clips[i].start += change;
+                    }
+                    return clipJson(ref.track->clips[ref.index]);
                 });
             });
 
