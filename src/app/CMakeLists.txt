@@ -50,10 +50,14 @@ add_custom_command(TARGET camawesome POST_BUILD
 
 # Deploys Qt shared libraries and QML imports next to the app (windeployqt on Windows).
 # Dynamic linking is an LGPLv3 requirement: never switch Qt to static.
+# Leaves out Microsoft's shader compilers (d3dcompiler_47.dll ships with Windows; dxcompiler.dll and dxil.dll are
+# for Direct3D 12, which CamAwesome doesn't use) and Mesa's software OpenGL: none is needed, and none is in
+# THIRD_PARTY_NOTICES.md.
 qt_generate_deploy_qml_app_script(
     TARGET camawesome
     OUTPUT_SCRIPT deploy_script
-    NO_UNSUPPORTED_PLATFORM_ERROR)
+    NO_UNSUPPORTED_PLATFORM_ERROR
+    DEPLOY_TOOL_OPTIONS --no-system-d3d-compiler --no-system-dxc-compiler --no-opengl-sw)
 install(SCRIPT ${deploy_script})
 
 # So the built app runs by double-click from the build folder too, not only from an install: copy Qt's DLLs,
@@ -61,7 +65,7 @@ install(SCRIPT ${deploy_script})
 option(CAMAWESOME_DEPLOY_QT_IN_BUILD "Copy Qt's runtime next to the app after building (Windows)" ON)
 if(WIN32 AND CAMAWESOME_DEPLOY_QT_IN_BUILD AND TARGET Qt6::windeployqt)
     add_custom_command(TARGET camawesome POST_BUILD
-        COMMAND Qt6::windeployqt --no-translations --no-compiler-runtime --no-system-d3d-compiler
+        COMMAND Qt6::windeployqt --no-translations --no-compiler-runtime --no-system-d3d-compiler --no-system-dxc-compiler --no-opengl-sw
                 --qmldir "${CMAKE_CURRENT_SOURCE_DIR}/qml" "$<TARGET_FILE:camawesome>"
         COMMENT "Copying Qt's runtime next to camawesome.exe"
         VERBATIM)
