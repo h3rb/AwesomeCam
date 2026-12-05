@@ -20,7 +20,7 @@ clips ─▶ VideoDecoder per clip ─▶ Compositor (QRhi, headless D3D11) ─�
 
 - App: **Export…** in the Preview toolbar writes 1920×1080 at 60 fps. A progress bar and **Cancel export** show while it runs.
 - Headless: `camawesome --export out.mp4 [--export-size 1280x720] [--export-fps 30] project.camawesome` (or video files, one per track). It prints progress and a summary, then exits with 0, 1 for a failed export, or 2 for bad input.
-- Commands: `export.start {path, width, height, fps, codec, audio, from, to, captions}`, `export.status`, `export.cancel` (see [commands](commands.md)). For example, `camawesome-cli call export.start '{"path":"C:/tmp/out.mp4"}'`.
+- Commands: `export.start {path, width, height, fps, codec, audio, from, to, captions, framing, focusX, focusY}`, `export.status`, `export.cancel` (see [commands](commands.md)). For example, `camawesome-cli call export.start '{"path":"C:/tmp/out.mp4"}'`.
 
 ## Measured (REMORSE, RTX, h264_nvenc)
 
@@ -30,3 +30,9 @@ clips ─▶ VideoDecoder per clip ─▶ Compositor (QRhi, headless D3D11) ─�
 | Two clips (one trimmed, one moved, two audio streams), 9 s | 1280×720, 30 fps | 1.0 s | 9.1× real time |
 
 The check for the second one: per-second tone levels in the export match the edit (silence until 1 s, 440 Hz from 1 to 6 s, 1000 Hz from 4 to 9 s, 250 Hz from 4 to 7 s), and the video has one frame per 1/30 s with no repeated timestamps.
+
+## Other shapes and frame rates
+
+The timeline is a 16:9 canvas. An export of another shape (1080 x 1920 for phones, 1080 x 1080 for feeds) places that canvas in the frame with `render::stageRect`: `fit` shows all of it as large as it fits, centred, with black bars, and nothing (a slide, a zoom) spills into the bars; `fill` covers the frame and cuts off what does not fit, keeping `focusX`, `focusY` in view (the middle by default). Everything drawn on the canvas (video, cursors, callouts and other plugins, zooms) moves with it. Captions instead are drawn larger in a tall frame (their 16:9 canvas is half as wide again as the frame, centred, so a full line still fits), a little above its bottom edge. A 16:9 size is exactly as before.
+
+In the app, the box beside Export… picks Landscape 16:9, Vertical 9:16 (cropped or whole) or Square 1:1 (cropped or whole), and the next one 30, 60 or 120 fps. 120 fps keeps every frame of a 120 fps recording; with slower sources frames repeat.

@@ -10,6 +10,7 @@
 #include "camawesome/media/VideoDecoder.hpp"
 #include "camawesome/render/Compositor.hpp"
 #include "camawesome/render/Layout.hpp"
+#include "camawesome/render/Stage.hpp"
 #include "camawesome/render/ShapeRenderer.hpp"
 
 #include "camawesome/plugins/CursorShapes.hpp"
@@ -240,6 +241,14 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     result.path = options.path;
     result.backend = rhi->backendName();
     std::int64_t written = 0;
+    // Where the 16:9 canvas sits in the frame (all of it for a 16:9 export), and where captions go.
+    const QRectF stage = stageRect(QSizeF(width, height), options.fill ? Framing::Fill : Framing::Fit, options.focusX, options.focusY);
+    const QRectF captionArea = captionRect(QSizeF(width, height));
+    // Nothing of the picture (a slide, a zoom) spills into the bars of a fitted frame.
+    if (stage != QRectF(0, 0, width, height)) {
+        compositor->setClip(stage.intersected(QRectF(0, 0, width, height)).toAlignedRect());
+        shapeRenderer->setClip(stage.intersected(QRectF(0, 0, width, height)).toAlignedRect());
+    }
 
     for (std::int64_t k = 0; k < totalFrames; ++k) {
         if (cancel != nullptr && cancel->load()) {
@@ -262,8 +271,8 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             }
             const auto look = core::clipLookAt(c.startNs, c.durationNs, c.transitionIn, c.transitionInNs, c.extendNs, c.transitionOut, t, c.exitType, c.exitNs);
             if (!look) continue;
-            Layer l = placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), QSizeF(width, height));
-            applyTransition(l, *look, QSizeF(width, height));
+            Layer l = placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), stage.size(), stage.topLeft());
+            applyTransition(l, *look, stage.size());
             l.frame = frameAt(c, s, t);
             if (l.frame != nullptr) layers.push_back(std::move(l));
         }
@@ -295,9 +304,11 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             if (captionParams.is_object()) plugins::appendCaptionShapes(captionShapes, captionParams.value("text", std::string()));
         }
         // Zoom: the part of the canvas on screen fills the frame, callouts included.
-        QRectF canvasRect(0, 0, width, height);
+        QRectF canvasRect = stage;
         core::ZoomMap zoom;
-        zoom.unit = static_cast<double>(width) / core::kCanvasWidth;
+        zoom.left = stage.left();
+        zoom.top = stage.top();
+        zoom.unit = stage.width() / core::kCanvasWidth;
         zoom.view = core::zoomViewAt(options.zooms, t);
         if (!zoom.view.whole()) {
             const auto map = [&zoom](const QRectF& r) {
@@ -311,7 +322,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
         QRhiResourceUpdateBatch* updates = rhi->nextResourceUpdateBatch();
         compositor->prepare(updates, target.get(), layers);
         shapeRenderer->prepare(updates, target.get(), shapes, canvasRect);
-        captionRenderer->prepare(updates, target.get(), captionShapes, QRectF(0, 0, width, height));
+        captionRenderer->prepare(updates, target.get(), captionShapes, captionArea);
         cb->beginPass(target.get(), QColor(0, 0, 0), {1.0f, 0}, updates);
         compositor->draw(cb, size);
         shapeRenderer->draw(cb, size);

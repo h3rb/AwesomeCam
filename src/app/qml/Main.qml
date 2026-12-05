@@ -106,7 +106,10 @@ ApplicationWindow {
         fileMode: FileDialog.SaveFile
         defaultSuffix: "mp4"
         nameFilters: [qsTr("MP4 video (*.mp4)"), qsTr("Matroska video (*.mkv)")]
-        onAccepted: exporter.startUrl(selectedFile, 1920, 1080, 60, exportCaptions.currentValue)
+        onAccepted: {
+            const shape = exportShape.model[exportShape.currentIndex]
+            exporter.startUrl(selectedFile, shape.width, shape.height, parseInt(exportFps.currentText), exportCaptions.currentValue, shape.framing)
+        }
     }
     // The selected clip when it is an annotation: a callout, step number, highlight or arrow
     // ({id, plugin, params, start, in, duration}), else null.
@@ -654,7 +657,34 @@ ApplicationWindow {
                         enabled: project.duration > 0
                         onClicked: exportDialog.open()
                         ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Render the timeline to an MP4 file: 1920×1080, 60 fps, with every clip's sound mixed")
+                        ToolTip.text: qsTr("Render the timeline to an MP4 file in the shape and frame rate beside it, with every clip's sound mixed")
+                    }
+                    // The export's shape: landscape as edited, or vertical and square for phones and feeds.
+                    ComboBox {
+                        id: exportShape
+                        objectName: "exportShape"
+                        visible: !exporter.exporting
+                        Layout.preferredWidth: 200
+                        textRole: "text"
+                        model: [
+                            { text: qsTr("Landscape 16:9"), width: 1920, height: 1080, framing: "fit" },
+                            { text: qsTr("Vertical 9:16, cropped"), width: 1080, height: 1920, framing: "fill" },
+                            { text: qsTr("Vertical 9:16, whole"), width: 1080, height: 1920, framing: "fit" },
+                            { text: qsTr("Square 1:1, cropped"), width: 1080, height: 1080, framing: "fill" },
+                            { text: qsTr("Square 1:1, whole"), width: 1080, height: 1080, framing: "fit" }
+                        ]
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Cropped fills the frame and cuts off the sides of the picture; whole shows all of it with bars")
+                    }
+                    ComboBox {
+                        id: exportFps
+                        objectName: "exportFps"
+                        visible: !exporter.exporting
+                        Layout.preferredWidth: 90
+                        model: ["30 fps", "60 fps", "120 fps"]
+                        currentIndex: 1
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Frames per second of the export. 120 keeps every frame of a 120 fps recording")
                     }
                     ComboBox {
                         id: exportCaptions
