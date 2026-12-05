@@ -83,6 +83,24 @@ std::vector<Segment> transcribe(const std::vector<float>& samples, const Options
         s.start = speechStart(samples, s.start, s.end);
         const char* text = whisper_full_get_segment_text(ctx, i);
         s.text = text != nullptr ? text : "";
+        // Words from the tokens: a token that starts with a space starts a new word; the rest join on.
+        const whisper_token eot = whisper_token_eot(ctx);
+        const int tokens = whisper_full_n_tokens(ctx, i);
+        for (int k = 0; k < tokens; ++k) {
+            const whisper_token_data t = whisper_full_get_token_data(ctx, i, k);
+            if (t.id >= eot) continue; // timestamps and other special tokens
+            const char* piece = whisper_full_get_token_text(ctx, i, k);
+            if (piece == nullptr || *piece == 0) continue;
+            const std::string word = piece;
+            const core::Micros t0 = static_cast<core::Micros>(t.t0) * 10'000;
+            const core::Micros t1 = static_cast<core::Micros>(t.t1) * 10'000;
+            if (s.words.empty() || word.front() == ' ') {
+                s.words.push_back({t0, t1, word});
+            } else {
+                s.words.back().text += word;
+                s.words.back().end = std::max(s.words.back().end, t1);
+            }
+        }
         out.push_back(std::move(s));
     }
     whisper_free(ctx);
