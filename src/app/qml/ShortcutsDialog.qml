@@ -33,6 +33,7 @@ Dialog {
         { name: qsTr("Playback"), keys: [
             [qsTr("Space"), qsTr("Play or pause")],
             [qsTr("Left / Right"), qsTr("Step one frame back or forward")],
+            [qsTr("Home / End"), qsTr("Jump to the start or the end")],
             [qsTr("M"), qsTr("Mute or unmute the preview")]
         ] },
         { name: qsTr("Timeline"), keys: [
