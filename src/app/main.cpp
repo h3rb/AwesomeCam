@@ -52,8 +52,6 @@ int main(int argc, char* argv[])
         QString::fromUtf8(info.version.data(), static_cast<qsizetype>(info.version.size())));
     // Before any QSettings or QML engine exists: both read the locations it sets.
     const bool portable = !camawesome::app::enablePortableMode().isEmpty();
-    if (const QString moved = camawesome::app::moveOldAppData(); !moved.isEmpty())
-        std::fprintf(stderr, "moved from the old %s folder: %s\n", camawesome::app::kOldOrganization, qPrintable(moved));
 
     // Fusion follows the palette set in Main.qml on every platform; the native styles ignore parts of it.
     QQuickStyle::setStyle(QStringLiteral("Fusion"));
@@ -133,6 +131,10 @@ int main(int argc, char* argv[])
     parser.addOption(journalRecoverOption);
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Video files, one per track."));
     parser.process(app);
+
+    // Before anything reads settings or the data folder (a project's autosave, the QML engine).
+    if (const QString moved = camawesome::app::moveOldAppData(); !moved.isEmpty())
+        std::fprintf(stderr, "moved from the old %s folder: %s\n", camawesome::app::kOldOrganization, qPrintable(moved));
 
     if (parser.isSet(exportOption)) {
         // Headless: build the timeline, render it on this thread, print progress, exit.
