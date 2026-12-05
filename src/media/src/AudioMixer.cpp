@@ -20,6 +20,10 @@ struct AudioMixer::Source {
     bool failed = false;    // the file could not be opened, or has no sound
     std::vector<float> noise; // the clip's noise profile, measured once
     std::unique_ptr<Denoiser> denoiser;
+    // Speed other than 1: the file's frames read so far and not yet passed, from frame bufStart (counted
+    // from the clip's in point).
+    std::vector<float> buf;
+    std::int64_t bufStart = 0;
 };
 
 namespace {
@@ -82,7 +86,12 @@ void AudioMixer::open(Source& s)
 
 void AudioMixer::seekSource(Source& s, std::int64_t a)
 {
-    const std::int64_t at = s.clip.inNs + (a - s.start) * 1'000'000'000 / rate_;
+    std::int64_t at = s.clip.inNs + (a - s.start) * 1'000'000'000 / rate_;
+    if (s.clip.speed != 1.0) {
+        s.bufStart = static_cast<std::int64_t>(std::floor(static_cast<double>(a - s.start) * s.clip.speed));
+        s.buf.clear();
+        at = s.clip.inNs + s.bufStart * 1'000'000'000 / rate_;
+    }
     if (!s.denoiser) {
         s.reader->seek(at);
         return;
@@ -94,6 +103,53 @@ void AudioMixer::seekSource(Source& s, std::int64_t a)
     s.reader->read(lead.data(), Denoiser::kLatency);
     s.denoiser->reset();
     s.denoiser->prime(lead.data(), static_cast<std::size_t>(Denoiser::kLatency));
+}
+
+void AudioMixer::readSource(Source& s, float* out, int frames)
+{
+    s.reader->read(out, frames);
+    if (s.denoiser) s.denoiser->process(out, out, static_cast<std::size_t>(frames));
+}
+
+void AudioMixer::readFaster(Source& s, std::int64_t from, std::int64_t to)
+{
+    // Timeline frame k plays the file from (k - start) × speed. Faster: the average of the frames it spans
+    // (a box filter, so little aliasing); slower: between the two nearest frames. Pitch follows the speed.
+    const auto ch = static_cast<std::size_t>(channels_);
+    const double speed = s.clip.speed;
+    const auto have = [&] { return s.bufStart + static_cast<std::int64_t>(s.buf.size() / ch); };
+    const auto need = [&](std::int64_t last) { // makes frame `last` available
+        while (have() <= last) {
+            const int n = static_cast<int>(std::max<std::int64_t>(1024, last + 1 - have()));
+            const std::size_t old = s.buf.size();
+            s.buf.resize(old + static_cast<std::size_t>(n) * ch);
+            readSource(s, s.buf.data() + old, n);
+        }
+    };
+    for (std::int64_t k = from; k < to; ++k) {
+        const double p = static_cast<double>(k - s.start) * speed;
+        const auto i = static_cast<std::int64_t>(std::floor(p));
+        float* dst = part_.data() + static_cast<std::size_t>(k - from) * ch;
+        if (speed > 1.0) {
+            const auto j = std::max(i + 1, static_cast<std::int64_t>(std::floor(p + speed)));
+            need(j - 1);
+            for (std::size_t c = 0; c < ch; ++c) {
+                double sum = 0;
+                for (std::int64_t m = i; m < j; ++m) sum += s.buf[static_cast<std::size_t>(m - s.bufStart) * ch + c];
+                dst[c] = static_cast<float>(sum / static_cast<double>(j - i));
+            }
+        } else {
+            need(i + 1);
+            const auto f = static_cast<float>(p - static_cast<double>(i));
+            const float* x0 = s.buf.data() + static_cast<std::size_t>(i - s.bufStart) * ch;
+            for (std::size_t c = 0; c < ch; ++c) dst[c] = x0[c] + (x0[c + ch] - x0[c]) * f;
+        }
+        // Let go of what has been passed, now and then.
+        if (i - s.bufStart > 8192) {
+            s.buf.erase(s.buf.begin(), s.buf.begin() + static_cast<std::ptrdiff_t>(static_cast<std::size_t>(i - s.bufStart) * ch));
+            s.bufStart = i;
+        }
+    }
 }
 
 void AudioMixer::seek(std::int64_t ns)
@@ -127,8 +183,11 @@ void AudioMixer::mix(float* out, int frames)
         if (!s.reader) continue;
         if (s.next != a) seekSource(s, a);
         part_.resize(static_cast<std::size_t>(b - a) * ch);
-        s.reader->read(part_.data(), static_cast<int>(b - a));
-        if (s.denoiser) s.denoiser->process(part_.data(), part_.data(), static_cast<std::size_t>(b - a));
+        if (s.clip.speed == 1.0) {
+            readSource(s, part_.data(), static_cast<int>(b - a));
+        } else {
+            readFaster(s, a, b);
+        }
         s.next = b;
         const std::size_t off = static_cast<std::size_t>(a - s0) * ch;
         const double fadeIn = static_cast<double>(toSamples(s.clip.fadeInNs, rate_));

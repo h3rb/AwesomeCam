@@ -52,6 +52,7 @@ Tests: `tests/core/CommandBusTest.cpp`.
 | `clip.trim` | `clip`, `edge` (`start` or `end`), `to` (timeline seconds) | the clip |
 | `clip.split` | `clip`, `at` | `{left, right}` |
 | `clip.delete` | `clip` | null |
+| `clip.set-speed` | `clip`, `speed` (0.25 to 16; 2 is twice as fast) | the clip. A media clip keeps its start and the part of the media it shows, so its length becomes that part's length divided by the speed; the clips after it on its track move by the change. Splits, trims, keyframes, the cursor and auto zoom follow the speed. The sound plays faster or slower and its pitch follows, like a tape. In the app, the Speed list on the toolbar of a selected media clip; the clip's name on the timeline shows its speed. A clip at another speed can't be transcribed yet |
 | `caption.add` | `start`, `duration` (3), `text` | the caption, on the caption track (made when needed) |
 | `caption.set` | `clip`, `text` | the caption |
 | `captions.import` | `srt` (SubRip text) or `captions` (`[{start, end, text, words: [{start, end, text}]}]`, seconds, as a transcript gives them), `offset` (seconds, 0), `replace` (false) | `{added, skipped, track}`: one undo step; captions that land on an existing one are skipped |

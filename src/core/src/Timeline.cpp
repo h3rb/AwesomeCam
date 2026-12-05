@@ -98,6 +98,7 @@ Json clipJson(const Clip& c)
     if (c.fadeIn != 0) j["fadeIn"] = toSeconds(c.fadeIn);
     if (c.fadeOut != 0) j["fadeOut"] = toSeconds(c.fadeOut);
     if (c.denoise != 0) j["denoise"] = c.denoise;
+    if (c.speed != 1.0) j["speed"] = c.speed;
     return j;
 }
 
@@ -305,6 +306,7 @@ Project Project::fromJson(const Json& j)
                 if (c.contains("fadeIn")) clip.fadeIn = toMicros(c.at("fadeIn"));
                 if (c.contains("fadeOut")) clip.fadeOut = toMicros(c.at("fadeOut"));
                 clip.denoise = std::clamp(c.value("denoise", 0.0), 0.0, 1.0);
+                clip.speed = std::clamp(c.value("speed", 1.0), kMinSpeed, kMaxSpeed);
                 place(t, std::move(clip));
             }
             p.tracks.push_back(std::move(t));
@@ -345,9 +347,9 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                         const Micros duration = toMicros(a["duration"]);
                         for (const auto& t : p.tracks) {
                             for (const auto& c : t.clips) {
-                                if (c.media == id && c.in + c.duration > duration) {
+                                if (c.media == id && c.sourceEnd() > duration) {
                                     refuse("the file is " + std::to_string(toSeconds(duration)) + " s long, but clip " + c.id + " needs " +
-                                           std::to_string(toSeconds(c.in + c.duration)) + " s");
+                                           std::to_string(toSeconds(c.sourceEnd())) + " s");
                                 }
                             }
                         }
@@ -443,15 +445,17 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     if (a["edge"] == "start") {
                         // The start edge moves on the timeline and in the media together; the end stays put.
                         const Micros shift = to - c.start;
-                        if (c.in + shift < 0) refuse("the media starts " + std::to_string(toSeconds(c.in)) + " s before this clip's start");
+                        if (c.in + c.sourceSpan(shift) < 0) refuse("the media starts " + std::to_string(toSeconds(c.in)) + " s before this clip's start");
                         if (c.duration - shift < kMinClip) refuse("trim would leave less than 1 ms");
+                        c.in += c.sourceSpan(shift);
                         c.start = to;
-                        c.in += shift;
                         c.duration -= shift;
                     } else {
                         const Micros duration = to - c.start;
                         if (duration < kMinClip) refuse("trim would leave less than 1 ms");
-                        if (c.in + duration > m.duration) refuse("the media ends at " + std::to_string(toSeconds(c.start + m.duration - c.in)) + " s");
+                        if (c.in + c.sourceSpan(duration) > m.duration) {
+                            refuse("the media ends at " + std::to_string(toSeconds(c.start + std::llround(static_cast<double>(m.duration - c.in) / c.speed))) + " s");
+                        }
                         c.duration = duration;
                     }
                     Track& t = *ref.track;
@@ -474,7 +478,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     Clip second = first;
                     second.id = newId(p, 'c');
                     second.start = at;
-                    second.in = first.in + (at - first.start);
+                    second.in = first.sourceAt(at);
                     second.duration = first.end() - at;
                     second.fadeIn = 0;
                     if (second.params.is_object()) second.params.erase("transition"); // it stays at the clip's start
@@ -493,6 +497,34 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     Json out = {{"left", first.id}, {"right", second.id}};
                     place(*ref.track, std::move(second));
                     return out;
+                });
+            });
+
+    bus.add({"clip.set-speed",
+             "Play a media clip faster or slower: speed 2 plays it twice as fast, so it takes half as long on the "
+             "timeline. It keeps its start and the part of the media it shows; the clips after it on its track move "
+             "by the change in length, so they stay where they were relative to it",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},"speed":{"type":"number","minimum":0.25,"maximum":16}},
+                        "required":["clip","speed"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    const ClipRef ref = clipById(p, a["clip"].get<std::string>());
+                    Clip& c = ref.clip();
+                    if (!c.plugin.empty()) refuse(c.id + " is not a media clip");
+                    const double speed = a["speed"].get<double>();
+                    const Micros source = c.sourceSpan(c.duration);
+                    const Micros oldEnd = c.end();
+                    const Micros duration = std::max<Micros>(kMinClip, std::llround(static_cast<double>(source) / speed));
+                    const Micros change = duration - c.duration;
+                    c.speed = speed;
+                    c.duration = duration;
+                    // Fades and transitions are timeline lengths: keep them inside the clip.
+                    c.fadeIn = std::min(c.fadeIn, duration);
+                    c.fadeOut = std::min(c.fadeOut, duration);
+                    for (std::size_t i = ref.index + 1; i < ref.track->clips.size(); ++i) {
+                        if (ref.track->clips[i].start >= oldEnd) ref.track->clips[i].start += change;
+                    }
+                    return clipJson(ref.track->clips[ref.index]);
                 });
             });
 
@@ -559,7 +591,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                             if (hasRight) {
                                 Clip right = c;
                                 if (hasLeft) right.id = newId(p, 'c');
-                                right.in = c.in + (to - c.start);
+                                right.in = c.sourceAt(to);
                                 right.start = from;
                                 right.duration = c.end() - to;
                                 right.fadeIn = 0;
@@ -728,7 +760,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     const Micros at = toMicros(a["at"]);
                     if (at < c.start || at > c.end()) refuse("the keyframe must be inside the clip (" + std::to_string(toSeconds(c.start)) + " s to " +
                                                              std::to_string(toSeconds(c.end())) + " s)");
-                    const Micros source = c.in + (at - c.start);
+                    const Micros source = c.sourceAt(at);
                     std::vector<Keyframe> keys = keyframesOf(c);
                     auto same = std::find_if(keys.begin(), keys.end(), [source](const Keyframe& k) { return std::llabs(k.at - source) < kKeyframeSnap; });
                     Keyframe k{source, motionAt(keys, source)};
@@ -775,7 +807,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                         from.x = preset == "pan-left" ? drift : -drift;
                         to.x = -from.x;
                     }
-                    setKeyframes(c, {Keyframe{c.in, from}, Keyframe{c.in + c.duration, to}});
+                    setKeyframes(c, {Keyframe{c.in, from}, Keyframe{c.sourceEnd(), to}});
                     return clipJson(c);
                 });
             });
@@ -792,7 +824,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                         keys.clear();
                     } else {
                         if (!a.contains("at")) refuse("give at, or all");
-                        const Micros source = c.in + (toMicros(a["at"]) - c.start);
+                        const Micros source = c.sourceAt(toMicros(a["at"]));
                         const auto it = std::find_if(keys.begin(), keys.end(), [source](const Keyframe& k) { return std::llabs(k.at - source) < kKeyframeSnap; });
                         if (it == keys.end()) refuse("no keyframe at " + std::to_string(toSeconds(toMicros(a["at"]))) + " s");
                         keys.erase(it);

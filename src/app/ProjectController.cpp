@@ -251,14 +251,15 @@ void ProjectController::addProjectCommands()
                  const core::Clip c = *clip;
                  std::vector<core::Click> clicks;
                  for (const core::Click& k : core::parseClicks(f.readAll().toStdString())) // throws for a bad log
-                     if (k.t >= c.in && k.t < c.in + c.duration) clicks.push_back(k);
-                 const core::Micros shift = c.start - c.in; // recording time to timeline time
+                     if (k.t >= c.in && k.t < c.sourceEnd()) clicks.push_back(k);
+                 // Recording time to timeline time.
+                 const auto onTimeline = [&c](core::Micros t) { return c.start + std::llround(static_cast<double>(t - c.in) / c.speed); };
                  int added = 0, skipped = 0;
                  core::Json ids = core::Json::array();
                  bus_.beginGroup("Auto zoom");
                  for (const core::PlannedZoom& z : core::planZooms(clicks, o)) {
-                     const core::Micros start = std::max(z.start + shift, c.start);
-                     const core::Micros end = std::min(z.end + shift, c.end());
+                     const core::Micros start = std::max(onTimeline(z.start), c.start);
+                     const core::Micros end = std::min(onTimeline(z.end), c.end());
                      if (end - start < 500'000) {
                          ++skipped;
                          continue;
@@ -320,6 +321,7 @@ void ProjectController::addProjectCommands()
                  if (clip == nullptr) throw std::runtime_error("no clip " + id);
                  const core::Media* m = project_.findMedia(clip->media);
                  if (m == nullptr) throw std::runtime_error(id + " has no sound (it is a " + clip->plugin + ")");
+                 if (clip->speed != 1.0) throw std::runtime_error(id + " plays at another speed: set it back to 100% to transcribe it");
                  const QString model = Transcription::findModel(QString::fromStdString(a.value("model", std::string())));
                  if (model.isEmpty() && a.contains("model")) throw std::runtime_error("no model file " + a["model"].get<std::string>());
                  if (model.isEmpty()) {
@@ -556,7 +558,8 @@ QVariantList ProjectController::clips() const
                              {QStringLiteral("track"), static_cast<int>(t)},
                              {QStringLiteral("start"), seconds(c.start)},
                              {QStringLiteral("in"), seconds(c.in)},
-                             {QStringLiteral("duration"), seconds(c.duration)}};
+                             {QStringLiteral("duration"), seconds(c.duration)},
+                             {QStringLiteral("speed"), c.speed}};
             if (const QVariantList keys = keyframeList(c); !keys.isEmpty()) clip.insert(QStringLiteral("keyframes"), keys);
             if (const auto tr = transitions.find(c.id); tr != transitions.end()) {
                 // As set (for the toolbar), and as drawn (a fade from nothing is drawn as a plain fade).
@@ -594,6 +597,7 @@ QVariantList ProjectController::sounds() const
                                    {QStringLiteral("start"), seconds(c.start)},
                                    {QStringLiteral("in"), seconds(c.in)},
                                    {QStringLiteral("duration"), seconds(c.duration)},
+                                   {QStringLiteral("speed"), c.speed},
                                    {QStringLiteral("volume"), c.volume},
                                    {QStringLiteral("fadeIn"), seconds(c.fadeIn)},
                                    {QStringLiteral("fadeOut"), seconds(c.fadeOut)},
@@ -640,6 +644,7 @@ QVariantList ProjectController::cursors() const
                                    {QStringLiteral("start"), seconds(c.start)},
                                    {QStringLiteral("in"), seconds(c.in)},
                                    {QStringLiteral("duration"), seconds(c.duration)},
+                                   {QStringLiteral("speed"), c.speed},
                                    {QStringLiteral("show"), s.show},
                                    {QStringLiteral("scale"), s.scale},
                                    {QStringLiteral("smooth"), s.smooth},
@@ -729,6 +734,7 @@ QVariantList ProjectController::tracks() const
                                      {QStringLiteral("path"), m != nullptr ? QString::fromStdString(m->path) : QString()},
                                      {QStringLiteral("clicks"), m != nullptr && QFileInfo::exists(inputLogFor(QString::fromStdString(m->path)))},
                                      {QStringLiteral("in"), seconds(c.in)},
+                                     {QStringLiteral("speed"), c.speed},
                                      {QStringLiteral("volume"), c.volume},
                                      {QStringLiteral("fadeIn"), seconds(c.fadeIn)},
                                      {QStringLiteral("fadeOut"), seconds(c.fadeOut)},

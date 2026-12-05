@@ -1020,7 +1020,7 @@ ApplicationWindow {
                                                        && preview.position <= window.selectedVideo.start + window.selectedVideo.duration
                         // Where the playhead is in the clip's file, which is how keyframes are timed.
                         readonly property real sourceTime: window.selectedVideo !== null
-                                                           ? window.selectedVideo["in"] + (preview.position - window.selectedVideo.start) : 0
+                                                           ? window.selectedVideo["in"] + (preview.position - window.selectedVideo.start) * (window.selectedVideo.speed || 1) : 0
                         readonly property var motion: window.motionAt(keys, sourceTime)
                         readonly property int onKey: {
                             for (let i = 0; i < keys.length; ++i)
@@ -1031,7 +1031,7 @@ ApplicationWindow {
                             const c = window.selectedVideo
                             let target = -1
                             for (let i = 0; i < keys.length; ++i) {
-                                const t = c.start + keys[i].at - c["in"]
+                                const t = c.start + (keys[i].at - c["in"]) / (c.speed || 1)
                                 if (t < c.start - 1e-6 || t > c.start + c.duration + 1e-6) continue
                                 if (step < 0 && t < preview.position - 0.004) target = t
                                 if (step > 0 && t > preview.position + 0.004 && target < 0) target = t
@@ -1197,6 +1197,28 @@ ApplicationWindow {
                                                          value = Qt.binding(() => Math.round(transitionLength.current * 10))
                                 }
                             }
+                        }
+                    }
+                    // The selected media clip's speed: one clip.set-speed step.
+                    RowLayout {
+                        readonly property var media: window.selectedVideo !== null ? window.selectedVideo : window.selectedSound
+                        visible: media !== null
+                        spacing: 4
+                        ComboBox {
+                            id: speedBox
+                            objectName: "speedBox"
+                            Layout.preferredWidth: 110
+                            readonly property real current: parent.media !== null && parent.media.speed !== undefined ? parent.media.speed : 1
+                            readonly property var speeds: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 8, 16]
+                            model: speeds.map(v => qsTr("Speed %1%").arg(Math.round(v * 100)))
+                            currentIndex: speeds.indexOf(current)
+                            displayText: qsTr("Speed %1%").arg(Math.round(current * 100))
+                            onActivated: index => {
+                                if (parent.media !== null && project.run("clip.set-speed", { clip: parent.media.id, speed: speeds[index] }) === undefined)
+                                    currentIndex = Qt.binding(() => speeds.indexOf(current))
+                            }
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Play the selected clip faster or slower. Its length changes and the clips after it on its track move with it; the sound changes pitch")
                         }
                     }
                     // The selected clip's sound: each release of the slider and each fade change is one undo step.
