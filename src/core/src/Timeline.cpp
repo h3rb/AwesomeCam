@@ -712,11 +712,12 @@ void addTimelineCommands(CommandBus& bus, Project& p)
     bus.add({"clip.set-keyframe",
              "Set a keyframe on a video clip at timeline time `at`: where its picture is (x, y: canvas pixels its centre moves), "
              "its scale, opacity and rotation (degrees). Values not given are what the clip shows there now; a keyframe "
-             "already at that time is changed. Between keyframes the picture eases from one to the next",
+             "already at that time is changed. Between keyframes the picture eases from one to the next; `ease` says how it "
+             "leaves this one (smooth, linear or hold)",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"at":{"type":"number","minimum":0},
                         "x":{"type":"number","minimum":-3840,"maximum":3840},"y":{"type":"number","minimum":-2160,"maximum":2160},
                         "scale":{"type":"number","minimum":0.05,"maximum":10},"opacity":{"type":"number","minimum":0,"maximum":1},
-                        "rotation":{"type":"number","minimum":-360,"maximum":360}},
+                        "rotation":{"type":"number","minimum":-360,"maximum":360},"ease":{"enum":["smooth","linear","hold"]}},
                         "required":["clip","at"],"additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {
@@ -738,6 +739,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     if (a.contains("scale")) k.motion.scale = a["scale"].get<double>();
                     if (a.contains("opacity")) k.motion.opacity = a["opacity"].get<double>();
                     if (a.contains("rotation")) k.motion.rotation = a["rotation"].get<double>();
+                    if (a.contains("ease")) k.ease = easeFrom(a["ease"].get<std::string>());
                     keys.push_back(k);
                     setKeyframes(c, std::move(keys));
                     return clipJson(c);
