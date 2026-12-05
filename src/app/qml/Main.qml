@@ -1307,12 +1307,75 @@ ApplicationWindow {
                     }
                 }
 
-                Label {
+                // Nothing on the timeline yet: the ways to start, as buttons.
+                ColumnLayout {
+                    objectName: "emptyState"
                     anchors.centerIn: parent
                     visible: project.tracks.length === 0
-                    color: "#c8c8cc"
-                    horizontalAlignment: Text.AlignHCenter
-                    text: qsTr("CamAwesome %1\n\nAdd media, open a project, or start with video files, one per track:\ncamawesome a.mkv b.mkv c.mkv d.mkv").arg(appVersion)
+                    spacing: 14
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: qsTr("Start a video")
+                        font.pixelSize: 26
+                        color: "#e4e4e7"
+                    }
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: qsTr("Record your screen, or bring in recordings and clips you already have.")
+                        color: "#a1a1aa"
+                    }
+                    RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: 6
+                        spacing: 12
+                        Button {
+                            text: qsTr("Record…")
+                            highlighted: true
+                            onClicked: tabs.currentIndex = 0
+                        }
+                        Button { text: qsTr("Add media…"); onClicked: addDialog.open() }
+                        Button { text: qsTr("Open project…"); onClicked: openDialog.open() }
+                    }
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: qsTr("Or drop video files here.")
+                        color: "#71717a"
+                    }
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: 18
+                        text: qsTr("CamAwesome %1").arg(appVersion)
+                        color: "#52525b"
+                        font.pixelSize: 11
+                    }
+                }
+
+                // Files dropped on the preview: a project opens; videos and sounds each go on a new track.
+                DropArea {
+                    id: fileDrop
+                    objectName: "fileDrop"
+                    anchors.fill: parent
+                    keys: ["text/uri-list"]
+                    onDropped: drop => {
+                        if (!drop.hasUrls) return
+                        const saved = drop.urls.find(u => u.toString().toLowerCase().endsWith(".camawesome"))
+                        if (saved !== undefined) project.loadUrl(saved)
+                        else project.addUrls(drop.urls)
+                        drop.acceptProposedAction()
+                    }
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    visible: fileDrop.containsDrag
+                    color: "#3338bdf8"
+                    border.color: "#38bdf8"
+                    border.width: 2
+                    Label {
+                        anchors.centerIn: parent
+                        text: qsTr("Drop to add to the timeline")
+                        color: "#e0f2fe"
+                        font.pixelSize: 18
+                    }
                 }
             }
 
