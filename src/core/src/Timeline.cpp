@@ -5,6 +5,7 @@
 
 #include "camawesome/core/Captions.hpp"
 #include "camawesome/core/Keyframes.hpp"
+#include "camawesome/core/Zoom.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -739,6 +740,38 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     if (a.contains("rotation")) k.motion.rotation = a["rotation"].get<double>();
                     keys.push_back(k);
                     setKeyframes(c, std::move(keys));
+                    return clipJson(c);
+                });
+            });
+
+    bus.add({"clip.motion-preset",
+             "Give a video clip a ready-made motion over its whole length, replacing its keyframes: zoom-in or zoom-out "
+             "(slowly closer or further), pan-left or pan-right (drift across a slightly enlarged picture). `amount` is how "
+             "far (0.15 = 15% larger at the close end)",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},
+                        "preset":{"enum":["zoom-in","zoom-out","pan-left","pan-right"]},
+                        "amount":{"type":"number","minimum":0.02,"maximum":1}},
+                        "required":["clip","preset"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
+                    if (!c.plugin.empty()) refuse(c.id + " is a " + c.plugin + ", not a video clip");
+                    const std::string preset = a["preset"].get<std::string>();
+                    const double amount = a.value("amount", 0.15);
+                    Motion from;
+                    Motion to;
+                    if (preset == "zoom-in") {
+                        to.scale = 1 + amount;
+                    } else if (preset == "zoom-out") {
+                        from.scale = 1 + amount;
+                    } else {
+                        // Enlarged so the picture's edges stay outside the frame while it drifts by half the extra width.
+                        const double drift = kCanvasWidth * amount / 2;
+                        from.scale = to.scale = 1 + amount;
+                        from.x = preset == "pan-left" ? drift : -drift;
+                        to.x = -from.x;
+                    }
+                    setKeyframes(c, {Keyframe{c.in, from}, Keyframe{c.in + c.duration, to}});
                     return clipJson(c);
                 });
             });

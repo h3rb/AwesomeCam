@@ -188,6 +188,38 @@ TEST_CASE("keyframes move a clip's picture, stay on their frames through a split
     CHECK(keyframesOf(p.tracks[0].clips[0]).empty());
 }
 
+TEST_CASE("a motion preset spans the whole clip and replaces its keyframes", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 20.0}, {"video", true}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {})["id"].get<std::string>();
+    const std::string c = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 2.0}, {"in", 1.0}, {"duration", 10.0}})["id"].get<std::string>();
+    bus.execute("clip.set-keyframe", {{"clip", c}, {"at", 5.0}, {"rotation", 30.0}});
+
+    bus.execute("clip.motion-preset", {{"clip", c}, {"preset", "zoom-in"}});
+    auto keys = keyframesOf(p.tracks[0].clips[0]);
+    REQUIRE(keys.size() == 2);
+    CHECK(keys[0].at == 1'000'000); // the clip's first frame in the file
+    CHECK(keys[1].at == 11'000'000); // and its last
+    CHECK(keys[0].motion == Motion{});
+    CHECK(keys[1].motion.scale == Catch::Approx(1.15));
+    CHECK(keys[1].motion.rotation == 0.0); // the old keyframe is gone
+
+    // A pan keeps the enlarged picture's edges outside the frame the whole way.
+    bus.execute("clip.motion-preset", {{"clip", c}, {"preset", "pan-left"}, {"amount", 0.2}});
+    keys = keyframesOf(p.tracks[0].clips[0]);
+    REQUIRE(keys.size() == 2);
+    CHECK(keys[0].motion.scale == Catch::Approx(1.2));
+    CHECK(keys[0].motion.x == Catch::Approx(192.0));
+    CHECK(keys[1].motion.x == Catch::Approx(-192.0));
+
+    CHECK(!failure(bus, "clip.motion-preset", {{"clip", c}, {"preset", "spin"}}).empty());
+    bus.undo();
+    CHECK(keyframesOf(p.tracks[0].clips[0])[1].motion.scale == Catch::Approx(1.15));
+}
+
 TEST_CASE("project.set-look changes only what it is given and is saved with the project", "[core][timeline]")
 {
     Project p;
