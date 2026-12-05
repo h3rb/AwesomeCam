@@ -14,6 +14,9 @@ Rectangle {
     required property real position     // playhead, seconds
     property string selectedClip: ""
     signal seekRequested(real seconds)
+    // The marked part (I and O keys), in seconds; below 0: not set. Shaded on the ruler and the tracks.
+    property real rangeIn: -1
+    property real rangeOut: -1
 
     readonly property real span: Math.max(project.duration * 1.1, 10)
     // 1 shows the whole span; higher shows less of it, down to a few frames.
@@ -147,6 +150,25 @@ Rectangle {
                 }
             }
         }
+    }
+
+    // The marked part: a band on the ruler and a light wash over the tracks.
+    Item {
+        id: range
+        objectName: "markedRange"
+        readonly property real from: strip.rangeIn >= 0 ? strip.rangeIn : 0
+        readonly property real to: strip.rangeOut >= 0 ? strip.rangeOut : strip.project.duration
+        readonly property real leftX: Math.max(strip.header, strip.timeX(from))
+        readonly property real rightX: Math.min(strip.width, strip.timeX(to))
+        visible: strip.project.tracks.length > 0 && (strip.rangeIn >= 0 || strip.rangeOut >= 0) && to > from && rightX > leftX
+        x: leftX
+        width: rightX - leftX
+        height: strip.height
+        z: 1
+        Rectangle { width: parent.width; height: strip.rulerHeight; color: "#3b82f6"; opacity: 0.35 }
+        Rectangle { y: strip.rulerHeight; width: parent.width; height: parent.height - y; color: "#3b82f6"; opacity: 0.08 }
+        Rectangle { visible: strip.rangeIn >= 0; width: 2; height: parent.height; color: "#60a5fa" }
+        Rectangle { visible: strip.rangeOut >= 0; x: parent.width - 2; width: 2; height: parent.height; color: "#60a5fa" }
     }
 
     Label {
