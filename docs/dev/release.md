@@ -1,0 +1,59 @@
+# Release checklist
+
+The steps for cutting a release, in order, with the command for each check. The policy behind them is in [standards.md § Releases](standards.md#releases); this page is what to tick off. Copy it into the release PR's description and tick as you go.
+
+## 1. Before the release PR
+
+- [ ] Every PR meant for the release is merged and `main` is green on Windows and Linux.
+- [ ] Gap list for the release is reviewed (vault: the latest `2nd/log/` entry). Anything unfinished is cut or behind a flag.
+- [ ] **Release 1 only: 120 fps capture works on real hardware** (the release-blocking feature). On a 120 Hz or faster display, record 60 s at 120 fps and check the report:
+
+  ```powershell
+  build\windows-msvc-release\src\cli\camawesome-cli.exe capture --fps 120 --seconds 60 --out $env:TEMP\fps120.mkv
+  ```
+
+  Pass: the reported rate is at least 118 fps, dropped frames under 0.5%, and the file plays back smooth. Delete the test file afterwards. A virtual 120 Hz display is a stand-in, not proof ([capture.md](capture.md)).
+
+## 2. Release PR
+
+- [ ] Version bumped in the top-level `CMakeLists.txt` (`project(... VERSION X.Y.Z)`), and `CAMAWESOME_VERSION_SUFFIX` set for a pre-release (`-beta.1`, `-rc.1`) or left empty for stable.
+- [ ] `CHANGELOG.md`: the Unreleased section becomes `X.Y.Z – date`.
+- [ ] `THIRD_PARTY_NOTICES.md` matches the dependencies that ship (Qt, FFmpeg, whisper.cpp, QuickJS and anything added since the last release).
+- [ ] Plugin API: if `kPluginApi` changed, [plugins.md](plugins.md) says what changed and old plugins still load or get a clear message.
+- [ ] CI green on both platforms.
+
+## 3. Smoke tests on Windows
+
+Run these on the CI-built package, not a local build: download the portable ZIP from the CI run, unzip it to an empty folder and run `bin\camawesome.exe` from there. Each prints its steps and exits non-zero on failure.
+
+| Check | Command | Pass |
+|---|---|---|
+| App starts | `CamAwesome.exe` | Window opens, title ends in "(portable)" |
+| Timeline editing | `bin\camawesome.exe --strip-test strip.png a.mp4 b.mp4` | Every step prints ok; the PNG shows the strip |
+| Project save and load | `bin\camawesome.exe --edit-test edit.camawesome a.mp4` | Split, move, save and reopen all print ok |
+| Crash recovery | `--journal-crash j.camawesome a.mp4 b.mp4`, then `--journal-recover j.camawesome` | The recovered project matches |
+| Crash reports (after PR 69 merges) | `bin\camawesome.exe --crash-test` | A `.dmp` appears in `data\crashes\`; the next start shows the crash banner. Delete the dump. |
+| Recording survives a kill | `scripts\crash-test.ps1` | The repaired file holds the recording up to the kill |
+| Export | `bin\camawesome.exe --export out.mp4 a.mp4` | `out.mp4` plays; length matches |
+| Installer | Run the setup `.exe` on a clean VM, start the app from the Start menu, uninstall | Installs, runs and uninstalls cleanly |
+
+Then the hands-on check on REMORSE: record the screen with mic and system audio, edit (split, trim, caption, callout), export, and watch the result. Capture cannot be tested in CI.
+
+Delete every test recording and export when done.
+
+## 4. Tag, sign and publish
+
+- [ ] Tag the merged commit `vX.Y.Z` and push the tag. `release.yml` builds, tests, packages, writes `SHA256SUMS-*.txt` and drafts the GitHub Release.
+- [ ] Signing (once the certificate exists): `camawesome.exe`, `camawesome-cli.exe`, the uninstaller and the setup `.exe` are signed before the checksums. Check one with `Get-AuthenticodeSignature`. Until then, releases are unsigned and SmartScreen warns; say so in the release notes.
+- [ ] `SHA256SUMS-windows.txt` matches the downloaded files: `Get-FileHash -Algorithm SHA256 <file>`.
+- [ ] Release notes: the CHANGELOG section, known issues, and the source offer for the LGPL/GPL parts.
+- [ ] A person publishes the draft. Automation never does.
+
+## 5. After publishing
+
+- [ ] Update feed entry for the `github` channel.
+- [ ] winget (stable only): `scripts\winget-manifest.ps1`, then validate, install-test and submit per `distribution/venues/winget/README.md`.
+- [ ] Store builds per venue README, same version string.
+- [ ] Vault: a History line for the release and a dev log entry.
+
+A bad release is never deleted or re-tagged; follow it with a fixed one.
