@@ -57,6 +57,8 @@ class ProjectController : public QObject {
     Q_PROPERTY(QString redoText READ redoText NOTIFY changed)
     Q_PROPERTY(bool modified READ modified NOTIFY changed)
     Q_PROPERTY(QString filePath READ filePath NOTIFY changed)
+    // Projects saved or opened lately, newest first, as absolute paths; ones that no longer exist are left out.
+    Q_PROPERTY(QStringList recentProjects READ recentProjects NOTIFY changed)
     // The last refusal or failure, for a status line; cleared by the next success.
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     // Journals that another run left behind (it crashed or was killed) with changes in them:
@@ -99,6 +101,7 @@ public:
     QString redoText() const;
     bool modified() const { return modified_; }
     QString filePath() const { return filePath_; }
+    QStringList recentProjects() const;
     QString error() const { return error_; }
     QVariantList recoverable() const { return recoverable_; }
     bool transcribeAvailable() const { return transcribe::available(); }
@@ -166,6 +169,7 @@ private:
     core::Project project_;
     core::CommandBus bus_;
     Prober prober_;
+    void rememberRecent(const QString& path);
     bool modified_ = false;
     QString filePath_;
     QString error_;
