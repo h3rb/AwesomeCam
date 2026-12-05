@@ -675,6 +675,7 @@ void PreviewItem::setSounds(const QVariantList& sounds)
         c.volume = m.value(QStringLiteral("volume"), 1.0).toDouble();
         c.fadeInNs = ns(m.value(QStringLiteral("fadeIn")));
         c.fadeOutNs = ns(m.value(QStringLiteral("fadeOut")));
+        c.denoise = m.value(QStringLiteral("denoise"), 0.0).toDouble();
         mixClips_.push_back(std::move(c));
     }
     // Sound past the last video clip plays too (over black): the timeline is as long as either.

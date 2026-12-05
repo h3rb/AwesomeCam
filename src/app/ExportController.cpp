@@ -87,6 +87,7 @@ std::vector<render::ExportClip> ExportController::clipsOf(const core::Project& p
             e.volume = c.volume;
             e.fadeInNs = c.fadeIn * kNsPerUs;
             e.fadeOutNs = c.fadeOut * kNsPerUs;
+            e.denoise = c.denoise;
             if (const auto tr = transitions.find(c.id); tr != transitions.end() && e.video) {
                 e.transitionIn = tr->second.in.type;
                 e.transitionInNs = tr->second.in.duration * kNsPerUs;
