@@ -252,7 +252,7 @@ Rectangle {
                             readonly property real tile: Math.round((clip.height - 2) * 16 / 9)
                             readonly property real shownFrom: Math.max(0, strip.header - clip.x)
                             readonly property real shownTo: Math.min(clip.width, strip.width - clip.x)
-                            readonly property bool wanted: !clip.callout && clip.modelData.video === true && clip.modelData.path !== ""
+                            readonly property bool wanted: !clip.callout && clip.modelData.video === true && row.modelData.kind === "video" && clip.modelData.path !== ""
                                                            && clip.width >= tile && shownTo > shownFrom
                             readonly property int first: Math.floor(shownFrom / tile)
                             // For the delegates, where `clip` is an Image's own property.

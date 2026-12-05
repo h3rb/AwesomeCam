@@ -711,6 +711,54 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 });
             });
 
+    bus.add({"clip.separate-audio",
+             "Put a video clip's sound on an audio track of its own, as a clip at the same time that can be moved, trimmed "
+             "and changed on its own; the video clip goes silent. The sound goes on the first audio track free there, or a "
+             "new one",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"}},"required":["clip"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                CommandResult r = changing(p, [&] {
+                    const std::string id = a["clip"].get<std::string>();
+                    const ClipRef ref = clipById(p, id);
+                    if (ref.track->kind != "video") refuse(id + " is not on a video track");
+                    Clip& video = ref.clip();
+                    const Media& m = mediaFor(p, video);
+                    if (!m.audio) refuse(id + " has no sound");
+                    if (video.volume == 0) refuse(id + " is silent: its sound may already be on its own track");
+                    Clip sound = video;
+                    sound.id = newId(p, 'c');
+                    sound.params = Json::object(); // keyframes, cursor and transitions are the picture's
+                    const std::string trackName = ref.track->name;
+                    video.volume = 0;
+                    video.fadeIn = 0;
+                    video.fadeOut = 0;
+                    video.denoise = 0;
+                    Track* target = nullptr;
+                    for (auto& t : p.tracks) {
+                        if (t.kind != "audio") continue;
+                        const bool free = std::none_of(t.clips.begin(), t.clips.end(),
+                                                       [&](const Clip& c) { return sound.start < c.end() && c.start < sound.end(); });
+                        if (free) {
+                            target = &t;
+                            break;
+                        }
+                    }
+                    if (target == nullptr) {
+                        Track t;
+                        t.id = newId(p, 't');
+                        t.kind = "audio";
+                        t.name = trackName.empty() ? "Sound" : trackName + " sound";
+                        p.tracks.push_back(std::move(t));
+                        target = &p.tracks.back();
+                    }
+                    const Json out = {{"clip", sound.id}, {"track", target->id}};
+                    place(*target, std::move(sound));
+                    return out;
+                });
+                r.label = "Separate audio";
+                return r;
+            });
+
     bus.add({"clip.set-keyframe",
              "Set a keyframe on a video clip at timeline time `at`: where its picture is (x, y: canvas pixels its centre moves), "
              "its scale, opacity and rotation (degrees). Values not given are what the clip shows there now; a keyframe "
