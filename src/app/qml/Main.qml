@@ -108,14 +108,16 @@ ApplicationWindow {
         nameFilters: [qsTr("MP4 video (*.mp4)"), qsTr("Matroska video (*.mkv)")]
         onAccepted: exporter.startUrl(selectedFile, 1920, 1080, 60, exportCaptions.currentValue)
     }
-    // The selected clip when it is a callout ({id, plugin, params, start, in, duration}), else null.
-    readonly property var selectedCallout: {
+    // The selected clip when it is an annotation: a callout, step number, highlight or arrow
+    // ({id, plugin, params, start, in, duration}), else null.
+    readonly property var selectedAnnotation: {
         const id = timeline.selectedClip
         if (id === "") return null
         for (const o of project.overlays)
             if (o.id === id) return o
         return null
     }
+    readonly property var selectedCallout: selectedAnnotation !== null && selectedAnnotation.plugin === "callout" ? selectedAnnotation : null
     // The selected clip when it is a zoom ({id, start, duration, scale, x, y, ease}), else null.
     readonly property var selectedZoom: {
         const id = timeline.selectedClip
@@ -179,10 +181,15 @@ ApplicationWindow {
         return r !== undefined && r !== null
     }
     // A callout selected while the playhead is outside it: show it (after its pop-in) so it can be placed.
-    onSelectedCalloutChanged: {
-        const c = selectedCallout
+    onSelectedAnnotationChanged: {
+        const c = selectedAnnotation
         if (c !== null && (preview.position < c.start || preview.position >= c.start + c.duration))
             preview.seek(c.start + Math.min(1, c.duration / 2))
+    }
+    // Adds a step number, highlight or arrow at the playhead, 3 s long, and selects it so its handles show.
+    function addAnnotation(kind) {
+        const r = project.run("annotation.add", { kind: kind, start: preview.position, duration: 3 })
+        if (r !== undefined && r !== null) timeline.selectedClip = r.id
     }
     function addCallout() {
         const r = project.run("callout.add", { start: preview.position, duration: 3, text: qsTr("Note") })
@@ -402,6 +409,21 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Add a callout at the playhead, 3 s long, on the Callouts track (C)")
                     }
                     ToolButton {
+                        id: annotateButton
+                        text: qsTr("Annotate \u25BE")
+                        enabled: project.tracks.length > 0
+                        onClicked: annotateMenu.open()
+                        ToolTip.visible: hovered && !annotateMenu.visible
+                        ToolTip.text: qsTr("Add a step number, highlight or arrow at the playhead, 3 s long")
+                        Menu {
+                            id: annotateMenu
+                            y: parent.height
+                            MenuItem { text: qsTr("Step number (N)"); onTriggered: window.addAnnotation("step") }
+                            MenuItem { text: qsTr("Highlight (H)"); onTriggered: window.addAnnotation("highlight") }
+                            MenuItem { text: qsTr("Arrow (A)"); onTriggered: window.addAnnotation("arrow") }
+                        }
+                    }
+                    ToolButton {
                         text: qsTr("Zoom")
                         enabled: project.tracks.length > 0
                         onClicked: window.addZoom()
@@ -472,6 +494,22 @@ ApplicationWindow {
                         onEditingFinished: {
                             if (window.selectedCaption !== null && text !== "" && text !== window.selectedCaption.text)
                                 project.run("caption.set", { clip: window.selectedCaption.id, text: text })
+                        }
+                    }
+                    // The selected step number's label: usually a number, a letter works too. One undo step per edit.
+                    TextField {
+                        id: stepText
+                        objectName: "stepText"
+                        visible: window.selectedAnnotation !== null && window.selectedAnnotation.plugin === "step"
+                        Layout.preferredWidth: 60
+                        placeholderText: qsTr("Step")
+                        selectByMouse: true
+                        maximumLength: 4
+                        text: visible ? (window.selectedAnnotation.params.number || "") : ""
+                        onEditingFinished: {
+                            const a = window.selectedAnnotation
+                            if (a !== null && a.plugin === "step" && text !== "" && text !== (a.params.number || ""))
+                                project.run("annotation.set", { clip: a.id, params: { number: text } })
                         }
                     }
                     TextField {
@@ -687,7 +725,15 @@ ApplicationWindow {
                 Item {
                     id: calloutEditor
                     objectName: "calloutEditor"
-                    readonly property var callout: window.selectedCallout
+                    readonly property var callout: window.selectedAnnotation
+                    readonly property string kind: callout !== null ? callout.plugin : ""
+                    // Each plugin's own defaults (plugins/<name>/manifest.json) for the params a clip leaves out.
+                    readonly property var defaults: ({
+                        callout: { x: 760, y: 300, targetX: 960, targetY: 540 },
+                        step: { x: 960, y: 540 },
+                        highlight: { x: 660, y: 340, w: 600, h: 400 },
+                        arrow: { x: 700, y: 300, targetX: 960, targetY: 540 }
+                    })
                     readonly property real canvasWidth: Math.min(preview.width, preview.height * 16 / 9)
                     readonly property real k: canvasWidth / 1920
                     visible: callout !== null
@@ -695,18 +741,31 @@ ApplicationWindow {
                     y: (preview.height - canvasWidth * 9 / 16) / 2
                     width: canvasWidth
                     height: canvasWidth * 9 / 16
-                    // The plugin's defaults (plugins/callout/manifest.json) for params a callout leaves out.
-                    function param(name, fallback) {
+                    function param(name) {
                         const v = callout !== null ? callout.params[name] : undefined
-                        return v === undefined ? fallback : v
+                        if (v !== undefined) return v
+                        const d = defaults[kind]
+                        return d !== undefined && d[name] !== undefined ? d[name] : 0
+                    }
+                    // Where `item` was dropped, in canvas pixels.
+                    function dropped(item) {
+                        return { x: Math.round(Math.max(0, Math.min(1920, (item.x + item.width / 2) / k))),
+                                 y: Math.round(Math.max(0, Math.min(1080, (item.y + item.height / 2) / k))) }
                     }
                     function place(xName, yName, item) {
-                        const cx = Math.round(Math.max(0, Math.min(1920, (item.x + item.width / 2) / k)))
-                        const cy = Math.round(Math.max(0, Math.min(1080, (item.y + item.height / 2) / k)))
-                        const params = { clip: callout.id }
-                        params[xName] = cx
-                        params[yName] = cy
-                        Qt.callLater(() => project.run("callout.set", params))
+                        const at = dropped(item)
+                        const params = {}
+                        params[xName] = at.x
+                        params[yName] = at.y
+                        const id = callout.id
+                        Qt.callLater(() => project.run("annotation.set", { clip: id, params: params }))
+                    }
+                    // The highlight's corner: its size, never below 20 px.
+                    function resize(item) {
+                        const at = dropped(item)
+                        const id = callout.id
+                        const params = { w: Math.max(20, at.x - param("x")), h: Math.max(20, at.y - param("y")) }
+                        Qt.callLater(() => project.run("annotation.set", { clip: id, params: params }))
                     }
 
                     component Handle: Rectangle {
@@ -740,6 +799,7 @@ ApplicationWindow {
                     // A line from the box to the tip while either is dragged.
                     Canvas {
                         id: guide
+                        visible: tipHandle.visible
                         anchors.fill: parent
                         onPaint: {
                             const ctx = getContext("2d")
@@ -766,8 +826,8 @@ ApplicationWindow {
                     Handle {
                         id: boxHandle
                         objectName: "calloutBoxHandle"
-                        canvasX: calloutEditor.param("x", 760)
-                        canvasY: calloutEditor.param("y", 300)
+                        canvasX: calloutEditor.param("x")
+                        canvasY: calloutEditor.param("y")
                         onDropped: calloutEditor.place("x", "y", boxHandle)
                     }
                     Handle {
@@ -776,9 +836,21 @@ ApplicationWindow {
                         width: 14
                         height: 14
                         radius: 7
-                        canvasX: calloutEditor.param("targetX", 960)
-                        canvasY: calloutEditor.param("targetY", 540)
+                        visible: calloutEditor.kind === "callout" || calloutEditor.kind === "arrow"
+                        canvasX: calloutEditor.param("targetX")
+                        canvasY: calloutEditor.param("targetY")
                         onDropped: calloutEditor.place("targetX", "targetY", tipHandle)
+                    }
+                    Handle {
+                        id: cornerHandle
+                        objectName: "highlightCornerHandle"
+                        width: 14
+                        height: 14
+                        radius: 3
+                        visible: calloutEditor.kind === "highlight"
+                        canvasX: calloutEditor.param("x") + calloutEditor.param("w")
+                        canvasY: calloutEditor.param("y") + calloutEditor.param("h")
+                        onDropped: calloutEditor.resize(cornerHandle)
                     }
                 }
 
@@ -918,9 +990,12 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Right"; onActivated: preview.stepFrames(1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Left"; onActivated: preview.stepFrames(-1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "S"; onActivated: window.splitClips() }
-    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus; sequence: "C"; onActivated: window.addCallout() }
-    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus; sequence: "Z"; onActivated: window.addZoom() }
-    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus; sequence: "T"; onActivated: window.addCaption() }
+    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "C"; onActivated: window.addCallout() }
+    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "N"; onActivated: window.addAnnotation("step") }
+    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "H"; onActivated: window.addAnnotation("highlight") }
+    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "A"; onActivated: window.addAnnotation("arrow") }
+    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "Z"; onActivated: window.addZoom() }
+    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "T"; onActivated: window.addCaption() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.Delete, "Backspace"]; onActivated: window.deleteSelected() }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Escape"; onActivated: timeline.selectedClip = "" }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.ZoomIn, "Ctrl+=", "="]; onActivated: timeline.zoomIn() }

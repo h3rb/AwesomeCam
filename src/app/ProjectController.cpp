@@ -653,6 +653,9 @@ QVariantList ProjectController::tracks() const
             const core::Media* m = project_.findMedia(c.media);
             clips.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(c.id)},
                                      {QStringLiteral("name"), c.plugin == "zoom" ? QStringLiteral("Zoom %1×").arg(c.params.value("scale", 2.0), 0, 'g', 3)
+                                                                  : c.plugin == "step" ? tr("Step %1").arg(QString::fromStdString(c.params.value("number", std::string())))
+                                                                  : c.plugin == "highlight" ? tr("Highlight")
+                                                                  : c.plugin == "arrow" ? tr("Arrow")
                                                                   : !c.plugin.empty()
                                                                   ? QStringLiteral("\u201c%1\u201d").arg(QString::fromStdString(c.params.value("text", std::string())))
                                                                   : m != nullptr ? QFileInfo(QString::fromStdString(m->path)).fileName() : QString()},
