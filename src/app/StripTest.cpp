@@ -209,6 +209,37 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
                                                           std::abs(z.value(QStringLiteral("y")).toDouble() - 390) <= 3 &&
                                                           z.value(QStringLiteral("scale")).toDouble() == 2.0);
     });
+    // Edit by transcript, word by word: a caption with timed words shows them as buttons; cut one.
+    auto captionId = std::make_shared<QString>();
+    steps->push_back([=] {
+        const QVariantList words = {QVariantMap{{QStringLiteral("start"), 5.0}, {QStringLiteral("end"), 5.4}, {QStringLiteral("text"), QStringLiteral("So")}},
+                                    QVariantMap{{QStringLiteral("start"), 5.4}, {QStringLiteral("end"), 5.8}, {QStringLiteral("text"), QStringLiteral("um,")}},
+                                    QVariantMap{{QStringLiteral("start"), 5.8}, {QStringLiteral("end"), 6.6}, {QStringLiteral("text"), QStringLiteral("welcome.")}}};
+        project->run(QStringLiteral("captions.import"),
+                     {{QStringLiteral("captions"), QVariantList{QVariantMap{{QStringLiteral("start"), 5.0}, {QStringLiteral("end"), 6.6},
+                                                                            {QStringLiteral("text"), QStringLiteral("So um, welcome.")},
+                                                                            {QStringLiteral("words"), words}}}}});
+        *captionId = project->captions().value(0).toMap().value(QStringLiteral("id")).toString();
+        item->setProperty("selectedClip", *captionId);
+        preview->seek(5.0);
+        auto* row = rootObject->findChild<QQuickItem*>(QStringLiteral("captionWords"));
+        check("a transcript caption shows its words", row != nullptr);
+    });
+    steps->push_back([=] {
+        auto* row = rootObject->findChild<QQuickItem*>(QStringLiteral("captionWords"));
+        auto* cut = rootObject->findChild<QObject*>(QStringLiteral("cutWordsButton"));
+        if (row == nullptr || cut == nullptr || !row->isVisible()) {
+            check("cut one word out", false);
+            return;
+        }
+        rootObject->setProperty("wordFrom", 1);
+        rootObject->setProperty("wordTo", 1);
+        QMetaObject::invokeMethod(cut, "clicked");
+        const QVariantMap c = project->captions().value(0).toMap();
+        check("cut one word out", c.value(QStringLiteral("text")).toString() == QStringLiteral("So welcome.") &&
+                                      std::abs(c.value(QStringLiteral("duration")).toDouble() - 1.2) < 1e-6 &&
+                                      item->property("selectedClip").toString() == *captionId);
+    });
     steps->push_back([=] {
         if (!grabFile.isEmpty()) w->grabWindow().save(grabFile); // the edited timeline, before undoing it
     });
@@ -218,7 +249,7 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
             project->undo();
             ++undone;
         }
-        check("undo everything, back to an empty project", undone == 11 && project->tracks().isEmpty());
+        check("undo everything, back to an empty project", undone == 13 && project->tracks().isEmpty());
     });
     // About shows the licenses embedded in the build.
     steps->push_back([=] {

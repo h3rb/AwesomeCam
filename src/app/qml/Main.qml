@@ -202,7 +202,11 @@ ApplicationWindow {
             calloutText.selectAll()
         }
     }
-    // The selected clip when it is a caption ({id, start, duration, text}), else null.
+    // Words picked in the selected caption (indexes into its words, first to last), or -1.
+    property int wordFrom: -1
+    property int wordTo: -1
+    onSelectedCaptionChanged: { wordFrom = -1; wordTo = -1 }
+    // The selected clip when it is a caption ({id, start, duration, text, words}), else null.
     readonly property var selectedCaption: {
         const id = timeline.selectedClip
         if (id === "") return null
@@ -573,6 +577,71 @@ ApplicationWindow {
                         }
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Remove this caption's time from every track and close the gap (one undo step)")
+                    }
+                    // Edit by transcript, word by word: pick words (Shift+click for a run of them), then cut them out.
+                    Row {
+                        id: captionWords
+                        objectName: "captionWords"
+                        readonly property var words: window.selectedCaption !== null && window.selectedCaption.words !== undefined
+                                                     ? window.selectedCaption.words : []
+                        visible: words.length > 0
+                        spacing: 2
+                        Label { text: qsTr("Words:"); anchors.verticalCenter: parent.verticalCenter; rightPadding: 2 }
+                        Repeater {
+                            model: captionWords.words
+                            delegate: ToolButton {
+                                required property var modelData
+                                required property int index
+                                text: modelData.text
+                                checkable: true
+                                // Chips, so the words read as the caption's text rather than as more toolbar buttons.
+                                background: Rectangle {
+                                    radius: 4
+                                    color: parent.checked ? "#b45309" : parent.hovered ? "#3a3a44" : "#2a2a32"
+                                    border.color: parent.checked ? "#f59e0b" : "#4a4a55"
+                                }
+                                checked: window.wordFrom >= 0 && index >= window.wordFrom && index <= window.wordTo
+                                onClicked: {
+                                    const shift = (Qt.application.keyboardModifiers & Qt.ShiftModifier) !== 0
+                                    if (shift && window.wordFrom >= 0) {
+                                        window.wordFrom = Math.min(window.wordFrom, index)
+                                        window.wordTo = Math.max(window.wordTo, index)
+                                    } else if (window.wordFrom === index && window.wordTo === index) {
+                                        window.wordFrom = -1
+                                        window.wordTo = -1
+                                    } else {
+                                        window.wordFrom = index
+                                        window.wordTo = index
+                                    }
+                                    preview.seek(modelData.start)
+                                }
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("%1 s to %2 s. Click to pick, Shift+click to pick a run of words")
+                                                  .arg(modelData.start.toFixed(2)).arg(modelData.end.toFixed(2))
+                            }
+                        }
+                    }
+                    ToolButton {
+                        objectName: "cutWordsButton"
+                        visible: captionWords.visible
+                        enabled: window.wordFrom >= 0
+                        text: window.wordFrom >= 0 && window.wordTo > window.wordFrom ? qsTr("Cut words") : qsTr("Cut word")
+                        onClicked: {
+                            const w = captionWords.words
+                            const from = w[window.wordFrom].start
+                            // Word end times run early; take the short pause up to the next word too, so no
+                            // tail of the word is left behind.
+                            const next = window.wordTo + 1 < w.length ? w[window.wordTo + 1].start : w[window.wordTo].end
+                            const to = next - w[window.wordTo].end <= 0.6 ? Math.max(next, w[window.wordTo].end) : w[window.wordTo].end
+                            const keep = timeline.selectedClip
+                            window.wordFrom = -1
+                            window.wordTo = -1
+                            project.run("timeline.cut", { from: from, to: to })
+                            // The caption stays (with the rest of its words) unless every word went.
+                            timeline.selectedClip = project.captions.some(c => c.id === keep) ? keep : ""
+                        }
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Remove the picked words' time from every track and close the gap (one undo step)")
                     }
                     TextField {
                         id: captionText

@@ -474,6 +474,15 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     second.fadeIn = 0;
                     if (second.params.is_object()) second.params.erase("transition"); // it stays at the clip's start
                     if (first.params.is_object()) first.params.erase("transitionOut"); // and this one at its end
+                    // A caption's timed words go with the half they are spoken in.
+                    if (const std::vector<CaptionWord> words = captionWords(first); !words.empty()) {
+                        std::vector<CaptionWord> left, right;
+                        for (const CaptionWord& w : words) (w.start < at ? left : right).push_back(w);
+                        if (!left.empty() && !right.empty()) {
+                            setCaptionWords(second, right);
+                            setCaptionWords(first, left);
+                        }
+                    }
                     first.duration = at - first.start;
                     first.fadeOut = 0;
                     Json out = {{"left", first.id}, {"right", second.id}};
@@ -518,6 +527,28 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                                 continue;
                             }
                             ++cut;
+                            // A caption with timed words stays one caption: the words spoken in the cut go, the
+                            // rest close up, and its text follows. With no word left, it goes.
+                            if (std::vector<CaptionWord> words = captionWords(c); !words.empty()) {
+                                std::vector<CaptionWord> keep;
+                                for (CaptionWord& w : words) {
+                                    if (w.end <= from) {
+                                        keep.push_back(std::move(w));
+                                    } else if (w.start >= to) {
+                                        w.start -= gap;
+                                        w.end -= gap;
+                                        keep.push_back(std::move(w));
+                                    }
+                                }
+                                const Micros start = std::min(c.start, from);
+                                const Micros end = c.end() > to ? c.end() - gap : std::min(c.end(), from);
+                                if (keep.empty() || end - start < kMinClip) continue;
+                                c.start = start;
+                                c.duration = end - start;
+                                setCaptionWords(c, keep);
+                                kept.push_back(std::move(c));
+                                continue;
+                            }
                             const bool hasLeft = from - c.start >= kMinClip;
                             const bool hasRight = c.end() - to >= kMinClip;
                             if (hasRight) {
@@ -781,21 +812,39 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
                     if (c.plugin != "caption") refuse(c.id + " is not a caption");
                     c.params["text"] = a["text"];
+                    c.params.erase("words"); // typed text no longer matches the timed words
                     return clipJson(c);
                 });
             });
 
-    bus.add({"captions.import", "Add captions from SubRip (.srt) text, shifted by `offset` seconds; with `replace`, the old captions go first",
+    bus.add({"captions.import", "Add captions from SubRip (.srt) text, or as a list with each word's time (from a transcript), "
+                                "shifted by `offset` seconds; with `replace`, the old captions go first",
              schema(R"({"type":"object","properties":{"srt":{"type":"string"},"offset":{"type":"number","default":0},
+                        "captions":{"type":"array","items":{"type":"object","properties":{
+                            "start":{"type":"number","minimum":0},"end":{"type":"number","minimum":0},"text":{"type":"string","minLength":1},
+                            "words":{"type":"array","items":{"type":"object","properties":{"start":{"type":"number"},"end":{"type":"number"},
+                                "text":{"type":"string"}},"required":["start","end","text"]}}},
+                            "required":["start","end","text"]}},
                         "replace":{"type":"boolean","default":false}},
-                        "required":["srt"],"additionalProperties":false})")},
+                        "additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {
                     std::vector<Caption> captions;
-                    try {
-                        captions = parseSrt(a["srt"].get<std::string>());
-                    } catch (const std::invalid_argument& e) {
-                        refuse(e.what());
+                    if (a.contains("srt") == a.contains("captions")) refuse("give srt or captions");
+                    if (a.contains("srt")) {
+                        try {
+                            captions = parseSrt(a["srt"].get<std::string>());
+                        } catch (const std::invalid_argument& e) {
+                            refuse(e.what());
+                        }
+                    }
+                    for (const Json& j : a.value("captions", Json::array())) {
+                        Caption k{toMicros(j["start"]), toMicros(j["end"]), j["text"].get<std::string>(), {}};
+                        if (k.end <= k.start) refuse("a caption ends before it starts");
+                        for (const Json& w : j.value("words", Json::array())) {
+                            k.words.push_back({toMicros(w["start"]), toMicros(w["end"]), w["text"].get<std::string>()});
+                        }
+                        captions.push_back(std::move(k));
                     }
                     Track& t = captionTrack(p);
                     if (a.value("replace", false)) t.clips.clear();
@@ -817,6 +866,14 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                         if (clash) {
                             ++skipped;
                             continue;
+                        }
+                        if (!k.words.empty()) {
+                            std::vector<CaptionWord> words = k.words;
+                            for (CaptionWord& w : words) {
+                                w.start = std::clamp(w.start + offset, c.start, c.end());
+                                w.end = std::clamp(w.end + offset, w.start, c.end());
+                            }
+                            setCaptionWords(c, words, false);
                         }
                         c.id = newId(p, 'c');
                         place(t, std::move(c));
