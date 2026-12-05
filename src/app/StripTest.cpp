@@ -114,6 +114,10 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
         check("click track 1's clip: selected", item->property("selectedClip").toString() == clipAt(0, 0).value(QStringLiteral("id")).toString());
     });
     steps->push_back([=] {
+        auto* motion = rootObject->findChild<QQuickItem*>(QStringLiteral("motionRow"));
+        check("a selected video clip shows Motion", motion != nullptr && motion->isVisible());
+    });
+    steps->push_back([=] {
         QMetaObject::invokeMethod(rootObject, "splitClips");
         check("S splits only the selected clip", clipAt(0, 1).value(QStringLiteral("start")).toDouble() == 10.0 &&
                                                        project->tracks().value(1).toMap().value(QStringLiteral("clips")).toList().size() == 1);
