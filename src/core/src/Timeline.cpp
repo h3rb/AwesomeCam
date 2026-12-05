@@ -96,6 +96,7 @@ Json clipJson(const Clip& c)
     // A plugin's params, or a recording's cursor settings (clip.set-cursor).
     if (!c.plugin.empty() || (c.params.is_object() && !c.params.empty())) j["params"] = c.params;
     if (c.volume != 1.0) j["volume"] = c.volume;
+    if (c.duck) j["duck"] = true;
     if (c.fadeIn != 0) j["fadeIn"] = toSeconds(c.fadeIn);
     if (c.fadeOut != 0) j["fadeOut"] = toSeconds(c.fadeOut);
     if (c.denoise != 0) j["denoise"] = c.denoise;
@@ -338,6 +339,7 @@ Project Project::fromJson(const Json& j)
                 }
                 clip.params = c.value("params", Json::object());
                 clip.volume = c.value("volume", 1.0);
+                clip.duck = c.value("duck", false);
                 if (c.contains("fadeIn")) clip.fadeIn = toMicros(c.at("fadeIn"));
                 if (c.contains("fadeOut")) clip.fadeOut = toMicros(c.at("fadeOut"));
                 clip.denoise = std::clamp(c.value("denoise", 0.0), 0.0, 1.0);
@@ -816,7 +818,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
     bus.add({"clip.set-audio", "Change a clip's volume (1 as recorded, 0 silent, up to 4), its fade in and fade out (seconds) or its noise removal (0 off, up to 1)",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"volume":{"type":"number","minimum":0,"maximum":4},
                         "fadeIn":{"type":"number","minimum":0},"fadeOut":{"type":"number","minimum":0},
-                        "denoise":{"type":"number","minimum":0,"maximum":1}},
+                        "denoise":{"type":"number","minimum":0,"maximum":1},"duck":{"type":"boolean"}},
                         "required":["clip"],"additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {
@@ -827,6 +829,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     if (fadeIn + fadeOut > c.duration) refuse("the fades are longer than the clip (" + std::to_string(toSeconds(c.duration)) + " s)");
                     if (a.contains("volume")) c.volume = a["volume"].get<double>();
                     if (a.contains("denoise")) c.denoise = a["denoise"].get<double>();
+                    if (a.contains("duck")) c.duck = a["duck"].get<bool>();
                     c.fadeIn = fadeIn;
                     c.fadeOut = fadeOut;
                     return clipJson(c);

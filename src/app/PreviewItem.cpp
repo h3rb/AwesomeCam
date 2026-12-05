@@ -694,6 +694,7 @@ void PreviewItem::setSounds(const QVariantList& sounds)
     if (sounds == sounds_) return;
     sounds_ = sounds;
     mixClips_.clear();
+    ducked_.clear();
     const auto ns = [](const QVariant& v) { return static_cast<std::int64_t>(std::llround(v.toDouble() * 1e9)); };
     for (const QVariant& v : sounds) {
         const QVariantMap m = v.toMap();
@@ -705,6 +706,7 @@ void PreviewItem::setSounds(const QVariantList& sounds)
         c.speed = m.value(QStringLiteral("speed"), 1.0).toDouble();
         c.volume = m.value(QStringLiteral("volume"), 1.0).toDouble();
         c.fadeInNs = ns(m.value(QStringLiteral("fadeIn")));
+        ducked_.push_back(m.value(QStringLiteral("duck"), false).toBool());
         c.fadeOutNs = ns(m.value(QStringLiteral("fadeOut")));
         c.denoise = m.value(QStringLiteral("denoise"), 0.0).toDouble();
         mixClips_.push_back(std::move(c));
@@ -735,6 +737,7 @@ void PreviewItem::startSound(std::int64_t atNs)
     stopSound();
     if (mixClips_.empty()) return;
     auto mixer = std::make_shared<media::AudioMixer>(mixClips_);
+    mixer->setDucked(ducked_);
     mixer->seek(atNs);
     // Runs on the output's thread; the mixer belongs to it alone.
     auto pull = [mixer, muted = muted_](float* out, int frames) {

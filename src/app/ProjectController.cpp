@@ -666,6 +666,7 @@ QVariantList ProjectController::sounds() const
                                    {QStringLiteral("speed"), c.speed},
                                    {QStringLiteral("volume"), c.volume},
                                    {QStringLiteral("fadeIn"), seconds(c.fadeIn)},
+                                   {QStringLiteral("duck"), c.duck},
                                    {QStringLiteral("fadeOut"), seconds(c.fadeOut)},
                                    {QStringLiteral("denoise"), c.denoise},
                                    {QStringLiteral("muted"), track.muted}});
@@ -847,6 +848,7 @@ QVariantList ProjectController::tracks() const
                                      {QStringLiteral("speed"), c.speed},
                                      {QStringLiteral("volume"), c.volume},
                                      {QStringLiteral("fadeIn"), seconds(c.fadeIn)},
+                                     {QStringLiteral("duck"), c.duck},
                                      {QStringLiteral("fadeOut"), seconds(c.fadeOut)},
                                      {QStringLiteral("denoise"), c.denoise},
                                      {QStringLiteral("start"), seconds(c.start)},
