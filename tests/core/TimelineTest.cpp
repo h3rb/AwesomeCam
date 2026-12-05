@@ -476,6 +476,33 @@ TEST_CASE("timeline.cut removes a stretch from every track and closes the gap", 
     CHECK(failure(bus, "timeline.cut", {{"from", 5.0}, {"to", 5.0}}).find("after from") != std::string::npos);
 }
 
+TEST_CASE("a ripple delete closes the gap on the clip's own track only", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 20.0}})["id"].get<std::string>();
+    const auto video = bus.execute("track.add", {{"name", "Screen"}})["id"].get<std::string>();
+    const auto music = bus.execute("track.add", {{"name", "Music"}})["id"].get<std::string>();
+    bus.execute("clip.add", {{"track", video}, {"media", m}, {"start", 0.0}, {"duration", 4.0}});
+    const auto middle = bus.execute("clip.add", {{"track", video}, {"media", m}, {"start", 4.0}, {"duration", 3.0}})["id"].get<std::string>();
+    bus.execute("clip.add", {{"track", video}, {"media", m}, {"start", 9.0}, {"duration", 2.0}});
+    bus.execute("clip.add", {{"track", music}, {"media", m}, {"start", 8.0}, {"duration", 5.0}});
+
+    const Json r = bus.execute("clip.delete", {{"clip", middle}, {"ripple", true}});
+    CHECK(r["moved"] == 1);
+    const auto& clips = p.tracks[0].clips;
+    REQUIRE(clips.size() == 2);
+    CHECK(clips[0].start == 0);
+    CHECK(clips[1].start == 6'000'000); // keeps the 2 s gap it had after the deleted clip
+    CHECK(p.tracks[1].clips[0].start == 8'000'000);
+    CHECK(bus.undoLabel() == "Ripple delete clip");
+
+    bus.undo();
+    REQUIRE(p.tracks[0].clips.size() == 3);
+    CHECK(p.tracks[0].clips[2].start == 9'000'000);
+}
+
 TEST_CASE("media.relink points media at a moved file, if it is long enough for its clips", "[core][timeline]")
 {
     Project p;
