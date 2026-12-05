@@ -30,12 +30,16 @@ public:
     // `count` peaks covering [from, to) seconds of the file, each the loudest of its part. Starts reading
     // the file the first time it is asked for. `durationS` is the file's length (reading stops there).
     QVariantList peaks(const QString& path, double durationS, double from, double to, int count);
+    // All of a file's peaks (kPeaksPerSecond of them a second), or nullptr until they are ready (and then the
+    // file is read, as peaks() does). An empty vector: the file has no sound it can read.
+    std::shared_ptr<const std::vector<float>> all(const QString& path, double durationS);
 
 signals:
     void ready(const QString& path);
 
 private:
     void finish(const QString& path, std::shared_ptr<std::vector<float>> peaks);
+    void request(const QString& path, double durationS); // starts reading a file not read or being read
 
     QHash<QString, std::shared_ptr<std::vector<float>>> done_; // empty vector: unreadable or silent
     QHash<QString, bool> pending_;

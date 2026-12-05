@@ -16,7 +16,7 @@ target_link_libraries(camawesome_tests PRIVATE CamAwesome::core CamAwesome::capt
     Catch2::Catch2WithMain)
 target_compile_definitions(camawesome_tests PRIVATE CAMAWESOME_BUILTIN_PLUGINS="${CAMAWESOME_BUILTIN_PLUGINS}")
 camawesome_set_warnings(camawesome_tests)
-target_sources(camawesome_tests PRIVATE core/TransitionsTest.cpp)
+target_sources(camawesome_tests PRIVATE core/TransitionsTest.cpp core/PausesTest.cpp)
 # Moving the app's data folder: a header from the app, which needs only Qt Core (found with the app).
 if(TARGET Qt6::Core)
     target_sources(camawesome_tests PRIVATE app/FolderMergeTest.cpp)

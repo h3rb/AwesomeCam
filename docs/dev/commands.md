@@ -57,6 +57,7 @@ Tests: `tests/core/CommandBusTest.cpp`.
 | `caption.add` | `start`, `duration` (3), `text` | the caption, on the caption track (made when needed) |
 | `caption.set` | `clip`, `text` | the caption |
 | `captions.import` | `srt` (SubRip text) or `captions` (`[{start, end, text, words: [{start, end, text}]}]`, seconds, as a transcript gives them), `offset` (seconds, 0), `replace` (false) | `{added, skipped, track}`: one undo step; captions that land on an existing one are skipped |
+| `clip.cut-pauses` | `clip`, `minPause` (0.7 s), `margin` (0.15 s), `threshold` (dBFS; left out, it is picked from the sound), `dryRun` | `{pauses: [{from, to}], count, seconds, cut}`: the quiet stretches in the clip's sound (from its waveform; `core/Pauses.hpp`), each less its margins, in timeline seconds; without `dryRun` each is cut out of the whole timeline with `timeline.cut`, as one undo step. In the app, Cut pauses… on a selected clip with sound shows what it found and asks first |
 | `captions.srt` | none | `{srt, count}`: the captions as SubRip text |
 | `captions.open` | `path` (a .srt file), `offset`, `replace` | as `captions.import` (app only) |
 | `captions.transcribe` | `clip` (with sound), `model` (a ggml file; default: found as in building.md), `language` (`auto`) | `{started, model}`: turns the clip's speech into captions in the background, added as one undo step when done (app only; needs a build with whisper.cpp) |
