@@ -102,6 +102,26 @@ TEST_CASE("a caption is drawn as wrapped, centred lines on a box", "[core][capti
     CHECK(shapes.empty());
 }
 
+TEST_CASE("the caption style sets the captions' size, place, box and colour", "[core][captions]")
+{
+    using namespace camawesome::plugins;
+    const camawesome::core::Look look = camawesome::core::lookOf(
+        {{"captionSize", 60.0}, {"captionPosition", "top"}, {"captionBox", false}, {"captionColor", "#ffd60a"}});
+    CHECK(look.captions.size == 60);
+    CHECK(look.captions.top);
+    CHECK_FALSE(look.active()); // the caption style alone leaves the picture full frame
+
+    std::vector<Shape> shapes;
+    appendCaptionShapes(shapes, "Hello", look.captions);
+    REQUIRE(shapes.size() == 2); // no box: a shadow, then the text
+    CHECK(shapes[0].fill.r == 0);
+    CHECK(shapes[1].text == "Hello");
+    CHECK(shapes[1].size == 60);
+    CHECK(shapes[1].y < 200);                 // near the top
+    CHECK(shapes[1].fill.b < 0.1f);           // yellow
+    CHECK(camawesome::core::lookOf(camawesome::core::Json{{"captionSize", 500.0}}).captions.size == 96);
+}
+
 TEST_CASE("captions for part of the timeline are cut to it and timed from its start", "[core][captions]")
 {
     const std::vector<Caption> all = {{0, 1'000'000, "a"}, {2'000'000, 4'000'000, "b"}, {5'000'000, 6'000'000, "c"}};

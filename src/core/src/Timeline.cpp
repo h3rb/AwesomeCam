@@ -991,10 +991,12 @@ void addTimelineCommands(CommandBus& bus, Project& p)
              "Set the look of the whole video: padding (each side, 0 to 0.3 of the frame) puts the picture on a "
              "background (a preset: midnight, ocean, sunset, forest, graphite, paper; or #rrggbb), with rounded "
              "corners (radius, canvas pixels) and a shadow. Only the params given change; padding 0 and radius 0 "
-             "leave the picture full frame",
+             "leave the picture full frame. Captions: captionSize (24 to 96), captionPosition (bottom or top), captionBox "
+             "(a dark box behind them, else a shadow) and captionColor (#rrggbb)",
              schema(R"({"type":"object","properties":{"padding":{"type":"number","minimum":0,"maximum":0.3},
                         "radius":{"type":"number","minimum":0,"maximum":200},"shadow":{"type":"boolean"},
-                        "background":{"type":"string"}},
+                        "background":{"type":"string"},"captionSize":{"type":"number","minimum":24,"maximum":96},
+                        "captionPosition":{"enum":["bottom","top"]},"captionBox":{"type":"boolean"},"captionColor":{"type":"string"}},
                         "additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {
@@ -1003,6 +1005,12 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                         bool known = bg.size() == 7 && bg[0] == '#' && bg.find_first_not_of("0123456789abcdefABCDEF", 1) == std::string::npos;
                         for (const auto& preset : backgroundPresets()) known = known || bg == preset.name;
                         if (!known) refuse("no background called \"" + bg + "\" (a preset such as midnight, or #rrggbb)");
+                    }
+                    if (a.contains("captionColor")) {
+                        const std::string c = a["captionColor"].get<std::string>();
+                        if (c.size() != 7 || c[0] != '#' || c.find_first_not_of("0123456789abcdefABCDEF", 1) != std::string::npos) {
+                            refuse("captionColor is #rrggbb");
+                        }
                     }
                     for (const auto& [name, value] : a.items()) p.look[name] = value;
                     return p.look;

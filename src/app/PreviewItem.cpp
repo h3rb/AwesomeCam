@@ -197,7 +197,7 @@ public:
         wholeCanvas_ = canvas_;
         captionShapes_.clear();
         for (const auto& c : item->captionClips_)
-            if (t >= c.startNs && t < c.endNs) plugins::appendCaptionShapes(captionShapes_, c.text);
+            if (t >= c.startNs && t < c.endNs) plugins::appendCaptionShapes(captionShapes_, c.text, frameLook.captions);
         // Zoom: the view fills the letterboxed canvas, callouts included, and nothing spills past it.
         clip_ = canvas_.toAlignedRect();
         core::ZoomMap zoom;
