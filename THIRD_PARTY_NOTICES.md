@@ -1,17 +1,28 @@
 # Third-party notices
 
-Components shipped with CamAwesome binaries. Update this file in the same change that adds, removes or upgrades a shipped dependency.
+Components shipped with CamAwesome binaries. Update this file in the same change that adds, removes or upgrades a shipped dependency, and put the component's license text in [licenses/](licenses/). The app shows this file and those texts under About.
 
 | Component | Version | License | How it ships | Obligations |
 |---|---|---|---|---|
-| Qt 6 (Core, Gui, Qml, Quick, Quick Controls) | 6.12.1 | LGPL-3.0-only | Shared libraries next to the executable | Dynamic linking; license text and notice in the About screen; Qt source or a written offer for it; users may replace the Qt libraries |
+| Qt 6 (Core, Gui, Network, Widgets, Qml, Quick, Quick Controls) | 6.12.1 | LGPL-3.0-only ([text](licenses/LGPL-3.0.txt)) | Shared libraries next to the executable | Dynamic linking; license text and notice in the About screen; Qt source or a written offer for it; users may replace the Qt libraries |
+| FFmpeg (libavcodec, libavformat, libavutil, libswscale, libswresample) | 9.1 (BtbN `win64-lgpl-shared` build) | LGPL-3.0-or-later ([text](licenses/LGPL-3.0.txt)) | Shared libraries next to the executable | Dynamic linking; license text in the About screen; source for the exact version; users may replace the DLLs. Never a GPL or `--enable-nonfree` build without a decision note |
+| QuickJS-ng | 0.18.0 | MIT ([text](licenses/MIT-quickjs-ng.txt)) | Compiled into the plugins library | Keep the copyright and permission notice |
+| whisper.cpp and ggml | 1.9.6 | MIT ([text](licenses/MIT-whisper.cpp.txt)) | Compiled in (speech to text) | Keep the copyright and permission notice |
+| nlohmann/json | 3.12.0 | MIT ([text](licenses/MIT-nlohmann-json.txt)) | Header-only, compiled in | Keep the copyright and permission notice |
 
-Not yet shipped, planned:
+The LGPL-3.0 text builds on the GNU GPL version 3, which is CamAwesome's own [LICENSE](LICENSE).
 
-| Component | License | Notes |
-|---|---|---|
-| FFmpeg (LGPL build, shared) | LGPL-2.1-or-later | A GPL build (for x264) is license-compatible with CamAwesome but needs a decision note first. Never `--enable-nonfree` |
+Not shipped: speech models (downloaded by the user from inside the app, on request; each model's license is shown where it is offered). Build and test only: Catch2 (BSL-1.0).
 
-Build and test only (not shipped): Catch2 (BSL-1.0).
+## Source code
 
-Qt source: https://download.qt.io/official_releases/qt/
+- CamAwesome: https://github.com/h3rb/CamAwesome
+- Qt: https://download.qt.io/official_releases/qt/6.12/6.12.1/
+- FFmpeg: https://ffmpeg.org/releases/ (release 9.1), and the build scripts at https://github.com/BtbN/FFmpeg-Builds
+- QuickJS-ng: https://github.com/quickjs-ng/quickjs/releases/tag/v0.18.0
+- whisper.cpp: https://github.com/ggml-org/whisper.cpp/releases/tag/v1.9.6
+- nlohmann/json: https://github.com/nlohmann/json/releases/tag/v3.12.0
+
+## Replacing the libraries
+
+The Qt and FFmpeg libraries are the `Qt6*.dll`, `av*.dll`, `sw*.dll` files next to `camawesome.exe` (and the `qml` and `plugins` folders Qt uses). Replacing them with compatible builds of the same major versions is allowed and supported.

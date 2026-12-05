@@ -303,14 +303,27 @@ ApplicationWindow {
                 onAccepted: if (missingBanner.item !== null) project.relinkUrl(missingBanner.item.id, selectedFile)
             }
         }
-        TabBar {
-            id: tabs
+        RowLayout {
             width: parent.width
-            currentIndex: window.initialFiles.length > 0 ? 1 : 0
-            TabButton { text: qsTr("Record") }
-            TabButton { text: qsTr("Preview") }
+            spacing: 0
+            TabBar {
+                id: tabs
+                Layout.fillWidth: true
+                currentIndex: window.initialFiles.length > 0 ? 1 : 0
+                TabButton { text: qsTr("Record") }
+                TabButton { text: qsTr("Preview") }
+            }
+            ToolButton {
+                objectName: "aboutButton"
+                text: qsTr("About")
+                onClicked: aboutDialog.open()
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Version, copyright and licenses")
+            }
         }
     }
+
+    AboutDialog { id: aboutDialog }
 
     StackLayout {
         anchors.fill: parent
