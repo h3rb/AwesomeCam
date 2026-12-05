@@ -620,6 +620,44 @@ TEST_CASE("zooms live on one zoom track and are edited like clips", "[core][time
     CHECK(Project::fromJson(saved).toJson() == saved);
 }
 
+TEST_CASE("a video clip's sound can go on an audio track of its own", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "talk.mp4"}, {"duration", 20.0}, {"audio", true}})["id"].get<std::string>();
+    const auto silent = bus.execute("media.add", {{"path", "screen.mp4"}, {"duration", 20.0}})["id"].get<std::string>();
+    const auto video = bus.execute("track.add", {{"name", "Talk"}})["id"].get<std::string>();
+    const auto c = bus.execute("clip.add", {{"track", video}, {"media", m}, {"start", 1.0}, {"in", 2.0}, {"duration", 5.0}})["id"].get<std::string>();
+    bus.execute("clip.set-audio", {{"clip", c}, {"volume", 1.5}, {"fadeIn", 0.5}});
+
+    const Json r = bus.execute("clip.separate-audio", {{"clip", c}});
+    CHECK(bus.undoLabel() == "Separate audio");
+    REQUIRE(p.tracks.size() == 2);
+    CHECK(p.tracks[1].kind == "audio");
+    CHECK(p.tracks[1].name == "Talk sound");
+    const Clip& sound = p.tracks[1].clips.at(0);
+    CHECK(sound.id == r["clip"].get<std::string>());
+    CHECK(sound.start == 1'000'000);
+    CHECK(sound.in == 2'000'000);
+    CHECK(sound.volume == 1.5);
+    CHECK(sound.fadeIn == 500'000);
+    CHECK(p.tracks[0].clips[0].volume == 0);
+    CHECK(failure(bus, "clip.separate-audio", {{"clip", c}}).find("silent") != std::string::npos);
+
+    // A second one goes on the same audio track when it is free there.
+    const auto later = bus.execute("clip.add", {{"track", video}, {"media", m}, {"start", 8.0}, {"duration", 2.0}})["id"].get<std::string>();
+    bus.execute("clip.separate-audio", {{"clip", later}});
+    CHECK(p.tracks.size() == 2);
+    CHECK(p.tracks[1].clips.size() == 2);
+
+    const auto quiet = bus.execute("clip.add", {{"track", video}, {"media", silent}, {"start", 12.0}, {"duration", 2.0}})["id"].get<std::string>();
+    CHECK(failure(bus, "clip.separate-audio", {{"clip", quiet}}).find("no sound") != std::string::npos);
+    for (int i = 0; i < 4; ++i) bus.undo(); // the silent clip, the second separation and its clip, the first
+    CHECK(p.tracks.size() == 1);
+    CHECK(p.tracks[0].clips[0].volume == 1.5);
+}
+
 TEST_CASE("a recording's cursor settings are saved in its clip and kept by a split", "[core][timeline][cursor]")
 {
     Project p;
