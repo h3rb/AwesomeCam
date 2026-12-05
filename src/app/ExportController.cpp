@@ -79,6 +79,8 @@ std::vector<render::ExportClip> ExportController::clipsOf(const core::Project& p
                 e.transitionInNs = tr->second.in.duration * kNsPerUs;
                 e.extendNs = tr->second.extend * kNsPerUs;
                 e.transitionOut = tr->second.outType;
+                e.exitType = tr->second.exit.type;
+                e.exitNs = tr->second.exit.duration * kNsPerUs;
             }
             // The cursor its recording saved beside the video, drawn by us (recordings leave it out).
             if (e.video) {

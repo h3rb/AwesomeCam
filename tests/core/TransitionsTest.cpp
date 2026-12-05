@@ -76,3 +76,41 @@ TEST_CASE("transition looks run from the outgoing clip to the incoming one", "[c
     CHECK(clipLookAt(100, 400, "", 0, 50, "push", 525)->dx == Catch::Approx(-0.5));
     CHECK_FALSE(clipLookAt(100, 400, "", 0, 50, "push", 550).has_value());
 }
+
+TEST_CASE("a clip can go out at its end, unless the next clip comes in", "[core][transitions]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "take.mkv"}, {"duration", 10.0}, {"video", true}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {})["id"].get<std::string>();
+    const std::string a = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 0.0}, {"duration", 4.0}})["id"].get<std::string>();
+    const std::string b = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 4.0}, {"in", 5.0}, {"duration", 4.0}})["id"].get<std::string>();
+
+    bus.execute("clip.set-transition", {{"clip", a}, {"type", "fade"}, {"duration", 1.0}, {"at", "end"}});
+    bus.execute("clip.set-transition", {{"clip", b}, {"type", "slide"}, {"duration", 2.0}, {"at", "end"}});
+    auto tr = clipTransitions(p);
+    CHECK(tr[a].exit.type == "dissolve"); // a fade to nothing fades over its whole length
+    CHECK(tr[b].exit.type == "slide");
+    CHECK(tr[b].exit.duration == 2'000'000);
+
+    // b's transition in takes the place of a's way out.
+    bus.execute("clip.set-transition", {{"clip", b}, {"type", "dissolve"}});
+    tr = clipTransitions(p);
+    CHECK(tr[a].exit.type.empty());
+    CHECK(tr[a].outType == "dissolve");
+    bus.undo();
+
+    // A split keeps the way out on the right half.
+    bus.execute("clip.split", {{"clip", b}, {"at", 6.0}});
+    tr = clipTransitions(p);
+    CHECK(tr.count(b) == 0);
+    CHECK(tr[p.tracks[0].clips[2].id].exit.type == "slide");
+    bus.undo();
+
+    // Its look: the way in, backwards, and to the left.
+    CHECK(clipLookAt(0, 400, "", 0, 0, "", 350, "dissolve", 100)->opacity == Catch::Approx(0.5));
+    CHECK(clipLookAt(0, 400, "", 0, 0, "", 299, "dissolve", 100)->opacity == 1.0);
+    CHECK(clipLookAt(0, 400, "", 0, 0, "", 399, "slide", 100)->dx < -0.9);
+    CHECK(clipLookAt(0, 400, "", 0, 0, "", 350, "fade", 100)->opacity == Catch::Approx(0.0));
+}

@@ -178,6 +178,8 @@ private:
         std::int64_t transitionInNs = 0;
         std::int64_t extendNs = 0;
         std::string transitionOut;
+        std::string exitType;
+        std::int64_t exitNs = 0;
         [[nodiscard]] std::int64_t endNs() const { return startNs + durationNs; }
     };
     void openSources(bool reuse);
