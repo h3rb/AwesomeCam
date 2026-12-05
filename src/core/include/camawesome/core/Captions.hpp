@@ -30,7 +30,7 @@ struct Caption {
     Micros start = 0;
     Micros end = 0;
     std::string text; // lines separated by \n
-    std::vector<CaptionWord> words; // in order; empty when the timing of each word is not known
+    std::vector<CaptionWord> words{}; // in order; empty when the timing of each word is not known
 };
 
 // A caption clip's words, timed on the timeline. They are kept in params.words as [start, end, text], in

@@ -31,7 +31,7 @@ struct Segment {
     core::Micros start = 0;
     core::Micros end = 0;
     std::string text;
-    std::vector<core::CaptionWord> words; // each word's own time, when the recogniser gives them
+    std::vector<core::CaptionWord> words{}; // each word's own time, when the recogniser gives them
 };
 
 [[nodiscard]] bool available();
