@@ -6,6 +6,7 @@
 
 #include "camawesome/core/AutoZoom.hpp"
 #include "camawesome/core/Cursor.hpp"
+#include "camawesome/core/Transitions.hpp"
 #include "camawesome/media/AudioReader.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
 
@@ -507,18 +508,26 @@ void ProjectController::discardRecovery(const QString& journal)
 QVariantList ProjectController::clips() const
 {
     QVariantList out;
+    const auto transitions = core::clipTransitions(project_);
     for (std::size_t t = 0; t < project_.tracks.size(); ++t) {
         const auto& track = project_.tracks[t];
         if (track.kind != "video") continue;
         for (const auto& c : track.clips) {
             const core::Media* m = project_.findMedia(c.media);
             if (m == nullptr || !m->video) continue;
-            out.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(c.id)},
-                                   {QStringLiteral("path"), QString::fromStdString(m->path)},
-                                   {QStringLiteral("track"), static_cast<int>(t)},
-                                   {QStringLiteral("start"), seconds(c.start)},
-                                   {QStringLiteral("in"), seconds(c.in)},
-                                   {QStringLiteral("duration"), seconds(c.duration)}});
+            QVariantMap clip{{QStringLiteral("id"), QString::fromStdString(c.id)},
+                             {QStringLiteral("path"), QString::fromStdString(m->path)},
+                             {QStringLiteral("track"), static_cast<int>(t)},
+                             {QStringLiteral("start"), seconds(c.start)},
+                             {QStringLiteral("in"), seconds(c.in)},
+                             {QStringLiteral("duration"), seconds(c.duration)}};
+            if (const auto tr = transitions.find(c.id); tr != transitions.end()) {
+                clip.insert(QStringLiteral("transition"), QString::fromStdString(tr->second.in.type));
+                clip.insert(QStringLiteral("transitionDuration"), seconds(tr->second.in.duration));
+                clip.insert(QStringLiteral("extend"), seconds(tr->second.extend));
+                clip.insert(QStringLiteral("transitionOut"), QString::fromStdString(tr->second.outType));
+            }
+            out.append(clip);
         }
     }
     return out;

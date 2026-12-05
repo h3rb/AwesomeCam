@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ExportController.hpp"
 
+#include "camawesome/core/Transitions.hpp"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -40,6 +42,7 @@ QString ExportController::pluginsDir()
 std::vector<render::ExportClip> ExportController::clipsOf(const core::Project& project)
 {
     std::vector<render::ExportClip> out;
+    const auto transitions = core::clipTransitions(project);
     for (std::size_t t = 0; t < project.tracks.size(); ++t) {
         const auto& track = project.tracks[t];
         for (const auto& c : track.clips) {
@@ -70,6 +73,12 @@ std::vector<render::ExportClip> ExportController::clipsOf(const core::Project& p
             e.volume = c.volume;
             e.fadeInNs = c.fadeIn * kNsPerUs;
             e.fadeOutNs = c.fadeOut * kNsPerUs;
+            if (const auto tr = transitions.find(c.id); tr != transitions.end() && e.video) {
+                e.transitionIn = tr->second.in.type;
+                e.transitionInNs = tr->second.in.duration * kNsPerUs;
+                e.extendNs = tr->second.extend * kNsPerUs;
+                e.transitionOut = tr->second.outType;
+            }
             // The cursor its recording saved beside the video, drawn by us (recordings leave it out).
             if (e.video) {
                 const QString log = ProjectController::inputLogFor(QString::fromStdString(m->path));
