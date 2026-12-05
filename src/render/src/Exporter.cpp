@@ -6,6 +6,7 @@
 #include "camawesome/media/AudioMixer.hpp"
 #include "camawesome/media/AudioReader.hpp"
 #include "camawesome/media/FrameSource.hpp"
+#include "camawesome/media/GifWriter.hpp"
 #include "camawesome/media/Recording.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
 #include "camawesome/render/Accumulator.hpp"
@@ -20,9 +21,12 @@
 #include "camawesome/plugins/LookShapes.hpp"
 #include "camawesome/plugins/Plugin.hpp"
 
+#include <QImage>
+#include <QString>
 #include <rhi/qrhi.h>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -90,6 +94,11 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     if (options.width < 16 || options.height < 16 || options.fps < 1 || options.fps > 240) {
         throw std::runtime_error("bad export size or frame rate");
     }
+    // What the file's extension asks for: a video, an animated GIF, or one picture (the frame at fromNs).
+    std::string extension = std::filesystem::path(std::u8string(options.path.begin(), options.path.end())).extension().string();
+    for (char& ch : extension) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    const bool gif = extension == ".gif";
+    const bool still = extension == ".png" || extension == ".jpg" || extension == ".jpeg";
     std::int64_t endNs = options.toNs;
     if (endNs < 0) {
         endNs = 0;
@@ -97,7 +106,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     }
     const std::int64_t spanNs = endNs - options.fromNs;
     if (spanNs <= 0) throw std::runtime_error("nothing to export: the timeline is empty");
-    const std::int64_t totalFrames = std::max<std::int64_t>(1, (spanNs * options.fps + 999'999'999) / 1'000'000'000);
+    const std::int64_t totalFrames = still ? 1 : std::max<std::int64_t>(1, (spanNs * options.fps + 999'999'999) / 1'000'000'000);
     const int width = options.width & ~1;
     const int height = options.height & ~1;
     const auto wallStart = std::chrono::steady_clock::now();
@@ -175,7 +184,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             continue;
         }
         if (c.video) videoClips.push_back(i);
-        if (c.audio && options.audio) audioClips.push_back(i);
+        if (c.audio && options.audio && !gif && !still) audioClips.push_back(i); // pictures have no sound
     }
     // Recorded cursors, one parsed log per file. A log that cannot be read leaves its clip without one.
     std::map<std::string, std::shared_ptr<const core::CursorPath>> cursorPaths;
@@ -215,29 +224,37 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     // Lower tracks first, so higher tracks draw on top, as in the preview.
     std::stable_sort(videoClips.begin(), videoClips.end(), [&](std::size_t a, std::size_t b) { return clips[a].track < clips[b].track; });
 
-    auto recording = media::createRecording(options.path);
-    media::EncoderOptions eo;
-    eo.width = width;
-    eo.height = height;
-    eo.fps = options.fps;
-    eo.codec = options.codec;
-    eo.encoder = options.encoder;
-    eo.bitrate = options.bitrate;
-    eo.title = "Video";
-    eo.offline = true;
-    media::VideoEncoder& video = recording->addVideo(eo, device.get());
+    // A video goes to the hardware encoder; a GIF or a picture is read back from the GPU and written here.
+    std::unique_ptr<media::Recording> recording;
+    std::unique_ptr<media::GifWriter> gifWriter;
+    if (gif) gifWriter = media::GifWriter::open(options.path, width, height, options.fps);
+    if (!gif && !still) recording = media::createRecording(options.path);
+    if (!gif && !still && recording == nullptr) throw std::runtime_error("this build cannot write video files");
+    media::VideoEncoder* video = nullptr;
     media::AudioTrackEncoder* audio = nullptr;
-    if (!audioClips.empty()) {
-        media::AudioTrackOptions ao;
-        ao.title = "Mix";
-        ao.codec = "aac";
-        ao.sampleRate = kRate;
-        ao.channels = kChannels;
-        ao.driftCorrection = false;
-        ao.offline = true;
-        audio = &recording->addAudio(ao, capture::AudioFormat{kRate, kChannels}, false);
+    if (recording != nullptr) {
+        media::EncoderOptions eo;
+        eo.width = width;
+        eo.height = height;
+        eo.fps = options.fps;
+        eo.codec = options.codec;
+        eo.encoder = options.encoder;
+        eo.bitrate = options.bitrate;
+        eo.title = "Video";
+        eo.offline = true;
+        video = &recording->addVideo(eo, device.get());
+        if (!audioClips.empty()) {
+            media::AudioTrackOptions ao;
+            ao.title = "Mix";
+            ao.codec = "aac";
+            ao.sampleRate = kRate;
+            ao.channels = kChannels;
+            ao.driftCorrection = false;
+            ao.offline = true;
+            audio = &recording->addAudio(ao, capture::AudioFormat{kRate, kChannels}, false);
+        }
+        recording->start(0);
     }
-    recording->start(0);
 
     std::map<std::size_t, VideoState> videoStates;
     std::vector<Layer> layers;
@@ -382,8 +399,37 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             accumulator->add(cb, 1.0f / static_cast<float>(moments), moment == 0);
             if (moment == moments - 1) accumulator->resolve(cb, target.get());
         }
-        rhi->endOffscreenFrame();
+        QRhiReadbackResult readback;
+        if (moment == moments - 1 && video == nullptr) {
+            QRhiResourceUpdateBatch* rb = rhi->nextResourceUpdateBatch();
+            rb->readBackTexture(QRhiReadbackDescription(texture.get()), &readback);
+            cb->resourceUpdate(rb);
+        }
+        rhi->endOffscreenFrame(); // waits for the GPU, so the read-back is complete
         if (moment != moments - 1) continue; // more moments of this frame to add
+
+        if (video == nullptr) {
+            const auto* bgra = reinterpret_cast<const std::uint8_t*>(readback.data.constData());
+            const int stride = readback.pixelSize.width() * 4;
+            if (readback.data.size() < static_cast<qsizetype>(stride) * height) throw std::runtime_error("the GPU returned no picture");
+            if (gifWriter != nullptr) {
+                gifWriter->write(bgra, stride);
+            } else {
+                // BGRA in memory is QImage's ARGB32 on little-endian machines (every Windows one).
+                const QImage picture(bgra, width, height, stride, QImage::Format_ARGB32);
+                if (!picture.convertToFormat(QImage::Format_RGB32).save(QString::fromStdString(options.path)))
+                    throw std::runtime_error("cannot write " + options.path);
+            }
+            ++written;
+            if (progress) {
+                ExportProgress pr;
+                pr.frames = written;
+                pr.totalFrames = totalFrames;
+                pr.elapsedS = std::chrono::duration<double>(std::chrono::steady_clock::now() - wallStart).count();
+                progress(pr);
+            }
+            continue;
+        }
 
         capture::VideoFrame vf;
         vf.timestampNs = frameNs;
@@ -393,7 +439,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
         vf.kind = capture::NativeKind::D3D11Texture;
         vf.texture = reinterpret_cast<void*>(texture->nativeTexture().object);
         vf.crop = capture::Rect{0, 0, width, height};
-        if (!video.submit(vf)) throw std::runtime_error("the encoder refused frame " + std::to_string(k));
+        if (!video->submit(vf)) throw std::runtime_error("the encoder refused frame " + std::to_string(k));
         ++written;
 
         // Sound for the same span, sample-exact so frames and samples never drift apart.
@@ -421,10 +467,18 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
         }
     }
 
-    result.encoder = video.stats().encoderName;
     const std::int64_t endFileNs = written * 1'000'000'000 / options.fps;
-    recording->finish(endFileNs);
-    recording.reset();
+    if (video != nullptr) {
+        result.encoder = video->stats().encoderName;
+        recording->finish(endFileNs);
+        recording.reset();
+    } else if (gifWriter != nullptr) {
+        result.encoder = "gif";
+        gifWriter->finish();
+        gifWriter.reset();
+    } else {
+        result.encoder = extension.substr(1);
+    }
     // The compositor's GPU resources go before the device they live on.
     accumulator.reset();
     shapeRenderer.reset();

@@ -115,7 +115,7 @@ int main(int argc, char* argv[])
                                                         "camawesome-agent; see camawesome-cli call)."));
     parser.addOption(agentOption);
     const QCommandLineOption exportOption(QStringLiteral("export"),
-                                          QStringLiteral("Render the timeline to <file> (.mp4 or .mkv) without opening a window, "
+                                          QStringLiteral("Render the timeline to <file> (.mp4 or .mkv, .gif, or .png for one frame) without opening a window, "
                                                          "then exit. The timeline is the project (.camawesome) or the video "
                                                          "files given, one per track."),
                                           QStringLiteral("file"));
