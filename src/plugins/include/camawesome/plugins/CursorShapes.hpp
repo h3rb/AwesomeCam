@@ -5,6 +5,7 @@
 #include "camawesome/core/Cursor.hpp"
 #include "camawesome/plugins/Shape.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -16,11 +17,25 @@ namespace camawesome::plugins {
 // so a picture-in-picture recording's cursor stays on it.
 inline void appendCursorShapes(std::vector<Shape>& out, const core::CursorState& cursor,
                                const std::vector<core::ClickRing>& rings, const core::CursorStyle& style,
-                               float layerX = 0, float layerY = 0, float layerW = 1920, float layerH = 1080)
+                               float layerX = 0, float layerY = 0, float layerW = 1920, float layerH = 1080,
+                               double aspect = 16.0 / 9.0)
 {
+    // The recording sits in its layer at its own shape (render::fitAspect), centred: map into that part.
+    const float k = static_cast<float>(std::max(layerW / core::kCanvasWidth, layerH / core::kCanvasHeight) * style.scale);
+    if (aspect > 0 && layerW > 0 && layerH > 0) {
+        const double own = static_cast<double>(layerW) / layerH;
+        if (aspect > own) {
+            const auto h = static_cast<float>(layerW / aspect);
+            layerY += (layerH - h) / 2;
+            layerH = h;
+        } else if (aspect < own) {
+            const auto w = static_cast<float>(layerH * aspect);
+            layerX += (layerW - w) / 2;
+            layerW = w;
+        }
+    }
     const auto mapX = [&](double x) { return static_cast<float>(layerX + x / core::kCanvasWidth * layerW); };
     const auto mapY = [&](double y) { return static_cast<float>(layerY + y / core::kCanvasHeight * layerH); };
-    const float k = static_cast<float>(layerW / core::kCanvasWidth * style.scale);
 
     if (style.highlight && cursor.visible) {
         // Centred a little below and right of the tip, so the arrow sits in the middle of it.
