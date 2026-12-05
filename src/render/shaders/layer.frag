@@ -9,6 +9,7 @@ layout(std140, binding = 0) uniform Layer {
     mat4 mvp;
     vec4 params;
     vec4 shape;
+    vec4 mask;
 } layer;
 
 layout(binding = 1) uniform sampler2D texY;
@@ -17,8 +18,18 @@ layout(binding = 3) uniform sampler2D texV;
 
 void main()
 {
-    float y = texture(texY, uv).r;
-    vec2 c = layer.params.y > 0.5 ? texture(texU, uv).rg : vec2(texture(texU, uv).r, texture(texV, uv).r);
+    // A blur region: only inside the mask, in blocks.
+    if (layer.mask.z > 0.0) {
+        if (uv.x < layer.mask.x || uv.y < layer.mask.y || uv.x > layer.mask.x + layer.mask.z || uv.y > layer.mask.y + layer.mask.w)
+            discard;
+    }
+    vec2 st = uv;
+    if (layer.shape.w > 0.0) {
+        vec2 cells = max(layer.shape.yz / layer.shape.w, vec2(1.0));
+        st = (floor(uv * cells) + 0.5) / cells;
+    }
+    float y = texture(texY, st).r;
+    vec2 c = layer.params.y > 0.5 ? texture(texU, st).rg : vec2(texture(texU, st).r, texture(texV, st).r);
     if (layer.params.z > 0.5) {
         c -= vec2(128.0 / 255.0);
     } else {
