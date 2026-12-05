@@ -103,7 +103,12 @@ public:
             // A clip off the playhead draws nothing; its source waits on its first (or last) frame.
             if (!item->showing(i, t)) continue;
             const std::int64_t st = item->sourceTime(i, t);
-            render::Layer l = render::placeTrack(static_cast<std::size_t>(item->placements_[i].track), canvas, origin);
+            const auto& place = item->placements_[i];
+            render::Layer l = render::placeTrack(static_cast<std::size_t>(place.track), canvas, origin);
+            if (const auto look = core::clipLookAt(place.startNs, place.durationNs, place.transitionIn, place.transitionInNs,
+                                                   place.extendNs, place.transitionOut, t)) {
+                render::applyTransition(l, *look, canvas);
+            }
             l.frame = item->tracks_[i]->frameAt(st);
             const bool current = l.frame != nullptr && media::covers(*l.frame, st);
             allCover = allCover && current;
@@ -408,13 +413,14 @@ void PreviewItem::setClips(const QVariantList& clips)
 std::int64_t PreviewItem::sourceTime(std::size_t i, std::int64_t t) const
 {
     const Placement& p = placements_[i];
-    return std::clamp(t - p.startNs, std::int64_t{0}, std::max<std::int64_t>(p.durationNs - 1, 0)) + p.inNs;
+    // Past its end only while the next clip's transition shows it.
+    return std::clamp(t - p.startNs, std::int64_t{0}, std::max<std::int64_t>(p.durationNs + p.extendNs - 1, 0)) + p.inNs;
 }
 
 bool PreviewItem::showing(std::size_t i, std::int64_t t) const
 {
     const Placement& p = placements_[i];
-    return t >= p.startNs && t < p.endNs();
+    return t >= p.startNs && t < p.endNs() + p.extendNs;
 }
 
 void PreviewItem::setHardware(const QString& hw)
@@ -444,6 +450,10 @@ void PreviewItem::openSources(bool reuse)
         w.place.startNs = toNsSeconds(c.value(QStringLiteral("start")));
         w.place.inNs = toNsSeconds(c.value(QStringLiteral("in")));
         w.place.durationNs = toNsSeconds(c.value(QStringLiteral("duration")));
+        w.place.transitionIn = c.value(QStringLiteral("transition")).toString().toStdString();
+        w.place.transitionInNs = toNsSeconds(c.value(QStringLiteral("transitionDuration")));
+        w.place.extendNs = toNsSeconds(c.value(QStringLiteral("extend")));
+        w.place.transitionOut = c.value(QStringLiteral("transitionOut")).toString().toStdString();
         wanted.push_back(std::move(w));
     }
     std::stable_sort(wanted.begin(), wanted.end(), [](const Wanted& a, const Wanted& b) { return a.place.track < b.place.track; });

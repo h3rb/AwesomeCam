@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "camawesome/core/Transitions.hpp"
 #include "camawesome/render/Compositor.hpp"
 
 #include <QPointF>
@@ -32,6 +33,15 @@ inline Layer placeTrack(std::size_t index, QSizeF canvas, QPointF origin = {})
     l.opacity = 0.85f;
     l.rotationDeg = index == 2 ? -4.0f : 0.0f;
     return l;
+}
+
+// A layer as a transition shows it at one moment: moved by whole canvases, scaled about its centre, faded.
+inline void applyTransition(Layer& l, const core::TransitionLook& look, QSizeF canvas)
+{
+    const QPointF centre = l.rect.center() + QPointF(look.dx * canvas.width(), look.dy * canvas.height());
+    const QSizeF size = l.rect.size() * look.scale;
+    l.rect = QRectF(centre.x() - size.width() / 2, centre.y() - size.height() / 2, size.width(), size.height());
+    l.opacity = static_cast<float>(l.opacity * look.opacity);
 }
 
 } // namespace camawesome::render
