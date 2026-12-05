@@ -107,7 +107,10 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
     // Each step runs on its own timer tick so the scene can lay out after the previous change.
     using Step = std::function<void()>;
     auto steps = std::make_shared<std::vector<Step>>();
-    steps->push_back([=] { check("two files, one per track", project->tracks().size() == 2); });
+    steps->push_back([=] {
+        check("two files, one per track", project->tracks().size() == 2);
+        check("never saved: title says Untitled *", w->title().startsWith(QStringLiteral("Untitled *")));
+    });
     steps->push_back([=] {
         preview->seek(10.0);
         click(w, strip->at(5.0, 0));

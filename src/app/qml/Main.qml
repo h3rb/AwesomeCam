@@ -31,7 +31,9 @@ ApplicationWindow {
         dark: "#101012"
         light: "#3a3a40"
     }
-    title: (project.filePath !== "" ? project.filePath.split("/").pop() + (project.modified ? " *" : "") + " - " : "")
+    // "name.camawesome * - CamAwesome 1.0": the star marks unsaved changes, also in a project never saved.
+    title: (project.filePath !== "" ? project.filePath.split("/").pop() + (project.modified ? " *" : "") + " - "
+                                    : project.modified ? qsTr("Untitled") + " * - " : "")
            + qsTr("CamAwesome %1").arg(appVersion) + (portableMode ? qsTr(" (portable)") : "")
 
     ProjectController {
