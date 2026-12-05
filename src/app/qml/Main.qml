@@ -342,6 +342,8 @@ ApplicationWindow {
             if (o.id === id) return o
         return null
     }
+    readonly property var selectedTitle: selectedAnnotation !== null && (selectedAnnotation.plugin === "title" || selectedAnnotation.plugin === "lower-third")
+                                         ? selectedAnnotation : null
     readonly property var selectedCallout: selectedAnnotation !== null && selectedAnnotation.plugin === "callout" ? selectedAnnotation : null
     // The selected clip when it is a zoom ({id, start, duration, scale, x, y, ease}), else null.
     readonly property var selectedZoom: {
@@ -469,6 +471,16 @@ ApplicationWindow {
     function addAnnotation(kind) {
         const r = project.run("annotation.add", { kind: kind, start: window.overlayStart(), duration: 3 })
         if (r !== undefined && r !== null) timeline.selectedClip = r.id
+    }
+    // A title card or lower third, 4 s long, with its first line ready to type over.
+    function addTitle(kind) {
+        const params = kind === "title" ? { text: qsTr("Title"), subtitle: "" } : { text: qsTr("Your name"), subtitle: qsTr("What you do") }
+        const r = project.run("annotation.add", { kind: kind, start: window.overlayStart(), duration: 4, params: params })
+        if (r !== undefined && r !== null) {
+            timeline.selectedClip = r.id
+            titleText.forceActiveFocus()
+            titleText.selectAll()
+        }
     }
     function addCallout() {
         const r = project.run("callout.add", { start: window.overlayStart(), duration: 3, text: qsTr("Note") })
@@ -773,6 +785,9 @@ ApplicationWindow {
                             MenuItem { text: qsTr("Highlight (H)"); onTriggered: window.addAnnotation("highlight") }
                             MenuItem { text: qsTr("Arrow (A)"); onTriggered: window.addAnnotation("arrow") }
                             MenuItem { text: qsTr("Blur (B)"); onTriggered: window.addAnnotation("blur") }
+                            MenuSeparator {}
+                            MenuItem { text: qsTr("Title"); onTriggered: window.addTitle("title") }
+                            MenuItem { text: qsTr("Lower third"); onTriggered: window.addTitle("lower-third") }
                         }
                     }
                     // The user's own plugins (plugins.install): add one at the playhead for 3 s, or add a plugin folder.
@@ -1140,6 +1155,34 @@ ApplicationWindow {
                             if (window.selectedCallout !== null && text !== (window.selectedCallout.params.text || ""))
                                 project.run("callout.set", { clip: window.selectedCallout.id, text: text })
                         }
+                    }
+                    // A title card's or lower third's two lines. Each finished edit is one undo step. Typed letters
+                    // go to the box, not to the single-key shortcuts (N, H, A...).
+                    TextField {
+                        id: titleText
+                        objectName: "titleText"
+                        readonly property var title: window.selectedTitle
+                        visible: title !== null
+                        Layout.preferredWidth: 220
+                        placeholderText: qsTr("Title")
+                        selectByMouse: true
+                        text: title !== null ? (title.params.text || "") : ""
+                        Keys.onShortcutOverride: event => event.accepted = event.text !== ""
+                        onEditingFinished: if (title !== null && text !== (title.params.text || ""))
+                                               project.run("annotation.set", { clip: title.id, params: { text: text } })
+                    }
+                    TextField {
+                        id: titleSub
+                        objectName: "titleSubtitle"
+                        readonly property var title: window.selectedTitle
+                        visible: title !== null
+                        Layout.preferredWidth: 220
+                        placeholderText: qsTr("Line under it")
+                        selectByMouse: true
+                        text: title !== null ? (title.params.subtitle || "") : ""
+                        Keys.onShortcutOverride: event => event.accepted = event.text !== ""
+                        onEditingFinished: if (title !== null && text !== (title.params.subtitle || ""))
+                                               project.run("annotation.set", { clip: title.id, params: { subtitle: text } })
                     }
                     // Keyframes: the selected video clip's picture at the playhead. Changing a value sets a keyframe
                     // there (one undo step); between keyframes the picture eases from one to the next.
@@ -1569,7 +1612,9 @@ ApplicationWindow {
                         step: { x: 960, y: 540 },
                         highlight: { x: 660, y: 340, w: 600, h: 400 },
                         arrow: { x: 700, y: 300, targetX: 960, targetY: 540 },
-                        blur: { x: 760, y: 390, w: 400, h: 300 }
+                        blur: { x: 760, y: 390, w: 400, h: 300 },
+                        title: { x: 960, y: 540 },
+                        "lower-third": { x: 96, y: 820 }
                     })
                     readonly property real canvasWidth: Math.min(preview.width, preview.height * 16 / 9)
                     readonly property real k: canvasWidth / 1920
