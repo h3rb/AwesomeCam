@@ -656,6 +656,49 @@ Json paramsOf(const Project& p, const Json& id)
 }
 } // namespace
 
+TEST_CASE("clip speed changes its length, moves the clips after it, and maps splits and trims", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 30.0}})["id"].get<std::string>();
+    const auto video = bus.execute("track.add", {{"name", "Screen"}})["id"].get<std::string>();
+    const auto c = bus.execute("clip.add", {{"track", video}, {"media", m}, {"start", 0.0}, {"in", 2.0}, {"duration", 10.0}})["id"].get<std::string>();
+    bus.execute("clip.add", {{"track", video}, {"media", m}, {"start", 12.0}, {"duration", 3.0}});
+
+    // Twice as fast: half as long, and the next clip keeps its 2 s gap.
+    bus.execute("clip.set-speed", {{"clip", c}, {"speed", 2.0}});
+    // A refused command puts the whole project back, so look the clips up each time.
+    const auto clips = [&p]() -> std::vector<Clip>& { return p.tracks[0].clips; };
+    CHECK(clips()[0].duration == 5'000'000);
+    CHECK(clips()[0].sourceEnd() == 12'000'000);
+    CHECK(clips()[1].start == 7'000'000);
+
+    // A split at 1 s on the timeline is 2 s into the media.
+    const Json halves = bus.execute("clip.split", {{"clip", c}, {"at", 1.0}});
+    REQUIRE(clips().size() == 3);
+    CHECK(clips()[1].in == 4'000'000);
+    CHECK(clips()[1].speed == 2.0);
+    CHECK(clips()[1].duration == 4'000'000);
+
+    // Trimming the right half's start by 1 s skips 2 s of media; its end can't pass the media's end.
+    bus.execute("clip.trim", {{"clip", halves["right"]}, {"edge", "start"}, {"to", 2.0}});
+    CHECK(clips()[1].in == 6'000'000);
+    CHECK(failure(bus, "clip.trim", {{"clip", halves["right"]}, {"edge", "end"}, {"to", 20.0}}).find("media ends at 14") != std::string::npos);
+
+    // Saved and read back; slower again, and refused on a plugin clip.
+    const Project loaded = Project::fromJson(p.toJson());
+    CHECK(loaded.tracks[0].clips[1].speed == 2.0);
+    bus.execute("clip.set-speed", {{"clip", halves["right"]}, {"speed", 0.5}});
+    CHECK(clips()[1].duration == 12'000'000);
+    CHECK(clips()[2].start == 16'000'000);
+    const auto caption = bus.execute("caption.add", {{"start", 0.0}, {"text", "hi"}})["id"].get<std::string>();
+    CHECK(failure(bus, "clip.set-speed", {{"clip", caption}, {"speed", 2.0}}).find("not a media clip") != std::string::npos);
+
+    while (bus.canUndo()) bus.undo();
+    CHECK(p.tracks.empty());
+}
+
 TEST_CASE("annotations: step numbers count up, params are checked against the kind", "[core][timeline]")
 {
     Project p;

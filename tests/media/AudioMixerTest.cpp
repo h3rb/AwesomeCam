@@ -106,3 +106,28 @@ TEST_CASE("the mixer seeks into the middle of a clip and skips files it cannot u
     CHECK(mixed(m, 1)[0] == Catch::Approx(0.15).margin(1e-6));
     CHECK(opened["missing"] == 1); // not tried again
 }
+
+TEST_CASE("the mixer plays a clip faster or slower", "[media][mixer]")
+{
+    // Twice as fast: each timeline sample is the average of the two file samples it covers.
+    MixClip fast{"a", 0, 0, 500'000'000};
+    fast.speed = 2.0;
+    AudioMixer m({fast}, kRate, 2, fakes());
+    m.seek(0);
+    auto out = mixed(m, 150);
+    CHECK(out[2 * 100] == Catch::Approx(0.1 * 200.5 / kRate).margin(1e-6));
+    out = mixed(m, 150); // carries on where it stopped
+    CHECK(out[2 * 50] == Catch::Approx(0.1 * 400.5 / kRate).margin(1e-6));
+    m.seek(250'000'000);
+    out = mixed(m, 10);
+    CHECK(out[0] == Catch::Approx(0.1 * 500.5 / kRate).margin(1e-6));
+
+    // Half as fast: between the two nearest file samples.
+    MixClip slow{"a", 0, 1'000'000'000, 2'000'000'000};
+    slow.speed = 0.5;
+    AudioMixer s({slow}, kRate, 2, fakes());
+    s.seek(0);
+    out = mixed(s, 200);
+    CHECK(out[2 * 101] == Catch::Approx(0.1 * (1000 + 50.5) / kRate).margin(1e-6));
+    CHECK(out[2 * 101 + 1] == out[2 * 101]);
+}

@@ -316,7 +316,7 @@ private:
         cursorShapes_.clear();
         for (const auto& c : item->cursorClips_) {
             if (!c.style.show || t < c.startNs || t >= c.startNs + c.durationNs) continue;
-            const core::Micros rt = (c.inNs + (t - c.startNs)) / 1000;
+            const core::Micros rt = (c.inNs + static_cast<std::int64_t>(static_cast<double>(t - c.startNs) * c.speed)) / 1000;
             render::Layer placed = render::placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), QSizeF(core::kCanvasWidth, core::kCanvasHeight));
             if (!c.keyframes.empty()) render::applyMotion(placed, core::motionAt(c.keyframes, rt), 1.0);
             const QRectF r = placed.rect;
@@ -453,6 +453,7 @@ void PreviewItem::setCursors(const QVariantList& cursors)
         c.startNs = ns(m.value(QStringLiteral("start")));
         c.inNs = ns(m.value(QStringLiteral("in")));
         c.durationNs = ns(m.value(QStringLiteral("duration")));
+        c.speed = m.value(QStringLiteral("speed"), 1.0).toDouble();
         c.style.show = m.value(QStringLiteral("show"), true).toBool();
         c.style.scale = m.value(QStringLiteral("scale"), 1.0).toDouble();
         c.style.smooth = m.value(QStringLiteral("smooth"), 0.0).toDouble();
@@ -504,7 +505,8 @@ std::int64_t PreviewItem::sourceTime(std::size_t i, std::int64_t t) const
 {
     const Placement& p = placements_[i];
     // Past its end only while the next clip's transition shows it.
-    return std::clamp(t - p.startNs, std::int64_t{0}, std::max<std::int64_t>(p.durationNs + p.extendNs - 1, 0)) + p.inNs;
+    const std::int64_t into = std::clamp(t - p.startNs, std::int64_t{0}, std::max<std::int64_t>(p.durationNs + p.extendNs - 1, 0));
+    return static_cast<std::int64_t>(static_cast<double>(into) * p.speed) + p.inNs;
 }
 
 bool PreviewItem::showing(std::size_t i, std::int64_t t) const
@@ -540,6 +542,7 @@ void PreviewItem::openSources(bool reuse)
         w.place.startNs = toNsSeconds(c.value(QStringLiteral("start")));
         w.place.inNs = toNsSeconds(c.value(QStringLiteral("in")));
         w.place.durationNs = toNsSeconds(c.value(QStringLiteral("duration")));
+        w.place.speed = c.value(QStringLiteral("speed"), 1.0).toDouble();
         w.place.transitionIn = c.value(QStringLiteral("transitionDrawn")).toString().toStdString();
         w.place.transitionInNs = toNsSeconds(c.value(QStringLiteral("transitionDuration")));
         w.place.extendNs = toNsSeconds(c.value(QStringLiteral("extend")));
@@ -694,6 +697,7 @@ void PreviewItem::setSounds(const QVariantList& sounds)
         c.startNs = ns(m.value(QStringLiteral("start")));
         c.inNs = ns(m.value(QStringLiteral("in")));
         c.durationNs = ns(m.value(QStringLiteral("duration")));
+        c.speed = m.value(QStringLiteral("speed"), 1.0).toDouble();
         c.volume = m.value(QStringLiteral("volume"), 1.0).toDouble();
         c.fadeInNs = ns(m.value(QStringLiteral("fadeIn")));
         c.fadeOutNs = ns(m.value(QStringLiteral("fadeOut")));
