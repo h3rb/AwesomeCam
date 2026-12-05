@@ -1,0 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The app icon, for Explorer, the Start menu and the taskbar (scripts/make-icon.py draws it). Qt adds the
+// version resource itself.
+IDI_ICON1 ICON "@PROJECT_SOURCE_DIR@/src/app/icon/camawesome.ico"
