@@ -6,7 +6,8 @@ Working notes, history, and decisions belong in the vault (`../2nd/`), not here.
 
 Sections:
 
-- `user/` – using CamAwesome (empty until there is something to use)
+- `user/` – using CamAwesome
+  - [getting-started.md](user/getting-started.md) – install, record, edit, export, save and recover
 - `dev/` – building, architecture, contributing
   - [building.md](dev/building.md) – toolchains and build commands
   - [standards.md](dev/standards.md) – ownership, documentation, versioning, changelog, signing, releases, updates
