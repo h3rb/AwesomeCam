@@ -42,7 +42,7 @@ inline std::vector<ZoomRegion> zoomRegions(const Project& p)
 {
     std::vector<ZoomRegion> out;
     for (const auto& t : p.tracks) {
-        if (t.kind != "zoom") continue;
+        if (t.kind != "zoom" || t.hidden) continue;
         for (const auto& c : t.clips) {
             if (c.plugin != "zoom") continue;
             ZoomRegion z;

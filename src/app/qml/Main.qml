@@ -1361,14 +1361,15 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 hardware: window.hardware
-                clips: project.clips
-                cursors: project.cursors
-                captions: project.captions
-                sounds: project.sounds
+                // Hidden tracks show nothing and muted ones are silent (track.set).
+                clips: project.clips.filter(c => !c.hidden)
+                cursors: project.cursors.filter(c => !c.hidden)
+                captions: project.captions.filter(c => !c.hidden)
+                sounds: project.sounds.filter(c => !c.muted)
                 project: project
-                overlays: project.overlays
+                overlays: project.overlays.filter(c => !c.hidden)
                 // A selected zoom is edited on the whole picture, with its frame drawn over it.
-                zooms: window.selectedZoom !== null ? [] : project.zooms
+                zooms: window.selectedZoom !== null ? [] : project.zooms.filter(c => !c.hidden)
 
                 // Handles for the selected callout: drag the box or the arrow's tip. Positions are in the
                 // 1920x1080 canvas, which the preview letterboxes into the item. Each drag is one callout.set.

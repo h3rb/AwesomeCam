@@ -627,6 +627,35 @@ TEST_CASE("annotations: step numbers count up, params are checked against the ki
     CHECK(failure(bus, "annotation.set", {{"clip", p.tracks[0].clips[0].id}, {"params", Json::object()}}).find("not an annotation") != std::string::npos);
 }
 
+TEST_CASE("a track can be renamed, hidden and muted, undoably, and keeps it when saved", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto t = bus.execute("track.add", {{"name", "Screen"}})["id"].get<std::string>();
+    bus.execute("track.set", {{"track", t}, {"hidden", true}});
+    bus.execute("track.set", {{"track", t}, {"muted", true}});
+    bus.execute("track.set", {{"track", t}, {"name", "Webcam"}});
+    CHECK(p.tracks[0].hidden);
+    CHECK(p.tracks[0].muted);
+    CHECK(p.tracks[0].name == "Webcam");
+    CHECK(bus.undoLabel() == "Rename track");
+
+    const Project back = Project::fromJson(p.toJson());
+    CHECK(back.tracks[0].hidden);
+    CHECK(back.tracks[0].muted);
+    bus.execute("track.add", {{"name", "Sound"}, {"kind", "audio"}});
+    CHECK_FALSE(p.toJson()["tracks"][1].contains("hidden")); // nothing written for an ordinary track
+    bus.undo();
+
+    bus.undo();
+    bus.undo();
+    CHECK(p.tracks[0].name == "Screen");
+    CHECK_FALSE(p.tracks[0].muted);
+    CHECK(p.tracks[0].hidden);
+    CHECK(failure(bus, "track.set", {{"track", "t99"}, {"hidden", true}}).find("no track") != std::string::npos);
+}
+
 TEST_CASE("a blur is an annotation with a rectangle and a block size", "[core][timeline]")
 {
     Project p;
