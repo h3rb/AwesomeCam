@@ -579,6 +579,8 @@ TEST_CASE("annotations: step numbers count up, params are checked against the ki
     const Json h = bus.execute("annotation.add", {{"kind", "highlight"}, {"start", 0.0}, {"duration", 2.0},
                                                   {"params", {{"x", 100.0}, {"y", 100.0}, {"w", 400.0}, {"h", 300.0}, {"dim", 0.7}}}});
     CHECK(h["track"] != one["track"]); // overlaps the first step in time, so it stacks on a new overlay track
+    CHECK(p.tracks[1].name == "Callouts");
+    CHECK(p.tracks[2].name == "Callouts 2"); // numbered, so the strip tells them apart
     bus.execute("annotation.set", {{"clip", h["id"]}, {"params", {{"w", 500.0}}}});
     CHECK(paramsOf(p, h["id"])["w"] == 500.0);
     CHECK(paramsOf(p, h["id"])["h"] == 300.0);
