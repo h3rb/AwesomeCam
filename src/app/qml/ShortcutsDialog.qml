@@ -27,6 +27,7 @@ Dialog {
             [qsTr("Ctrl+S"), qsTr("Save the project")],
             [qsTr("Ctrl+Shift+S"), qsTr("Save the project under another name")],
             [qsTr("Ctrl+I"), qsTr("Add media (video and sound files)")],
+            [qsTr("Ctrl+E"), qsTr("Export the timeline to a video file")],
             [qsTr("F1"), qsTr("Show this list")]
         ] },
         { name: qsTr("Playback"), keys: [
