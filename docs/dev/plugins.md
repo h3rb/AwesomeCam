@@ -16,6 +16,7 @@ plugins/callout/
 {
   "name": "Callout",
   "version": "0.1.0",
+  "api": 1,
   "permissions": [],
   "params": {
     "text": { "type": "string", "default": "Click here" },
@@ -40,6 +41,20 @@ function render(time, p) {
 - A call that throws, runs past its time budget, or returns anything but an array of known shapes fails on its own: the host logs it, draws nothing for that instance on that frame and carries on.
 
 The built-in plugins live in `src/plugins/builtin/` and are copied to `plugins/` next to the app at build and install time.
+
+## Plugin API 1 (frozen)
+
+`"api"` in the manifest names the plugin API the plugin was written for. Leaving it out means 1. The host runs `plugins::kPluginApi` (1 in Release 1) and refuses a plugin that asks for a newer API, with a message telling the user to update CamAwesome.
+
+API 1 is frozen as of Release 1. It covers:
+
+- **Files:** a folder holding `manifest.json` and `main.js`. Nothing else in the folder is read; installing a plugin copies only those two files.
+- **Manifest keys:** `name` (required), `version`, `api`, `description`, `permissions` (must be empty), and `params` (each a bare default or `{ "type", "default", "description" }`).
+- **The call:** a global `function render(time, params)`, plain script, returning an array of shapes. `time` and `params` are as described above.
+- **Shapes and their fields:** exactly the list above, on the 1920 × 1080 canvas.
+- **Limits:** the sandbox table below. Limits may be raised later but are not lowered within API 1.
+
+What later versions may do without raising the API: add shape types, add optional shape fields and manifest keys (an API 1 host ignores fields it does not know), and add host behaviour that a plugin has to opt into. Anything that would change what an existing API 1 plugin draws, or stop it loading, needs API 2, and a host that runs API 2 keeps running API 1 plugins.
 
 ## The sandbox
 

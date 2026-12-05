@@ -1,6 +1,7 @@
 {
   "name": "Step number",
   "version": "0.1.0",
+  "api": 1,
   "description": "A numbered circle for walking through steps. Pops in with a small bounce.",
   "permissions": [],
   "params": {
