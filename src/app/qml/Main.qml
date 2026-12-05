@@ -1474,4 +1474,7 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.Redo, "Ctrl+Y"]; onActivated: project.redo() }
     Shortcut { sequences: [StandardKey.Save]; onActivated: window.saveProject() }
     Shortcut { sequences: [StandardKey.Open]; onActivated: window.askOpen() }
+    Shortcut { sequences: [StandardKey.New]; onActivated: window.askNew() }
+    Shortcut { sequences: [StandardKey.SaveAs, "Ctrl+Shift+S"]; onActivated: saveDialog.open() }
+    Shortcut { sequences: ["Ctrl+I"]; onActivated: addDialog.open() }
 }

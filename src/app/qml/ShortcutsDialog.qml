@@ -22,8 +22,11 @@ Dialog {
             [qsTr("Ctrl+Shift+R"), qsTr("Start or stop recording (works even when CamAwesome is in the background)")],
             [qsTr("Ctrl+Z"), qsTr("Undo")],
             [qsTr("Ctrl+Y or Ctrl+Shift+Z"), qsTr("Redo")],
-            [qsTr("Ctrl+S"), qsTr("Save the project")],
+            [qsTr("Ctrl+N"), qsTr("New project")],
             [qsTr("Ctrl+O"), qsTr("Open a project")],
+            [qsTr("Ctrl+S"), qsTr("Save the project")],
+            [qsTr("Ctrl+Shift+S"), qsTr("Save the project under another name")],
+            [qsTr("Ctrl+I"), qsTr("Add media (video and sound files)")],
             [qsTr("F1"), qsTr("Show this list")]
         ] },
         { name: qsTr("Playback"), keys: [
