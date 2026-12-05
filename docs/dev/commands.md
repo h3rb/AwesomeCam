@@ -51,7 +51,7 @@ Tests: `tests/core/CommandBusTest.cpp`.
 | `clip.move` | `clip`, `start`, `track` (optional, to change track) | the clip |
 | `clip.trim` | `clip`, `edge` (`start` or `end`), `to` (timeline seconds) | the clip |
 | `clip.split` | `clip`, `at` | `{left, right}` |
-| `clip.delete` | `clip` | null |
+| `clip.delete` | `clip`, `ripple` (false: the clips after it on its track move earlier by its length) | `{moved}`: how many clips moved. In the app, Shift+Delete or Ctrl+Delete ripple-deletes the selected clip |
 | `caption.add` | `start`, `duration` (3), `text` | the caption, on the caption track (made when needed) |
 | `caption.set` | `clip`, `text` | the caption |
 | `captions.import` | `srt` (SubRip text) or `captions` (`[{start, end, text, words: [{start, end, text}]}]`, seconds, as a transcript gives them), `offset` (seconds, 0), `replace` (false) | `{added, skipped, track}`: one undo step; captions that land on an existing one are skipped |

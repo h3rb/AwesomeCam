@@ -39,6 +39,7 @@ Dialog {
         { name: qsTr("Timeline"), keys: [
             [qsTr("S"), qsTr("Split at the playhead (the selected clip, or every track when nothing is selected)")],
             [qsTr("Delete or Backspace"), qsTr("Delete the selected clip")],
+            [qsTr("Shift+Delete or Ctrl+Delete"), qsTr("Delete the selected clip and close the gap (ripple delete)")],
             [qsTr("Escape"), qsTr("Clear the selection")],
             [qsTr("= or Ctrl+="), qsTr("Zoom the timeline in")],
             [qsTr("- or Ctrl+-"), qsTr("Zoom the timeline out")],
