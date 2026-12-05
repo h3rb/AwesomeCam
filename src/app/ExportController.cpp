@@ -203,7 +203,7 @@ void ExportController::setProject(ProjectController* project)
                 }
                 const QDir to(QDir(userPluginsDir()).filePath(name));
                 if (!QDir().mkpath(to.absolutePath())) throw std::runtime_error("cannot create " + to.absolutePath().toStdString());
-                for (const QString file : {QStringLiteral("manifest.json"), QStringLiteral("main.js")}) {
+                for (const QString& file : {QStringLiteral("manifest.json"), QStringLiteral("main.js")}) {
                     QFile::remove(to.filePath(file));
                     if (!QFile::copy(from.filePath(file), to.filePath(file))) throw std::runtime_error("cannot copy " + file.toStdString());
                 }
