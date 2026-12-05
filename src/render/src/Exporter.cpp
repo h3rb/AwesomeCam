@@ -259,7 +259,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
                 s.done = true;
                 continue;
             }
-            const auto look = core::clipLookAt(c.startNs, c.durationNs, c.transitionIn, c.transitionInNs, c.extendNs, c.transitionOut, t);
+            const auto look = core::clipLookAt(c.startNs, c.durationNs, c.transitionIn, c.transitionInNs, c.extendNs, c.transitionOut, t, c.exitType, c.exitNs);
             if (!look) continue;
             Layer l = placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), QSizeF(width, height));
             applyTransition(l, *look, QSizeF(width, height));

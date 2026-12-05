@@ -522,10 +522,20 @@ QVariantList ProjectController::clips() const
                              {QStringLiteral("in"), seconds(c.in)},
                              {QStringLiteral("duration"), seconds(c.duration)}};
             if (const auto tr = transitions.find(c.id); tr != transitions.end()) {
-                clip.insert(QStringLiteral("transition"), QString::fromStdString(tr->second.in.type));
+                // As set (for the toolbar), and as drawn (a fade from nothing is drawn as a plain fade).
+                clip.insert(QStringLiteral("transition"), QString::fromStdString(core::transitionOf(c).type));
+                clip.insert(QStringLiteral("transitionDrawn"), QString::fromStdString(tr->second.in.type));
                 clip.insert(QStringLiteral("transitionDuration"), seconds(tr->second.in.duration));
                 clip.insert(QStringLiteral("extend"), seconds(tr->second.extend));
                 clip.insert(QStringLiteral("transitionOut"), QString::fromStdString(tr->second.outType));
+                clip.insert(QStringLiteral("exit"), QString::fromStdString(tr->second.exit.type));
+                clip.insert(QStringLiteral("exitDuration"), seconds(tr->second.exit.duration));
+            }
+            // What the clip asks for at its end, shown on the toolbar even while a touching next clip's
+            // transition takes its place.
+            if (const core::Transition own = core::transitionOf(c, "transitionOut"); !own.type.empty()) {
+                clip.insert(QStringLiteral("outSetting"), QString::fromStdString(own.type));
+                clip.insert(QStringLiteral("outSettingDuration"), seconds(own.duration));
             }
             out.append(clip);
         }
