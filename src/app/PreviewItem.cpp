@@ -114,7 +114,7 @@ public:
             const auto& place = item->placements_[i];
             render::Layer l = render::placeTrack(static_cast<std::size_t>(place.track), canvas, origin);
             if (const auto look = core::clipLookAt(place.startNs, place.durationNs, place.transitionIn, place.transitionInNs,
-                                                   place.extendNs, place.transitionOut, t)) {
+                                                   place.extendNs, place.transitionOut, t, place.exitType, place.exitNs)) {
                 render::applyTransition(l, *look, canvas);
             }
             l.frame = item->tracks_[i]->frameAt(st);
@@ -461,10 +461,12 @@ void PreviewItem::openSources(bool reuse)
         w.place.startNs = toNsSeconds(c.value(QStringLiteral("start")));
         w.place.inNs = toNsSeconds(c.value(QStringLiteral("in")));
         w.place.durationNs = toNsSeconds(c.value(QStringLiteral("duration")));
-        w.place.transitionIn = c.value(QStringLiteral("transition")).toString().toStdString();
+        w.place.transitionIn = c.value(QStringLiteral("transitionDrawn")).toString().toStdString();
         w.place.transitionInNs = toNsSeconds(c.value(QStringLiteral("transitionDuration")));
         w.place.extendNs = toNsSeconds(c.value(QStringLiteral("extend")));
         w.place.transitionOut = c.value(QStringLiteral("transitionOut")).toString().toStdString();
+        w.place.exitType = c.value(QStringLiteral("exit")).toString().toStdString();
+        w.place.exitNs = toNsSeconds(c.value(QStringLiteral("exitDuration")));
         wanted.push_back(std::move(w));
     }
     std::stable_sort(wanted.begin(), wanted.end(), [](const Wanted& a, const Wanted& b) { return a.place.track < b.place.track; });

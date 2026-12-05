@@ -17,6 +17,9 @@ namespace camawesome::core {
 // `duration`. When the clip touches the one before it on the same track, that clip keeps playing past its
 // end for as long (further into its file, or held on its last frame) and the two blend; otherwise the clip
 // comes in over whatever is below it. Kept in the clip's params as "transition": {type, duration (s)}.
+// A clip can also go out over its last `duration` ("transitionOut"): it leaves the way it would come in,
+// played backwards (and leftwards), to what is below it. That is how the last clip fades to black. A touching
+// next clip's transition in takes the place of this one.
 
 inline const std::vector<std::string>& transitionTypes()
 {
@@ -29,11 +32,12 @@ struct Transition {
     Micros duration = 0;
 };
 
-inline Transition transitionOf(const Clip& c)
+// The transition at a clip's start ("transition") or its end ("transitionOut").
+inline Transition transitionOf(const Clip& c, const char* key = "transition")
 {
     Transition t;
-    if (!c.params.is_object() || !c.params.contains("transition")) return t;
-    const Json& j = c.params["transition"];
+    if (!c.params.is_object() || !c.params.contains(key)) return t;
+    const Json& j = c.params[key];
     if (!j.is_object()) return t;
     t.type = j.value("type", std::string());
     if (std::find(transitionTypes().begin(), transitionTypes().end(), t.type) == transitionTypes().end()) return {};
@@ -81,6 +85,7 @@ inline TransitionLook transitionLook(const std::string& type, double progress, b
 // showing past its end for the next clip's (with that clip's type).
 struct ClipTransitions {
     Transition in;
+    Transition exit; // its own way out, when no touching next clip has a transition in
     Micros extend = 0;
     std::string outType;
 };
@@ -93,10 +98,20 @@ inline std::map<std::string, ClipTransitions> clipTransitions(const Project& p)
         if (track.kind != "video") continue;
         for (std::size_t i = 0; i < track.clips.size(); ++i) {
             const Clip& c = track.clips[i];
+            const Transition exit = transitionOf(c, "transitionOut");
+            const bool replaced = i + 1 < track.clips.size() && track.clips[i + 1].start == c.end() &&
+                                  !transitionOf(track.clips[i + 1]).type.empty();
+            // With nothing on the other side, a fade through black is a plain fade over its whole length.
+            const auto alone = [](Transition x) {
+                if (x.type == "fade") x.type = "dissolve";
+                return x;
+            };
+            if (!exit.type.empty() && !replaced) out[c.id].exit = alone(exit);
             const Transition t = transitionOf(c);
             if (t.type.empty()) continue;
-            out[c.id].in = t;
-            if (i > 0 && track.clips[i - 1].end() == c.start) {
+            const bool touching = i > 0 && track.clips[i - 1].end() == c.start;
+            out[c.id].in = touching ? t : alone(t);
+            if (touching) {
                 ClipTransitions& before = out[track.clips[i - 1].id];
                 before.extend = t.duration;
                 before.outType = t.type;
@@ -110,11 +125,18 @@ inline std::map<std::string, ClipTransitions> clipTransitions(const Project& p)
 // is not shown then.
 inline std::optional<TransitionLook> clipLookAt(std::int64_t start, std::int64_t duration, const std::string& inType,
                                                 std::int64_t inDuration, std::int64_t extend, const std::string& outType,
-                                                std::int64_t t)
+                                                std::int64_t t, const std::string& exitType = {}, std::int64_t exitDuration = 0)
 {
     const std::int64_t end = start + duration;
     if (t < start || t >= end + extend) return std::nullopt;
     if (t >= end) return transitionLook(outType, static_cast<double>(t - end) / static_cast<double>(extend), true);
+    if (extend == 0 && !exitType.empty() && exitDuration > 0 && t >= end - exitDuration) {
+        // Its way in, backwards, and leaving to the left where the way in came from the right.
+        TransitionLook l = transitionLook(exitType, static_cast<double>(end - t) / static_cast<double>(exitDuration), false);
+        l.dx = -l.dx;
+        l.dy = -l.dy;
+        return l;
+    }
     if (!inType.empty() && inDuration > 0 && t < start + inDuration) {
         return transitionLook(inType, static_cast<double>(t - start) / static_cast<double>(inDuration), false);
     }
