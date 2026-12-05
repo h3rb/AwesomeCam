@@ -51,7 +51,8 @@ Dialog {
             [qsTr("A"), qsTr("Arrow")],
             [qsTr("B"), qsTr("Blur")],
             [qsTr("Z"), qsTr("Zoom")],
-            [qsTr("T"), qsTr("Caption")]
+            [qsTr("T"), qsTr("Caption")],
+            [qsTr("Ctrl+M"), qsTr("Marker (Ctrl+Left / Ctrl+Right jump between markers)")]
         ] }
     ]
     readonly property int count: {

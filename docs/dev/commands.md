@@ -75,6 +75,9 @@ Tests: `tests/core/CommandBusTest.cpp`.
 | `overlay.add` | `plugin` (a plain name: letters, digits, `-`, `_`), `start`, `duration` (3), `track` (optional), `params` (passed to the plugin as they are) | the clip, plus `track`. Any plugin: a built-in one or one added with `plugins.install` |
 | `annotation.set` | `clip`, `params`: the ones to change; the rest stay | the clip |
 | `zoom.add` | `start`, `duration` (3), `scale` (2, 1 to 8), `x`, `y` (960, 540: the point zoomed on, canvas units), `ease` (0.4 s) | the clip, plus `track` |
+| `marker.add` | `at` (seconds), `label` ("") | `{id, at, label}`. Markers are named points in time, kept in time order and saved with the project. A `timeline.cut` moves them with the clips |
+| `marker.set` | `marker`, then `at` and/or `label` | `{id, at, label}` |
+| `marker.delete` | `marker` | null. In the app, Ctrl+M adds a marker at the playhead and Ctrl+Left / Ctrl+Right jump between them. On the ruler, click a marker's flag to go there, drag it to move it, double-click to rename it; right-click for Delete and "Copy markers as YouTube chapters" (`ProjectController::chaptersText`: one `m:ss Name` line each, starting at 0:00) |
 | `zoom.set` | `clip`, then any of `scale`, `x`, `y`, `ease` | the clip |
 | `clip.set-keyframe` | `clip` (a video clip), `at` (timeline seconds, inside the clip), any of `x`, `y` (canvas pixels the centre moves), `scale` (0.05 to 10), `opacity` (0 to 1), `rotation` (degrees), `ease` (`smooth`, `linear` or `hold`: how it goes on to the next keyframe) | the clip: a keyframe there is changed, else one is added with what the clip shows there now |
 | `clip.delete-keyframe` | `clip`, `at` (timeline seconds) or `all` | the clip |

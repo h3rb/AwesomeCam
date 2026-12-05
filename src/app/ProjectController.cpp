@@ -11,11 +11,13 @@
 #include "camawesome/media/AudioReader.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
 
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLockFile>
@@ -653,6 +655,44 @@ QVariantList ProjectController::cursors() const
 QVariantMap ProjectController::look() const
 {
     return QJsonDocument::fromJson(QByteArray::fromStdString(project_.look.dump())).object().toVariantMap();
+}
+
+QString ProjectController::chaptersText() const
+{
+    const auto stamp = [](core::Micros us) {
+        const qint64 total = us / 1'000'000;
+        const qint64 h = total / 3600;
+        const qint64 m = total / 60 % 60;
+        const qint64 s = total % 60;
+        return h > 0 ? QStringLiteral("%1:%2:%3").arg(h).arg(m, 2, 10, QLatin1Char('0')).arg(s, 2, 10, QLatin1Char('0'))
+                     : QStringLiteral("%1:%2").arg(m).arg(s, 2, 10, QLatin1Char('0'));
+    };
+    QStringList lines;
+    if (project_.markers.empty()) return {};
+    if (project_.markers.front().at >= 1'000'000) lines << QStringLiteral("0:00 ") + tr("Intro");
+    int n = 0;
+    for (const auto& k : project_.markers) {
+        ++n;
+        const QString name = k.label.empty() ? tr("Chapter %1").arg(n) : QString::fromStdString(k.label);
+        lines << stamp(lines.isEmpty() ? 0 : k.at) + QLatin1Char(' ') + name;
+    }
+    return lines.join(QLatin1Char('\n'));
+}
+
+void ProjectController::copyChapters() const
+{
+    if (QClipboard* clipboard = QGuiApplication::clipboard()) clipboard->setText(chaptersText());
+}
+
+QVariantList ProjectController::markers() const
+{
+    QVariantList out;
+    for (const auto& k : project_.markers) {
+        out.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(k.id)},
+                               {QStringLiteral("at"), seconds(k.at)},
+                               {QStringLiteral("label"), QString::fromStdString(k.label)}});
+    }
+    return out;
 }
 
 QVariantList ProjectController::captions() const
