@@ -4,6 +4,7 @@
 #include "GlobalShortcut.hpp"
 #include "PortableMode.hpp"
 #include "PreviewBench.hpp"
+#include "Thumbnails.hpp"
 #include "ProjectController.hpp"
 #include "AgentServer.hpp"
 #include "ExportController.hpp"
@@ -11,7 +12,6 @@
 #include "RecordTray.hpp"
 #include "RecorderController.hpp"
 #include "StripTest.hpp"
-#include "Thumbnails.hpp"
 #include "camawesome/core/BuildInfo.hpp"
 
 #include <QCommandLineParser>

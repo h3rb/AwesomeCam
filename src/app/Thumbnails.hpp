@@ -19,8 +19,8 @@ class VideoDecoder;
 namespace camawesome::app {
 
 // Small pictures of video files for the timeline strip: image://thumbnails/<file>@<milliseconds>, where
-// <file> is the percent-encoded path. Each is decoded on a worker thread (two at a time, so the preview's
-// decoders keep the machine) and QML's image cache keeps it.
+// <file> is the percent-encoded path. Each is the keyframe at or before that time, decoded in software on
+// one low-priority worker thread; QML's image cache keeps it.
 class Thumbnails : public QQuickAsyncImageProvider {
 public:
     Thumbnails();
