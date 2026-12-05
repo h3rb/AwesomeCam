@@ -50,6 +50,16 @@ public:
     // Timeline time of the next sample mix() writes.
     [[nodiscard]] std::int64_t positionNs() const;
 
+    // Ducking: the clips marked true (by their index in the list given to the constructor) are turned down
+    // to kDuckGain while the others are heard above kDuckThreshold, and come back up kDuckHoldSeconds after
+    // they go quiet. For music under a voice-over.
+    void setDucked(const std::vector<bool>& clips);
+    static constexpr double kDuckThreshold = 0.02;  // about -34 dBFS, summed over the clips not ducked
+    static constexpr double kDuckGain = 0.25;       // -12 dB
+    static constexpr double kDuckAttackSeconds = 0.05;
+    static constexpr double kDuckReleaseSeconds = 0.5;
+    static constexpr double kDuckHoldSeconds = 0.35;
+
 private:
     struct Source;
     void open(Source& s);
@@ -62,6 +72,9 @@ private:
     std::int64_t pos_ = 0; // in samples on the timeline
     Limiter limiter_;
     std::vector<float> part_;
+    std::vector<float> ducked_;     // this block's ducked clips, mixed apart
+    double duckGain_ = 1;           // what they are turned to now
+    std::int64_t duckHold_ = 0;     // samples to stay down after the others go quiet
 };
 
 } // namespace camawesome::media

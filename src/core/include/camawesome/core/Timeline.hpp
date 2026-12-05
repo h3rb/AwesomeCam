@@ -34,6 +34,8 @@ struct Clip {
     // A plugin clip (a callout) draws shapes instead of media. It lives on an "overlay" track.
     std::string plugin;
     Json params = Json::object();
+    // Sound: turned down while the clips not ducked are heard (music under a voice-over). Saved only when on.
+    bool duck = false;
     // Sound: a gain (1 is as recorded, 0 silent, up to 4) and fades from silence at the start and to silence
     // at the end. Saved only when changed.
     double volume = 1.0;

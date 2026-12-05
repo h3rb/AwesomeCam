@@ -247,6 +247,11 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
         mixClips.push_back({c.path, c.startNs, c.inNs, c.durationNs, c.volume, c.fadeInNs, c.fadeOutNs, c.denoise});
     }
     media::AudioMixer mixer(std::move(mixClips), kRate, kChannels);
+    {
+        std::vector<bool> ducked;
+        for (std::size_t i : audioClips) ducked.push_back(clips[i].duck);
+        mixer.setDucked(ducked);
+    }
     mixer.seek(options.fromNs);
     std::vector<float> mix;
     ExportResult result;
