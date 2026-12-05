@@ -10,12 +10,13 @@ FetchContent_Declare(Catch2
     FIND_PACKAGE_ARGS 3)
 FetchContent_MakeAvailable(Catch2)
 
-add_executable(camawesome_tests core/BuildInfoTest.cpp core/CommandBusTest.cpp core/TimelineTest.cpp core/ZoomTest.cpp core/AutoZoomTest.cpp core/CursorTest.cpp core/CaptionsTest.cpp core/TransitionsTest.cpp core/TranscribeTest.cpp core/JournalTest.cpp core/RpcTest.cpp capture/FrameStatsTest.cpp
+add_executable(camawesome_tests core/BuildInfoTest.cpp core/CommandBusTest.cpp core/TimelineTest.cpp core/ZoomTest.cpp core/AutoZoomTest.cpp core/CursorTest.cpp core/CaptionsTest.cpp core/TranscribeTest.cpp core/JournalTest.cpp core/RpcTest.cpp capture/FrameStatsTest.cpp
     media/AudioSyncTest.cpp media/FrameSourceTest.cpp media/LimiterTest.cpp plugins/PluginTest.cpp recorder/SessionTest.cpp)
 target_link_libraries(camawesome_tests PRIVATE CamAwesome::core CamAwesome::capture CamAwesome::media CamAwesome::plugins CamAwesome::transcribe CamAwesome::recorder
     Catch2::Catch2WithMain)
 target_compile_definitions(camawesome_tests PRIVATE CAMAWESOME_BUILTIN_PLUGINS="${CAMAWESOME_BUILTIN_PLUGINS}")
 camawesome_set_warnings(camawesome_tests)
+target_sources(camawesome_tests PRIVATE core/TransitionsTest.cpp)
 # Before test discovery, which runs the executable: on a fresh Windows build nothing else has put the
 # FFmpeg DLLs next to it yet.
 camawesome_copy_ffmpeg_dlls(camawesome_tests)
