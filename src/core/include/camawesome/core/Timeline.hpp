@@ -47,7 +47,7 @@ struct Clip {
     double speed = 1.0;
     [[nodiscard]] Micros end() const { return start + duration; }
     // How much media `timeline` microseconds of this clip show.
-    [[nodiscard]] Micros sourceSpan(Micros timeline) const { return std::llround(static_cast<double>(timeline) * speed); }
+    [[nodiscard]] Micros sourceSpan(Micros timeline) const { return static_cast<Micros>(std::llround(static_cast<double>(timeline) * speed)); }
     // The media time shown at timeline time t.
     [[nodiscard]] Micros sourceAt(Micros t) const { return in + sourceSpan(t - start); }
     // The end of the part of the media this clip shows.
