@@ -231,6 +231,7 @@ private:
     void stopSound();
     QVariantList sounds_;
     std::vector<media::MixClip> mixClips_;
+    std::int64_t soundEndNs_ = 0;       // where the last sound ends: playback runs at least that long
     std::shared_ptr<std::atomic<bool>> muted_ = std::make_shared<std::atomic<bool>>(false);
     std::unique_ptr<media::AudioOutput> audioOut_;
     std::int64_t audioLatencyNs_ = 0;   // the picture waits this long after play so the two line up

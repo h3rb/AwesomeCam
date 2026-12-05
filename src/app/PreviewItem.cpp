@@ -473,7 +473,7 @@ void PreviewItem::openSources(bool reuse)
     std::vector<Placement> oldPlaces = std::move(placements_);
     tracks_.clear();
     placements_.clear();
-    durationNs_ = 0;
+    durationNs_ = soundEndNs_;
     QStringList notes;
     for (Wanted& w : wanted) {
         if (tracks_.size() == kMaxSources) {
@@ -554,7 +554,7 @@ double PreviewItem::duration() const
 
 void PreviewItem::play()
 {
-    if (playing_ || tracks_.empty()) return;
+    if (playing_ || durationNs_ <= 0) return;
     const auto frameNs = static_cast<std::int64_t>(1e9 / frameRate());
     if (basePosNs_ >= durationNs_ - frameNs) basePosNs_ = 0;
     // Start in the middle of the current frame, so whole-refresh steps sample frames away from their edges.
@@ -616,6 +616,16 @@ void PreviewItem::setSounds(const QVariantList& sounds)
         c.fadeInNs = ns(m.value(QStringLiteral("fadeIn")));
         c.fadeOutNs = ns(m.value(QStringLiteral("fadeOut")));
         mixClips_.push_back(std::move(c));
+    }
+    // Sound past the last video clip plays too (over black): the timeline is as long as either.
+    soundEndNs_ = 0;
+    for (const auto& c : mixClips_) soundEndNs_ = std::max(soundEndNs_, c.startNs + c.durationNs);
+    std::int64_t videoEnd = 0;
+    for (const auto& p : placements_) videoEnd = std::max(videoEnd, p.endNs());
+    if (const std::int64_t total = std::max(videoEnd, soundEndNs_); total != durationNs_) {
+        durationNs_ = total;
+        if (!playing_ && basePosNs_ >= durationNs_) basePosNs_ = std::max<std::int64_t>(durationNs_ - 1, 0);
+        emit sourcesChanged();
     }
     // An edit while playing is heard from where the playhead is.
     if (playing_) startSound(playheadNs());

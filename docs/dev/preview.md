@@ -53,5 +53,5 @@ Playback plays the timeline's sound with the picture. `media::AudioMixer` mixes 
 
 - Frames go through system memory: about 745 MB/s of uploads for four 1080p60 tracks. Decoding into D3D11 textures and sampling them directly (zero copy) needs NV12 plane views that QRhi does not expose. That is the next step if 4K timelines need it.
 - 10-bit and 4:2:2/4:4:4 sources are converted to 8-bit 4:2:0 on the CPU.
-- Only clips that fall inside the video's length are heard. Sound past the last video clip is cut off when playback stops.
+- Playback runs to the end of the last video or sound clip, so music or a voice-over that runs past the video plays over black.
 - Opening a file partway through playback happens on the audio thread, so a slow disk can drop a few milliseconds there.
