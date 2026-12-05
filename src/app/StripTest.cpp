@@ -220,6 +220,19 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
         }
         check("undo everything, back to an empty project", undone == 11 && project->tracks().isEmpty());
     });
+    // About shows the licenses embedded in the build.
+    steps->push_back([=] {
+        QObject* about = rootObject->findChild<QObject*>(QStringLiteral("aboutDialog"));
+        if (about == nullptr) return;
+        QMetaObject::invokeMethod(about, "open");
+        QMetaObject::invokeMethod(about, "select", Q_ARG(QVariant, 3)); // LGPL-3.0
+    });
+    steps->push_back([=] {
+        QObject* about = rootObject->findChild<QObject*>(QStringLiteral("aboutDialog"));
+        const QString text = about != nullptr ? about->property("shownText").toString() : QString();
+        check("About shows the LGPL text", text.contains(QStringLiteral("GNU LESSER GENERAL PUBLIC LICENSE")));
+        if (about != nullptr) QMetaObject::invokeMethod(about, "close");
+    });
     steps->push_back([=] {
         std::printf("%s\n", *failures == 0 ? "strip test passed" : "strip test FAILED");
         std::fflush(stdout);
