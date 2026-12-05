@@ -4,6 +4,7 @@
 
 #include "camawesome/core/CommandBus.hpp"
 
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -24,7 +25,7 @@ struct Media {
 };
 
 // A stretch of one media file placed on a track: [start, start + duration) on the timeline shows
-// [in, in + duration) of the media.
+// [in, in + duration × speed) of the media.
 struct Clip {
     std::string id;
     std::string media;  // empty for a plugin clip
@@ -41,7 +42,16 @@ struct Clip {
     Micros fadeOut = 0;
     // Noise removal: 0 off, up to 1 (strongest). Saved only when on.
     double denoise = 0;
+    // Media clips: how fast the media plays, 2 being twice as fast (and half as long on the timeline).
+    // Saved only when not 1.
+    double speed = 1.0;
     [[nodiscard]] Micros end() const { return start + duration; }
+    // How much media `timeline` microseconds of this clip show.
+    [[nodiscard]] Micros sourceSpan(Micros timeline) const { return static_cast<Micros>(std::llround(static_cast<double>(timeline) * speed)); }
+    // The media time shown at timeline time t.
+    [[nodiscard]] Micros sourceAt(Micros t) const { return in + sourceSpan(t - start); }
+    // The end of the part of the media this clip shows.
+    [[nodiscard]] Micros sourceEnd() const { return in + sourceSpan(duration); }
 };
 
 // Clips on a track never overlap and are kept sorted by start. Track 0 is drawn at the back.
@@ -79,6 +89,9 @@ struct Project {
 
 // The shortest clip a trim or split may leave.
 constexpr Micros kMinClip = 1000;
+// The slowest and fastest a media clip plays (clip.set-speed).
+constexpr double kMinSpeed = 0.25;
+constexpr double kMaxSpeed = 16.0;
 
 // Registers the timeline commands on `bus`, all acting on `project` (which must outlive the bus):
 // media.add, track.add, clip.add, clip.move, clip.trim, clip.split, clip.delete, and the query project.get.

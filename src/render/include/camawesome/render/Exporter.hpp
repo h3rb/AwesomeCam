@@ -24,6 +24,12 @@ struct ExportClip {
     std::int64_t startNs = 0; // on the timeline
     std::int64_t inNs = 0;    // in the file
     std::int64_t durationNs = 0;
+    double speed = 1.0;       // media: how fast the file plays (2: twice as fast)
+    // The time in the file shown at timeline time t.
+    [[nodiscard]] std::int64_t sourceNs(std::int64_t t) const
+    {
+        return inNs + static_cast<std::int64_t>(static_cast<double>(t - startNs) * speed);
+    }
     // A plugin clip (a callout): drawn by the plugin with these params (a JSON object) instead of media.
     std::string plugin;
     std::string paramsJson = "{}";

@@ -320,7 +320,7 @@ Rectangle {
                             model: clip.modelData.keyframes || []
                             delegate: Rectangle {
                                 required property var modelData
-                                readonly property real at: modelData.at - clip.modelData.in // seconds into the clip
+                                readonly property real at: (modelData.at - clip.modelData.in) / (clip.modelData.speed || 1) // seconds into the clip
                                 visible: at >= 0 && at <= clip.modelData.duration
                                 x: at * strip.pxPerSecond - width / 2
                                 y: clip.height - height / 2 - 6
@@ -347,6 +347,7 @@ Rectangle {
                             // For the delegates, where `clip` is an Image's own property.
                             readonly property string path: clip.modelData.path || ""
                             readonly property real inPoint: clip.modelData.in
+                            readonly property real speed: clip.modelData.speed || 1
                             anchors.fill: parent
                             anchors.margins: 1
                             clip: true
@@ -367,7 +368,7 @@ Rectangle {
                                     sourceSize.height: Math.ceil(thumbs.height * Screen.devicePixelRatio)
                                     // Rounded to a tenth of a second, so zooming reuses pictures already made.
                                     source: "image://thumbnails/" + encodeURIComponent(thumbs.path) + "@"
-                                            + Math.round((thumbs.inPoint + at / strip.pxPerSecond) * 10) * 100
+                                            + Math.round((thumbs.inPoint + at / strip.pxPerSecond * thumbs.speed) * 10) * 100
                                 }
                             }
                         }
@@ -382,8 +383,9 @@ Rectangle {
                             readonly property var peaks: {
                                 strip.project.waveformVersion // asks again when a waveform is ready
                                 if (!wanted) return []
-                                const from = clip.modelData.in + shownFrom / strip.pxPerSecond
-                                const to = clip.modelData.in + shownTo / strip.pxPerSecond
+                                const speed = clip.modelData.speed || 1
+                                const from = clip.modelData.in + shownFrom / strip.pxPerSecond * speed
+                                const to = clip.modelData.in + shownTo / strip.pxPerSecond * speed
                                 return strip.project.peaks(clip.modelData.media, from, to, Math.max(1, Math.ceil((shownTo - shownFrom) / 2)))
                             }
                             x: shownFrom
@@ -422,7 +424,7 @@ Rectangle {
                             elide: Text.ElideRight
                             color: "#f4f4f5"
                             font.pixelSize: 11
-                            text: clip.modelData.name
+                            text: (clip.modelData.speed || 1) !== 1 ? clip.modelData.name + "  " + (clip.modelData.speed * 100).toFixed(0) + "%" : clip.modelData.name
                         }
 
                         // Takes the press, so the strip underneath does not seek or clear the selection; a
