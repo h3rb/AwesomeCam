@@ -319,6 +319,19 @@ TEST_CASE("media.relink points media at a moved file, if it is long enough for i
     CHECK(p.media[0].duration == 10'000'000);
 }
 
+TEST_CASE("overlay.add places a clip of any plugin by a plain name", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const Json c = bus.execute("overlay.add", {{"plugin", "my-badge"}, {"start", 2.0}, {"params", {{"label", "New"}}}});
+    CHECK(c["plugin"] == "my-badge");
+    CHECK(c["params"]["label"] == "New");
+    CHECK(p.tracks[0].kind == "overlay");
+    CHECK(failure(bus, "overlay.add", {{"plugin", "../evil"}, {"start", 0.0}}).find("only letters") != std::string::npos);
+    CHECK(failure(bus, "overlay.add", {{"plugin", "zoom"}, {"start", 0.0}}).find("own commands") != std::string::npos);
+}
+
 TEST_CASE("zooms live on one zoom track and are edited like clips", "[core][timeline]")
 {
     Project p;

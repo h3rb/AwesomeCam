@@ -165,7 +165,10 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             if (!plugin) {
                 if (options.pluginsDir.empty()) throw std::runtime_error("no plugins folder for " + c.plugin);
                 if (c.plugin.find_first_of("/\\.:") != std::string::npos) throw std::runtime_error("not a plugin name: " + c.plugin);
-                plugin = plugins::Plugin::loadFolder(std::filesystem::path(std::u8string(options.pluginsDir.begin(), options.pluginsDir.end())) / c.plugin);
+                std::filesystem::path folder = std::filesystem::path(std::u8string(options.pluginsDir.begin(), options.pluginsDir.end())) / c.plugin;
+                if (!std::filesystem::exists(folder) && !options.userPluginsDir.empty())
+                    folder = std::filesystem::path(std::u8string(options.userPluginsDir.begin(), options.userPluginsDir.end())) / c.plugin;
+                plugin = plugins::Plugin::loadFolder(folder);
             }
             overlays.push_back({i, plugin.get(), plugin->addInstance(c.paramsJson)});
             continue;

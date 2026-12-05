@@ -614,6 +614,33 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 });
             });
 
+    bus.add({"overlay.add",
+             "Add a clip of any plugin (a built-in one or one added with plugins.install) on an overlay track. params go "
+             "to the plugin as they are; the plugin's manifest supplies defaults for the rest",
+             schema(R"({"type":"object","properties":{"plugin":{"type":"string","minLength":1,"maxLength":64},
+                        "start":{"type":"number","minimum":0},"duration":{"type":"number","minimum":0.001,"default":3},
+                        "track":{"type":"string"},"params":{"type":"object"}},"required":["plugin","start"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    const std::string plugin = a["plugin"].get<std::string>();
+                    if (plugin.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != std::string::npos)
+                        refuse("a plugin name has only letters, digits, - and _");
+                    if (plugin == "zoom" || plugin == "caption") refuse(plugin + " has its own commands");
+                    Clip c;
+                    c.plugin = plugin;
+                    c.params = a.value("params", Json::object());
+                    if (c.params.dump().size() > 16384) refuse("params are too large");
+                    c.start = toMicros(a["start"]);
+                    c.duration = toMicros(a.value("duration", Json(3.0)));
+                    Track& t = a.contains("track") ? trackById(p, a["track"].get<std::string>()) : overlayTrack(p, c.start, c.end());
+                    c.id = newId(p, 'c');
+                    Json out = clipJson(c);
+                    out["track"] = t.id;
+                    place(t, std::move(c));
+                    return out;
+                });
+            });
+
     bus.add({"annotation.set", "Change an annotation's params (any step number, highlight, arrow or callout); the rest stay as they are",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"params":{"type":"object"}},
                         "required":["clip","params"],"additionalProperties":false})")},
