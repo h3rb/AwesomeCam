@@ -39,7 +39,8 @@ inline Layer placeTrack(std::size_t index, QSizeF canvas, QPointF origin = {})
 }
 
 // A layer cut down to its clip's crop: the part kept stays where it was in the whole picture, and only
-// that part of the frame is sampled. Before motion, so keyframes move and scale what is left.
+// that part of the frame is sampled. After motion and transitions, which move and scale the whole picture
+// about its centre; the crop goes along with it.
 inline void applyCrop(Layer& l, const core::Crop& c)
 {
     if (c.none()) return;
