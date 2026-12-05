@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -43,6 +45,18 @@ struct DecoderOptions {
     std::string hardware = "auto";
     int threads = 0; // software decoding threads; 0 = FFmpeg picks
 };
+
+// A picture file (PNG, JPEG, BMP, WebP, TIFF) by its extension. VideoDecoder::open shows one as a video that
+// holds that picture for kStillDurationNs, so an image clip can be as long as wanted.
+inline bool isStillImage(const std::string& path)
+{
+    const auto dot = path.find_last_of('.');
+    if (dot == std::string::npos) return false;
+    std::string ext = path.substr(dot + 1);
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "bmp" || ext == "webp" || ext == "tif" || ext == "tiff";
+}
+inline constexpr std::int64_t kStillDurationNs = 24LL * 3600 * 1'000'000'000; // a day
 
 // Sequential decoder for one video file: seek to a keyframe, then pull frames in order. Not thread-safe;
 // FrameSource drives one from its own thread.
