@@ -363,7 +363,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             const auto& c = clips[i];
             if (t < c.startNs || t >= c.startNs + c.durationNs) continue;
             const core::Json captionParams = core::Json::parse(c.paramsJson, nullptr, false);
-            if (captionParams.is_object()) plugins::appendCaptionShapes(captionShapes, captionParams.value("text", std::string()));
+            if (captionParams.is_object()) plugins::appendCaptionShapes(captionShapes, captionParams.value("text", std::string()), options.look.captions);
         }
         if (options.look.radius > 0) {
             for (Layer& l : layers) l.radius = std::max(l.radius, static_cast<float>(options.look.radius * unit));

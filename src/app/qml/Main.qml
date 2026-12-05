@@ -762,6 +762,51 @@ ApplicationWindow {
                             y: parent.height
                             MenuItem { text: qsTr("Open .srt…"); onTriggered: srtOpenDialog.open() }
                             MenuItem { text: qsTr("Save .srt…"); enabled: project.captions.length > 0; onTriggered: srtSaveDialog.open() }
+                            MenuSeparator {}
+                            // How every caption looks; each change is one undo step (project.set-look).
+                            Menu {
+                                title: qsTr("Caption style")
+                                MenuItem {
+                                    text: qsTr("Small text")
+                                    checkable: true
+                                    checked: Math.round(project.look.captionSize !== undefined ? project.look.captionSize : 46) === 36
+                                    onTriggered: project.run("project.set-look", { captionSize: 36 })
+                                }
+                                MenuItem {
+                                    text: qsTr("Medium text")
+                                    checkable: true
+                                    checked: Math.round(project.look.captionSize !== undefined ? project.look.captionSize : 46) === 46
+                                    onTriggered: project.run("project.set-look", { captionSize: 46 })
+                                }
+                                MenuItem {
+                                    text: qsTr("Large text")
+                                    checkable: true
+                                    checked: Math.round(project.look.captionSize !== undefined ? project.look.captionSize : 46) === 60
+                                    onTriggered: project.run("project.set-look", { captionSize: 60 })
+                                }
+                                MenuSeparator {}
+                                MenuItem {
+                                    objectName: "captionTop"
+                                    text: qsTr("At the top")
+                                    checkable: true
+                                    checked: project.look.captionPosition === "top"
+                                    onTriggered: project.run("project.set-look", { captionPosition: checked ? "top" : "bottom" })
+                                }
+                                MenuItem {
+                                    objectName: "captionBox"
+                                    text: qsTr("Dark box behind")
+                                    checkable: true
+                                    checked: project.look.captionBox !== false
+                                    onTriggered: project.run("project.set-look", { captionBox: checked })
+                                }
+                                MenuItem {
+                                    objectName: "captionYellow"
+                                    text: qsTr("Yellow text")
+                                    checkable: true
+                                    checked: project.look.captionColor === "#ffd60a"
+                                    onTriggered: project.run("project.set-look", { captionColor: checked ? "#ffd60a" : "#ffffff" })
+                                }
+                            }
                         }
                     }
                     ToolButton {
