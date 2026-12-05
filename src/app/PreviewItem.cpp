@@ -38,6 +38,22 @@ namespace camawesome::app {
 
 namespace {
 
+// [{at (s in the file), x, y, scale, opacity, rotation}] from ProjectController, as core keyframes.
+std::vector<core::Keyframe> keyframesFrom(const QVariant& v)
+{
+    std::vector<core::Keyframe> out;
+    for (const QVariant& k : v.toList()) {
+        const QVariantMap m = k.toMap();
+        core::Keyframe f;
+        f.at = static_cast<core::Micros>(std::llround(m.value(QStringLiteral("at")).toDouble() * 1e6));
+        f.motion = {m.value(QStringLiteral("x"), 0.0).toDouble(), m.value(QStringLiteral("y"), 0.0).toDouble(),
+                    m.value(QStringLiteral("scale"), 1.0).toDouble(), m.value(QStringLiteral("opacity"), 1.0).toDouble(),
+                    m.value(QStringLiteral("rotation"), 0.0).toDouble()};
+        out.push_back(f);
+    }
+    return out;
+}
+
 std::int64_t toNs(PreviewItem::Clock::duration d)
 {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(d).count();
@@ -127,6 +143,7 @@ public:
             const std::int64_t st = item->sourceTime(i, t);
             const auto& place = item->placements_[i];
             render::Layer l = render::placeTrack(static_cast<std::size_t>(place.track), canvas, origin);
+            if (!place.keyframes.empty()) render::applyMotion(l, core::motionAt(place.keyframes, st / 1000), canvas.width() / core::kCanvasWidth);
             if (const auto look = core::clipLookAt(place.startNs, place.durationNs, place.transitionIn, place.transitionInNs,
                                                    place.extendNs, place.transitionOut, t, place.exitType, place.exitNs)) {
                 render::applyTransition(l, *look, canvas);
@@ -275,7 +292,9 @@ private:
         for (const auto& c : item->cursorClips_) {
             if (!c.style.show || t < c.startNs || t >= c.startNs + c.durationNs) continue;
             const core::Micros rt = (c.inNs + (t - c.startNs)) / 1000;
-            const QRectF r = render::placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), QSizeF(core::kCanvasWidth, core::kCanvasHeight)).rect;
+            render::Layer placed = render::placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), QSizeF(core::kCanvasWidth, core::kCanvasHeight));
+            if (!c.keyframes.empty()) render::applyMotion(placed, core::motionAt(c.keyframes, rt), 1.0);
+            const QRectF r = placed.rect;
             plugins::appendCursorShapes(cursorShapes_, core::cursorAt(*c.path, rt, c.style.smooth), core::clickRingsAt(*c.path, rt), c.style,
                                         static_cast<float>(r.x()), static_cast<float>(r.y()), static_cast<float>(r.width()),
                                         static_cast<float>(r.height()));
@@ -413,6 +432,7 @@ void PreviewItem::setCursors(const QVariantList& cursors)
         c.style.scale = m.value(QStringLiteral("scale"), 1.0).toDouble();
         c.style.smooth = m.value(QStringLiteral("smooth"), 0.0).toDouble();
         c.style.rings = m.value(QStringLiteral("clickRings"), true).toBool();
+        c.keyframes = keyframesFrom(m.value(QStringLiteral("keyframes")));
         cursorClips_.push_back(std::move(c));
     }
     emit cursorsChanged();
@@ -501,6 +521,7 @@ void PreviewItem::openSources(bool reuse)
         w.place.transitionOut = c.value(QStringLiteral("transitionOut")).toString().toStdString();
         w.place.exitType = c.value(QStringLiteral("exit")).toString().toStdString();
         w.place.exitNs = toNsSeconds(c.value(QStringLiteral("exitDuration")));
+        w.place.keyframes = keyframesFrom(c.value(QStringLiteral("keyframes")));
         wanted.push_back(std::move(w));
     }
     std::stable_sort(wanted.begin(), wanted.end(), [](const Wanted& a, const Wanted& b) { return a.place.track < b.place.track; });

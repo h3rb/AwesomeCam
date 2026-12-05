@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "camawesome/core/Keyframes.hpp"
 #include "camawesome/core/Look.hpp"
 #include "camawesome/core/Timeline.hpp"
 
@@ -137,6 +138,53 @@ TEST_CASE("a project round-trips through JSON and bad documents are refused", "[
     CHECK_THROWS_AS(Project::fromJson(overlapping), std::invalid_argument);
     CHECK_THROWS_AS(Project::fromJson(Json{{"format", "something-else"}}), std::invalid_argument);
     CHECK_THROWS_AS(Project::fromJson(Json::object()), std::invalid_argument);
+}
+
+TEST_CASE("keyframes move a clip's picture, stay on their frames through a split and are undoable", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 20.0}, {"video", true}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {})["id"].get<std::string>();
+    const std::string c = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 2.0}, {"in", 1.0}, {"duration", 10.0}})["id"].get<std::string>();
+
+    bus.execute("clip.set-keyframe", {{"clip", c}, {"at", 3.0}});                                      // as it is: x 0, scale 1
+    bus.execute("clip.set-keyframe", {{"clip", c}, {"at", 7.0}, {"x", 400.0}, {"scale", 0.5}});
+    auto keys = keyframesOf(p.tracks[0].clips[0]);
+    REQUIRE(keys.size() == 2);
+    CHECK(keys[0].at == 2'000'000); // timed in the file: 1 s in + 1 s into the clip
+    CHECK(keys[1].at == 6'000'000);
+    // Halfway, eased: halfway there.
+    const Motion mid = motionAt(keys, 4'000'000);
+    CHECK(mid.x == Catch::Approx(200.0));
+    CHECK(mid.scale == Catch::Approx(0.75));
+    CHECK(motionAt(keys, 0).x == 0.0);           // held before the first
+    CHECK(motionAt(keys, 9'000'000).x == 400.0); // and after the last
+    // A value not given keeps what the keyframe had; one at the same time is changed, not added.
+    bus.execute("clip.set-keyframe", {{"clip", c}, {"at", 7.0}, {"opacity", 0.5}});
+    keys = keyframesOf(p.tracks[0].clips[0]);
+    REQUIRE(keys.size() == 2);
+    CHECK(keys[1].motion.x == 400.0);
+    CHECK(keys[1].motion.opacity == 0.5);
+    CHECK(!failure(bus, "clip.set-keyframe", {{"clip", c}, {"at", 13.0}}).empty()); // past the clip
+    CHECK(Project::fromJson(p.toJson()).toJson() == p.toJson());
+
+    // A split keeps every keyframe on both halves, still on the frames they were set on.
+    bus.execute("clip.split", {{"clip", c}, {"at", 5.0}});
+    const Clip& right = p.tracks[0].clips[1];
+    CHECK(motionAt(keyframesOf(right), right.in).x == Catch::Approx(mid.x));
+
+    CHECK(!failure(bus, "clip.delete-keyframe", {{"clip", c}, {"at", 4.0}}).empty()); // none there
+    bus.execute("clip.delete-keyframe", {{"clip", c}, {"at", 3.0}});
+    CHECK(keyframesOf(p.tracks[0].clips[0]).size() == 1);
+    bus.undo();
+    bus.undo();
+    bus.undo();
+    bus.undo();
+    CHECK(keyframesOf(p.tracks[0].clips[0]).size() == 1);
+    bus.undo();
+    CHECK(keyframesOf(p.tracks[0].clips[0]).empty());
 }
 
 TEST_CASE("project.set-look changes only what it is given and is saved with the project", "[core][timeline]")

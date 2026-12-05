@@ -4,9 +4,11 @@
 #include "camawesome/core/Look.hpp"
 
 #include "camawesome/core/Captions.hpp"
+#include "camawesome/core/Keyframes.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <stdexcept>
 
 namespace camawesome::core {
@@ -638,6 +640,63 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     if (a.contains("volume")) c.volume = a["volume"].get<double>();
                     c.fadeIn = fadeIn;
                     c.fadeOut = fadeOut;
+                    return clipJson(c);
+                });
+            });
+
+    bus.add({"clip.set-keyframe",
+             "Set a keyframe on a video clip at timeline time `at`: where its picture is (x, y: canvas pixels its centre moves), "
+             "its scale, opacity and rotation (degrees). Values not given are what the clip shows there now; a keyframe "
+             "already at that time is changed. Between keyframes the picture eases from one to the next",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},"at":{"type":"number","minimum":0},
+                        "x":{"type":"number","minimum":-3840,"maximum":3840},"y":{"type":"number","minimum":-2160,"maximum":2160},
+                        "scale":{"type":"number","minimum":0.05,"maximum":10},"opacity":{"type":"number","minimum":0,"maximum":1},
+                        "rotation":{"type":"number","minimum":-360,"maximum":360}},
+                        "required":["clip","at"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
+                    if (!c.plugin.empty()) refuse(c.id + " is a " + c.plugin + ", not a video clip");
+                    const Micros at = toMicros(a["at"]);
+                    if (at < c.start || at > c.end()) refuse("the keyframe must be inside the clip (" + std::to_string(toSeconds(c.start)) + " s to " +
+                                                             std::to_string(toSeconds(c.end())) + " s)");
+                    const Micros source = c.in + (at - c.start);
+                    std::vector<Keyframe> keys = keyframesOf(c);
+                    auto same = std::find_if(keys.begin(), keys.end(), [source](const Keyframe& k) { return std::llabs(k.at - source) < kKeyframeSnap; });
+                    Keyframe k{source, motionAt(keys, source)};
+                    if (same != keys.end()) {
+                        k = *same;
+                        keys.erase(same);
+                    }
+                    if (a.contains("x")) k.motion.x = a["x"].get<double>();
+                    if (a.contains("y")) k.motion.y = a["y"].get<double>();
+                    if (a.contains("scale")) k.motion.scale = a["scale"].get<double>();
+                    if (a.contains("opacity")) k.motion.opacity = a["opacity"].get<double>();
+                    if (a.contains("rotation")) k.motion.rotation = a["rotation"].get<double>();
+                    keys.push_back(k);
+                    setKeyframes(c, std::move(keys));
+                    return clipJson(c);
+                });
+            });
+
+    bus.add({"clip.delete-keyframe", "Remove a video clip's keyframe at timeline time `at`; with `all`, every keyframe of the clip",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},"at":{"type":"number","minimum":0},"all":{"type":"boolean"}},
+                        "required":["clip"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
+                    std::vector<Keyframe> keys = keyframesOf(c);
+                    if (keys.empty()) refuse(c.id + " has no keyframes");
+                    if (a.value("all", false)) {
+                        keys.clear();
+                    } else {
+                        if (!a.contains("at")) refuse("give at, or all");
+                        const Micros source = c.in + (toMicros(a["at"]) - c.start);
+                        const auto it = std::find_if(keys.begin(), keys.end(), [source](const Keyframe& k) { return std::llabs(k.at - source) < kKeyframeSnap; });
+                        if (it == keys.end()) refuse("no keyframe at " + std::to_string(toSeconds(toMicros(a["at"]))) + " s");
+                        keys.erase(it);
+                    }
+                    setKeyframes(c, std::move(keys));
                     return clipJson(c);
                 });
             });

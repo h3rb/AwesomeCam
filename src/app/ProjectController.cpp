@@ -6,6 +6,7 @@
 
 #include "camawesome/core/AutoZoom.hpp"
 #include "camawesome/core/Cursor.hpp"
+#include "camawesome/core/Keyframes.hpp"
 #include "camawesome/core/Transitions.hpp"
 #include "camawesome/media/AudioReader.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
@@ -30,6 +31,21 @@
 namespace camawesome::app {
 
 namespace {
+
+// A clip's keyframes for QML and the preview: [{at (s in the file), x, y, scale, opacity, rotation}].
+QVariantList keyframeList(const core::Clip& c)
+{
+    QVariantList out;
+    for (const core::Keyframe& k : core::keyframesOf(c)) {
+        out.append(QVariantMap{{QStringLiteral("at"), static_cast<double>(k.at) / 1e6},
+                               {QStringLiteral("x"), k.motion.x},
+                               {QStringLiteral("y"), k.motion.y},
+                               {QStringLiteral("scale"), k.motion.scale},
+                               {QStringLiteral("opacity"), k.motion.opacity},
+                               {QStringLiteral("rotation"), k.motion.rotation}});
+    }
+    return out;
+}
 
 QVariant toVariant(const core::Json& j)
 {
@@ -530,6 +546,7 @@ QVariantList ProjectController::clips() const
                              {QStringLiteral("start"), seconds(c.start)},
                              {QStringLiteral("in"), seconds(c.in)},
                              {QStringLiteral("duration"), seconds(c.duration)}};
+            if (const QVariantList keys = keyframeList(c); !keys.isEmpty()) clip.insert(QStringLiteral("keyframes"), keys);
             if (const auto tr = transitions.find(c.id); tr != transitions.end()) {
                 // As set (for the toolbar), and as drawn (a fade from nothing is drawn as a plain fade).
                 clip.insert(QStringLiteral("transition"), QString::fromStdString(core::transitionOf(c).type));
@@ -614,7 +631,8 @@ QVariantList ProjectController::cursors() const
                                    {QStringLiteral("show"), s.show},
                                    {QStringLiteral("scale"), s.scale},
                                    {QStringLiteral("smooth"), s.smooth},
-                                   {QStringLiteral("clickRings"), s.rings}});
+                                   {QStringLiteral("clickRings"), s.rings},
+                                   {QStringLiteral("keyframes"), keyframeList(c)}});
         }
     }
     return out;
@@ -693,7 +711,8 @@ QVariantList ProjectController::tracks() const
                                      {QStringLiteral("fadeIn"), seconds(c.fadeIn)},
                                      {QStringLiteral("fadeOut"), seconds(c.fadeOut)},
                                      {QStringLiteral("start"), seconds(c.start)},
-                                     {QStringLiteral("duration"), seconds(c.duration)}});
+                                     {QStringLiteral("duration"), seconds(c.duration)},
+                                     {QStringLiteral("keyframes"), keyframeList(c)}});
         }
         out.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(track.id)},
                                {QStringLiteral("name"), QString::fromStdString(track.name)},
