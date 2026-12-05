@@ -110,10 +110,12 @@ Track& overlayTrack(Project& p, Micros start, Micros end)
         const bool free = std::none_of(t.clips.begin(), t.clips.end(), [&](const Clip& c) { return start < c.end() && c.start < end; });
         if (free) return t;
     }
+    // "Callouts", then "Callouts 2", "Callouts 3", ... so the strip tells them apart.
+    const auto overlays = std::count_if(p.tracks.begin(), p.tracks.end(), [](const Track& o) { return o.kind == "overlay"; });
     Track t;
     t.id = newId(p, 't');
     t.kind = "overlay";
-    t.name = "Callouts";
+    t.name = overlays == 0 ? "Callouts" : "Callouts " + std::to_string(overlays + 1);
     p.tracks.push_back(std::move(t));
     return p.tracks.back();
 }
