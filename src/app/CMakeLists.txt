@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: 2026 Entergalactic LC
 # SPDX-License-Identifier: GPL-3.0-or-later
-qt_add_executable(camawesome WIN32 MACOSX_BUNDLE main.cpp PortableMode.cpp PortableMode.hpp PreviewBench.cpp PreviewBench.hpp)
+qt_add_executable(camawesome WIN32 MACOSX_BUNDLE main.cpp CrashReports.cpp CrashReports.hpp PortableMode.cpp PortableMode.hpp PreviewBench.cpp PreviewBench.hpp)
 
 if(WIN32)
     configure_file(camawesome.rc.in "${CMAKE_CURRENT_BINARY_DIR}/camawesome.rc" @ONLY)
@@ -16,6 +16,10 @@ qt_add_qml_module(camawesome
 target_link_libraries(camawesome PRIVATE CamAwesome::core CamAwesome::media CamAwesome::render CamAwesome::recorder CamAwesome::transcribe
     Qt6::Core Qt6::Gui Qt6::Network Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2)
 camawesome_set_warnings(camawesome)
+if(WIN32)
+    # MiniDumpWriteDump, for crash reports.
+    target_link_libraries(camawesome PRIVATE Dbghelp)
+endif()
 
 # The license, notices and third-party license texts, for the About dialog (qrc:/notices/...).
 qt_add_resources(camawesome "notices"
