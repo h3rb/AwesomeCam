@@ -20,6 +20,7 @@
 #include <QJsonObject>
 #include <QLockFile>
 #include <QSaveFile>
+#include <QSettings>
 #include <QStandardPaths>
 
 #include <cmath>
@@ -978,6 +979,7 @@ bool ProjectController::save(const QString& path)
     }
     modified_ = false;
     filePath_ = path;
+    rememberRecent(path);
     restartJournal();
     setError({});
     emit changed();
@@ -1005,10 +1007,34 @@ bool ProjectController::load(const QString& path)
     // Media found next to the project instead of at its saved path: the project changed, so it asks to be saved.
     modified_ = relinked > 0;
     filePath_ = path;
+    rememberRecent(path);
     restartJournal();
     setError({});
     emit changed();
     return true;
+}
+
+namespace {
+constexpr int kRecentProjects = 8;
+}
+
+QStringList ProjectController::recentProjects() const
+{
+    QStringList out;
+    for (const QString& p : QSettings().value(QStringLiteral("recent/projects")).toStringList())
+        if (QFileInfo::exists(p)) out << p;
+    return out;
+}
+
+void ProjectController::rememberRecent(const QString& path)
+{
+    const QString p = QDir::fromNativeSeparators(QFileInfo(path).absoluteFilePath());
+    QSettings settings;
+    QStringList list = settings.value(QStringLiteral("recent/projects")).toStringList();
+    list.removeIf([&p](const QString& q) { return q.compare(p, Qt::CaseInsensitive) == 0; });
+    list.prepend(p);
+    while (list.size() > kRecentProjects) list.removeLast();
+    settings.setValue(QStringLiteral("recent/projects"), list);
 }
 
 } // namespace camawesome::app
