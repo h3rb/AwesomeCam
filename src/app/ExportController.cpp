@@ -96,6 +96,7 @@ std::vector<render::ExportClip> ExportController::clipsOf(const core::Project& p
                 e.exitType = tr->second.exit.type;
                 e.exitNs = tr->second.exit.duration * kNsPerUs;
             }
+            if (e.video) e.keyframes = core::keyframesOf(c);
             // The cursor its recording saved beside the video, drawn by us (recordings leave it out).
             if (e.video) {
                 const QString log = ProjectController::inputLogFor(QString::fromStdString(m->path));
