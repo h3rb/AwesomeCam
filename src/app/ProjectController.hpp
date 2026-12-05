@@ -46,6 +46,8 @@ class ProjectController : public QObject {
     Q_PROPERTY(QVariantList captions READ captions NOTIFY changed)
     // The project's look (project.set-look): {padding, radius, shadow, background}, empty when unset.
     Q_PROPERTY(QVariantMap look READ look NOTIFY changed)
+    // Timeline markers in time order: [{id, at, label}] (seconds).
+    Q_PROPERTY(QVariantList markers READ markers NOTIFY changed)
     // Media whose file is not where the project says: [{id, path, name}]. Relink them with relink().
     Q_PROPERTY(QVariantList missingMedia READ missingMedia NOTIFY changed)
     // Goes up each time a media file's waveform is ready: bind to it to ask peaks() again.
@@ -94,6 +96,7 @@ public:
     QVariantList cursors() const;
     QVariantList captions() const;
     QVariantMap look() const;
+    QVariantList markers() const;
     double duration() const;
     bool canUndo() const { return bus_.canUndo(); }
     bool canRedo() const { return bus_.canRedo(); }
@@ -114,6 +117,10 @@ public:
     // Runs a command by name; returns its result, or an invalid QVariant (and sets error) when refused.
     Q_INVOKABLE QVariant run(const QString& name, const QVariantMap& params = {});
     Q_INVOKABLE void undo();
+    // The markers as YouTube chapters, one "m:ss Name" line each, starting at 0:00 (with "Intro" when no
+    // marker is there). copyChapters puts that text on the clipboard.
+    Q_INVOKABLE QString chaptersText() const;
+    Q_INVOKABLE void copyChapters() const;
     Q_INVOKABLE void redo();
     // Adds each file as media on a new track of its own, from 0 s: one undo step. Returns false and
     // sets error if any file could not be read (the ones that could are still added).

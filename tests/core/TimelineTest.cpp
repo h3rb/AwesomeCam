@@ -539,6 +539,46 @@ TEST_CASE("overlay.add places a clip of any plugin by a plain name", "[core][tim
     CHECK(failure(bus, "overlay.add", {{"plugin", "zoom"}, {"start", 0.0}}).find("own commands") != std::string::npos);
 }
 
+TEST_CASE("markers are named points in time that save, move with a cut and undo", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 20.0}})["id"].get<std::string>();
+    const auto video = bus.execute("track.add", {{"name", "Screen"}})["id"].get<std::string>();
+    bus.execute("clip.add", {{"track", video}, {"media", m}, {"start", 0.0}, {"duration", 20.0}});
+
+    const auto demo = bus.execute("marker.add", {{"at", 12.0}, {"label", "Demo"}})["id"].get<std::string>();
+    const auto intro = bus.execute("marker.add", {{"at", 2.0}})["id"].get<std::string>();
+    REQUIRE(p.markers.size() == 2);
+    CHECK(p.markers[0].id == intro); // kept in time order
+    CHECK(p.markers[1].label == "Demo");
+
+    bus.execute("marker.set", {{"marker", intro}, {"label", "Intro"}});
+    CHECK(bus.undoLabel() == "Rename marker");
+    bus.execute("marker.set", {{"marker", intro}, {"at", 15.0}});
+    CHECK(bus.undoLabel() == "Move marker");
+    CHECK(p.markers[0].id == demo);
+    bus.undo();
+    CHECK(p.markers[0].id == intro);
+
+    // Saved and read back.
+    const Project loaded = Project::fromJson(p.toJson());
+    REQUIRE(loaded.markers.size() == 2);
+    CHECK(loaded.markers[0].label == "Intro");
+    CHECK(loaded.markers[1].at == 12'000'000);
+
+    // A cut moves later markers earlier, and one inside it to where it was.
+    bus.execute("marker.add", {{"at", 5.0}, {"label", "Inside"}});
+    bus.execute("timeline.cut", {{"from", 4.0}, {"to", 6.0}});
+    CHECK(p.markers[1].at == 4'000'000);
+    CHECK(p.markers[2].at == 10'000'000);
+
+    bus.execute("marker.delete", {{"marker", demo}});
+    CHECK(p.markers.size() == 2);
+    CHECK(failure(bus, "marker.delete", {{"marker", demo}}).find("no marker") != std::string::npos);
+}
+
 TEST_CASE("zooms live on one zoom track and are edited like clips", "[core][timeline]")
 {
     Project p;
