@@ -1299,6 +1299,80 @@ ApplicationWindow {
                     }
                 }
 
+                // The selected video clip's motion: drag anywhere on the picture to move it. Letting go sets a
+                // keyframe at the playhead with the new X and Y (one undo step), as the X and Y boxes do.
+                Item {
+                    id: motionEditor
+                    objectName: "motionEditor"
+                    readonly property real canvasWidth: Math.min(preview.width, preview.height * 16 / 9)
+                    readonly property real k: canvasWidth / 1920
+                    visible: window.selectedVideo !== null && motionRow.inside
+                    x: (preview.width - canvasWidth) / 2
+                    y: (preview.height - canvasWidth * 9 / 16) / 2
+                    width: canvasWidth
+                    height: canvasWidth * 9 / 16
+                    // Canvas pixels moved in this drag; kept after release, when activeTranslation is back to zero.
+                    property real dx: 0
+                    property real dy: 0
+
+                    DragHandler {
+                        id: motionDrag
+                        target: null
+                        onActiveChanged: {
+                            if (active) {
+                                motionEditor.dx = 0
+                                motionEditor.dy = 0
+                                return
+                            }
+                            if (window.selectedVideo === null || (motionEditor.dx === 0 && motionEditor.dy === 0)) return
+                            const m = motionRow.motion
+                            const x = Math.max(-3840, Math.min(3840, Math.round(m.x + motionEditor.dx)))
+                            const y = Math.max(-2160, Math.min(2160, Math.round(m.y + motionEditor.dy)))
+                            Qt.callLater(() => window.setKeyframe({ x: x, y: y }))
+                        }
+                        onActiveTranslationChanged: if (active) {
+                            motionEditor.dx = Math.round(activeTranslation.x / motionEditor.k)
+                            motionEditor.dy = Math.round(activeTranslation.y / motionEditor.k)
+                        }
+                    }
+                    HoverHandler { cursorShape: motionDrag.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor }
+
+                    // While dragging: an arrow from where the drag began to where it is, and how far that is.
+                    Canvas {
+                        id: motionGuide
+                        anchors.fill: parent
+                        visible: motionDrag.active
+                        onPaint: {
+                            const ctx = getContext("2d")
+                            ctx.reset()
+                            if (!motionDrag.active) return
+                            const p = motionDrag.centroid.pressPosition
+                            const q = motionDrag.centroid.position
+                            ctx.strokeStyle = "#f59e0b"
+                            ctx.lineWidth = 2
+                            ctx.setLineDash([6, 4])
+                            ctx.beginPath()
+                            ctx.moveTo(p.x, p.y)
+                            ctx.lineTo(q.x, q.y)
+                            ctx.stroke()
+                        }
+                        Connections {
+                            target: motionDrag
+                            function onActiveTranslationChanged() { motionGuide.requestPaint() }
+                            function onActiveChanged() { motionGuide.requestPaint() }
+                        }
+                    }
+                    Label {
+                        visible: motionDrag.active
+                        x: Math.min(parent.width - width - 4, motionDrag.centroid.position.x + 12)
+                        y: Math.max(4, motionDrag.centroid.position.y - height - 8)
+                        padding: 4
+                        background: Rectangle { color: "#cc1b1b1f"; radius: 4 }
+                        color: "#fde68a"
+                        text: qsTr("X %1, Y %2").arg(Math.round(motionRow.motion.x + motionEditor.dx)).arg(Math.round(motionRow.motion.y + motionEditor.dy))
+                    }
+                }
+
                 // The selected zoom's frame: what will fill the picture when it is zoomed in. Drag to aim it.
                 Item {
                     id: zoomEditor
