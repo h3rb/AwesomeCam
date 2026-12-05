@@ -35,7 +35,7 @@ struct ExportClip {
     std::string cursorLog;
     core::CursorStyle cursor;
     // Keyframes (core/Keyframes.hpp), timed in the file: how the picture moves.
-    std::vector<core::Keyframe> keyframes;
+    std::vector<core::Keyframe> keyframes{};
     // Transitions (core/Transitions.hpp): the one at its start, and how long it shows past its end for the
     // next clip's, with that one's type.
     std::string transitionIn;

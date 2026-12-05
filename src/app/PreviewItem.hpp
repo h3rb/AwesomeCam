@@ -181,7 +181,7 @@ private:
         std::string transitionOut;
         std::string exitType;
         std::int64_t exitNs = 0;
-        std::vector<core::Keyframe> keyframes; // timed in the file
+        std::vector<core::Keyframe> keyframes{}; // timed in the file
         [[nodiscard]] std::int64_t endNs() const { return startNs + durationNs; }
     };
     void openSources(bool reuse);
@@ -219,7 +219,7 @@ private:
         std::int64_t inNs = 0;
         std::int64_t durationNs = 0;
         core::CursorStyle style;
-        std::vector<core::Keyframe> keyframes; // the clip's, so the cursor moves with its picture
+        std::vector<core::Keyframe> keyframes{}; // the clip's, so the cursor moves with its picture
     };
     std::vector<CursorClip> cursorClips_; // read by the renderer while the GUI thread is blocked
     std::map<QString, std::shared_ptr<const core::CursorPath>> cursorLogs_; // parsed once per file
