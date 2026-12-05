@@ -244,6 +244,44 @@ Rectangle {
                                 border.width: 1
                             }
                         }
+                        // Pictures of a video clip, one at the start of each tile, faded under the name and the sound.
+                        // Only the tiles on screen are asked for; each is decoded once (image://thumbnails).
+                        Item {
+                            id: thumbs
+                            objectName: "clipThumbnails"
+                            readonly property real tile: Math.round((clip.height - 2) * 16 / 9)
+                            readonly property real shownFrom: Math.max(0, strip.header - clip.x)
+                            readonly property real shownTo: Math.min(clip.width, strip.width - clip.x)
+                            readonly property bool wanted: !clip.callout && clip.modelData.video === true && clip.modelData.path !== ""
+                                                           && clip.width >= tile && shownTo > shownFrom
+                            readonly property int first: Math.floor(shownFrom / tile)
+                            // For the delegates, where `clip` is an Image's own property.
+                            readonly property string path: clip.modelData.path || ""
+                            readonly property real inPoint: clip.modelData.in
+                            anchors.fill: parent
+                            anchors.margins: 1
+                            clip: true
+                            visible: wanted
+                            opacity: clip.selected ? 0.7 : 0.5
+                            Repeater {
+                                model: thumbs.wanted ? Math.ceil(thumbs.shownTo / thumbs.tile) - thumbs.first : 0
+                                delegate: Image {
+                                    required property int index
+                                    readonly property real at: (thumbs.first + index) * thumbs.tile
+                                    x: at
+                                    width: Math.min(thumbs.tile, thumbs.width - at)
+                                    height: thumbs.height
+                                    clip: true
+                                    horizontalAlignment: Image.AlignLeft
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    sourceSize.height: Math.ceil(thumbs.height * Screen.devicePixelRatio)
+                                    // Rounded to a tenth of a second, so zooming reuses pictures already made.
+                                    source: "image://thumbnails/" + encodeURIComponent(thumbs.path) + "@"
+                                            + Math.round((thumbs.inPoint + at / strip.pxPerSecond) * 10) * 100
+                                }
+                            }
+                        }
                         // The clip's sound as a loudness outline. Only the part on screen is drawn, so a long clip
                         // zoomed in stays a small canvas.
                         Canvas {
