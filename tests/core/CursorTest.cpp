@@ -63,6 +63,8 @@ TEST_CASE("a clip's params say how its cursor is drawn", "[core][cursor]")
     CHECK(s.scale == 8); // clamped
     CHECK(s.smooth == 0.25);
     CHECK_FALSE(s.rings);
+    CHECK_FALSE(s.highlight);
+    CHECK(CursorStyle::fromParams({{"cursorHighlight", true}}).highlight);
 }
 
 TEST_CASE("the cursor is drawn as an outlined arrow over its click rings, on its recording's layer", "[core][cursor]")
@@ -87,7 +89,16 @@ TEST_CASE("the cursor is drawn as an outlined arrow over its click rings, on its
     CHECK(shapes[0].y == Approx(50 + 180));
     CHECK(shapes[0].y2 - shapes[0].y == Approx(21.0 / 3));
 
-    // Before the first event, nothing.
+    // A highlight is a disc drawn first, under the arrow.
+    shapes.clear();
+    style.highlight = true;
+    appendCursorShapes(shapes, cursorAt(path, 500'000), {}, style);
+    REQUIRE(shapes.size() == 5);
+    CHECK(shapes[0].kind == ShapeKind::Ellipse);
+    CHECK(shapes[0].fill.a < 1);
+    CHECK(shapes[1].kind == ShapeKind::Triangle);
+
+    // Before the first event, nothing, not even the highlight.
     shapes.clear();
     appendCursorShapes(shapes, cursorAt(path, 0), {}, style);
     CHECK(shapes.empty());

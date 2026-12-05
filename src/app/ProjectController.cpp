@@ -644,6 +644,7 @@ QVariantList ProjectController::cursors() const
                                    {QStringLiteral("scale"), s.scale},
                                    {QStringLiteral("smooth"), s.smooth},
                                    {QStringLiteral("clickRings"), s.rings},
+                                   {QStringLiteral("highlight"), s.highlight},
                                    {QStringLiteral("keyframes"), keyframeList(c)}});
         }
     }
