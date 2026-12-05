@@ -107,6 +107,7 @@ ApplicationWindow {
         title: qsTr("Export video")
         modal: true
         anchors.centerIn: parent
+        Overlay.modal: Rectangle { color: "#99000000" }
         standardButtons: Dialog.Ok | Dialog.Cancel
         Component.onCompleted: standardButton(Dialog.Ok).text = qsTr("Choose file…")
         onAccepted: exportDialog.open()
