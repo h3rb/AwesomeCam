@@ -210,10 +210,11 @@ private:
         }
 
         auto fmt = static_cast<AVPixelFormat>(owned->format);
-        const bool jpegFormat = fmt == AV_PIX_FMT_YUVJ420P;
+        bool jpegFormat = fmt == AV_PIX_FMT_YUVJ420P;
         if (fmt != AV_PIX_FMT_NV12 && fmt != AV_PIX_FMT_YUV420P && fmt != AV_PIX_FMT_YUVJ420P) {
-            owned = convert(owned); // 10-bit, 4:2:2, 4:4:4, RGB: 8-bit 4:2:0 for the preview
+            owned = convert(owned); // 10-bit, 4:2:2, 4:4:4, RGB: 8-bit 4:2:0 (limited range) for the preview
             fmt = AV_PIX_FMT_YUV420P;
+            jpegFormat = false;
         }
 
         out->width = owned->width;
@@ -235,6 +236,15 @@ private:
         sws_ = sws_getCachedContext(sws_, in->width, in->height, static_cast<AVPixelFormat>(in->format), in->width,
                                     in->height, AV_PIX_FMT_YUV420P, SWS_BILINEAR, nullptr, nullptr, nullptr);
         if (sws_ == nullptr) throw std::runtime_error("no conversion for this pixel format");
+        // The output is always limited range. From YUV the matrix stays as it was; from RGB (a PNG, say) it is
+        // the one the renderer assumes for an unlabelled picture of this height.
+        const AVPixFmtDescriptor* desc = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(in->format));
+        const bool rgb = desc != nullptr && (desc->flags & AV_PIX_FMT_FLAG_RGB) != 0;
+        const bool fullIn = rgb || in->color_range == AVCOL_RANGE_JPEG ||
+                            (desc != nullptr && std::string(desc->name).rfind("yuvj", 0) == 0);
+        const bool bt709 = rgb ? in->height >= 720 : in->colorspace == AVCOL_SPC_BT709;
+        const int* table = sws_getCoefficients(bt709 ? SWS_CS_ITU709 : SWS_CS_DEFAULT);
+        sws_setColorspaceDetails(sws_, table, fullIn ? 1 : 0, table, 0, 0, 1 << 16, 1 << 16);
         std::shared_ptr<AVFrame> out = makeFrame();
         out->format = AV_PIX_FMT_YUV420P;
         out->width = in->width;
@@ -242,6 +252,8 @@ private:
         if (av_frame_get_buffer(out.get(), 0) < 0) throw std::runtime_error("out of memory");
         sws_scale(sws_, in->data, in->linesize, 0, in->height, out->data, out->linesize);
         av_frame_copy_props(out.get(), in.get());
+        out->color_range = AVCOL_RANGE_MPEG;
+        if (rgb) out->colorspace = bt709 ? AVCOL_SPC_BT709 : AVCOL_SPC_SMPTE170M;
         return out;
     }
 
@@ -263,10 +275,56 @@ private:
     bool inputEnded_ = false;
 };
 
+// A picture file as a video: decoded once, then the same planes come back as frames at the stream's frame
+// rate from wherever it was sought to, for as long as kStillDurationNs.
+class StillDecoder final : public VideoDecoder {
+public:
+    explicit StillDecoder(const std::string& path)
+    {
+        DecoderOptions software;
+        software.hardware = "none";
+        software.threads = 1;
+        FfmpegVideoDecoder decoder(path, software);
+        picture_ = decoder.next(INT64_MIN);
+        if (picture_ == nullptr || !picture_->holder) throw std::runtime_error(path + " has no picture");
+        info_ = decoder.info();
+        info_.frameRate = 30.0;
+        info_.durationNs = kStillDurationNs;
+        description_ = info_.codec + " (still picture)";
+    }
+
+    const StreamInfo& info() const override { return info_; }
+    std::string describe() const override { return description_; }
+
+    void seek(std::int64_t ptsNs) override { nextPts_ = frameStart(ptsNs); }
+
+    std::shared_ptr<DecodedFrame> next(std::int64_t keepFromNs) override
+    {
+        // Frames before keepFromNs would only be skipped: start at the one that holds it.
+        if (keepFromNs > nextPts_) nextPts_ = frameStart(keepFromNs);
+        if (nextPts_ >= kStillDurationNs) return nullptr;
+        auto f = std::make_shared<DecodedFrame>(*picture_);
+        f->ptsNs = nextPts_;
+        f->durationNs = kFrameNs;
+        nextPts_ += kFrameNs;
+        return f;
+    }
+
+private:
+    static constexpr std::int64_t kFrameNs = 1'000'000'000 / 30;
+    static std::int64_t frameStart(std::int64_t t) { return t <= 0 ? 0 : t / kFrameNs * kFrameNs; }
+
+    std::shared_ptr<DecodedFrame> picture_;
+    StreamInfo info_;
+    std::string description_;
+    std::int64_t nextPts_ = 0;
+};
+
 } // namespace
 
 std::unique_ptr<VideoDecoder> VideoDecoder::open(const std::string& path, const DecoderOptions& options)
 {
+    if (isStillImage(path)) return std::make_unique<StillDecoder>(path);
     return std::make_unique<FfmpegVideoDecoder>(path, options);
 }
 

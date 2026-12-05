@@ -32,7 +32,7 @@ catch_discover_tests(camawesome_tests)
 
 # Crash safety of recordings: drives the recorder's muxer directly, so it needs FFmpeg.
 if(CAMAWESOME_WITH_FFMPEG)
-    target_sources(camawesome_tests PRIVATE media/RepairTest.cpp)
+    target_sources(camawesome_tests PRIVATE media/RepairTest.cpp media/StillImageTest.cpp)
     target_link_libraries(camawesome_tests PRIVATE CamAwesome::recorder FFmpeg::avcodec FFmpeg::avformat FFmpeg::avutil)
     if(MSVC)
         target_compile_options(camawesome_tests PRIVATE /external:anglebrackets /external:W0)
