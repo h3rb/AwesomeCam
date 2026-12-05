@@ -610,6 +610,7 @@ ApplicationWindow {
                     ComboBox {
                         id: exportCaptions
                         visible: !exporter.exporting
+                        Layout.preferredWidth: 190
                         textRole: "text"
                         valueRole: "value"
                         model: [
