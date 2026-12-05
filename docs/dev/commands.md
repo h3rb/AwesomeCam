@@ -54,7 +54,7 @@ Tests: `tests/core/CommandBusTest.cpp`.
 | `clip.delete` | `clip` | null |
 | `caption.add` | `start`, `duration` (3), `text` | the caption, on the caption track (made when needed) |
 | `caption.set` | `clip`, `text` | the caption |
-| `captions.import` | `srt` (SubRip text), `offset` (seconds, 0), `replace` (false) | `{added, skipped, track}`: one undo step; captions that land on an existing one are skipped |
+| `captions.import` | `srt` (SubRip text) or `captions` (`[{start, end, text, words: [{start, end, text}]}]`, seconds, as a transcript gives them), `offset` (seconds, 0), `replace` (false) | `{added, skipped, track}`: one undo step; captions that land on an existing one are skipped |
 | `captions.srt` | none | `{srt, count}`: the captions as SubRip text |
 | `captions.open` | `path` (a .srt file), `offset`, `replace` | as `captions.import` (app only) |
 | `captions.transcribe` | `clip` (with sound), `model` (a ggml file; default: found as in building.md), `language` (`auto`) | `{started, model}`: turns the clip's speech into captions in the background, added as one undo step when done (app only; needs a build with whisper.cpp) |
@@ -68,7 +68,7 @@ Tests: `tests/core/CommandBusTest.cpp`.
 | `clip.set-cursor` | `clip` (a recording), any of `show`, `scale` (0.25 to 8, 1 as recorded), `smooth` (seconds averaged, 0 to 1; 0 off), `clickRings` | the clip |
 | `clip.set-transition` | `clip` (a video clip), `type` (`none`, `dissolve`, `fade`, `slide`, `push` or `zoom`), `duration` (seconds, 0.1 to 5, default 0.5; no longer than the clip), `at` (`start`, the default, or `end`) | the clip |
 | `clip.set-audio` | `clip`, any of `volume` (0 to 4, 1 as recorded), `fadeIn`, `fadeOut` (seconds; together no longer than the clip) | the clip |
-| `timeline.cut` | `from`, `to` (seconds) | `{removed, clipsCut}`: on every track, what lies between `from` and `to` is removed (clips across an edge are trimmed or split, losing the fade or transition at the cut) and everything after moves earlier. In the app, a selected caption's Cut out button cuts its time: edit by transcript |
+| `timeline.cut` | `from`, `to` (seconds) | `{removed, clipsCut}`: on every track, what lies between `from` and `to` is removed (clips across an edge are trimmed or split, losing the fade or transition at the cut) and everything after moves earlier. A caption with timed words stays one caption: the words in the cut go and its text closes up. In the app, a selected caption's Cut out button cuts its time, and its word buttons pick single words (Shift+click for a run) to Cut word: edit by transcript |
 | `callout.add` | `start`, `duration` (3), `text` ("Note"), `x`, `y`, `targetX`, `targetY` (canvas pixels, 1920×1080), `color`, `textColor`, `size`, `track` (optional) | the clip, plus `track` |
 | `callout.set` | `clip`, then any of the `callout.add` params except `start`, `duration`, `track` | the clip |
 | `annotation.add` | `kind` (`step`, `highlight`, `arrow` or `callout`), `start`, `duration` (3), `track` (optional), `params` (see below) | the clip, plus `track` |

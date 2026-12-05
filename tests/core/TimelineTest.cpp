@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "camawesome/core/Captions.hpp"
 #include "camawesome/core/Look.hpp"
 #include "camawesome/core/Timeline.hpp"
 
@@ -257,6 +258,55 @@ TEST_CASE("a clip's volume and fades are undoable, survive splits and round-trip
     bus.undo();
     CHECK(p.tracks[0].clips[0].volume == 1.0);
     CHECK(p.tracks[0].clips[0].fadeIn == 0);
+}
+
+TEST_CASE("a word cut from a transcript caption takes its time out and closes the caption up", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "talk.mkv"}, {"duration", 10.0}, {"audio", true}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {})["id"].get<std::string>();
+    bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 0.0}});
+    const Json words = Json::array({Json{{"start", 1.0}, {"end", 1.5}, {"text", "So"}}, Json{{"start", 1.5}, {"end", 2.0}, {"text", "um,"}},
+                                     Json{{"start", 2.0}, {"end", 3.0}, {"text", "welcome."}}});
+    const Json r = bus.execute("captions.import", {{"captions", Json::array({Json{{"start", 1.0}, {"end", 3.0}, {"text", "So um, welcome."}, {"words", words}}})}});
+    CHECK(r["added"] == 1);
+    const Clip* caption = &p.tracks.back().clips.at(0);
+    REQUIRE(captionWords(*caption).size() == 3);
+    CHECK(captionWords(*caption)[2].start == 2'000'000);
+    CHECK(caption->params["text"] == "So um, welcome.");
+
+    // Saved and opened again, the words are still there.
+    CHECK(captionWords(Project::fromJson(p.toJson()).tracks.back().clips.at(0)).size() == 3);
+
+    // Cut "um,": half a second leaves the video and the caption, which reads on without it.
+    bus.execute("timeline.cut", {{"from", 1.5}, {"to", 2.0}});
+    REQUIRE(p.tracks.back().clips.size() == 1);
+    caption = &p.tracks.back().clips.at(0);
+    CHECK(caption->start == 1'000'000);
+    CHECK(caption->duration == 1'500'000);
+    CHECK(caption->params["text"] == "So welcome.");
+    const auto left = captionWords(*caption);
+    REQUIRE(left.size() == 2);
+    CHECK(left[1].start == 1'500'000);
+    CHECK(left[1].end == 2'500'000);
+    CHECK(p.tracks[0].clips.size() == 2); // the video, cut around the word
+    CHECK(p.tracks[0].clips[1].start == 1'500'000);
+
+    // A split shares the words out; typing new text drops them (they no longer match).
+    const std::string id = caption->id;
+    bus.execute("clip.split", {{"clip", id}, {"at", 1.5}});
+    CHECK(p.tracks.back().clips[0].params["text"] == "So");
+    CHECK(p.tracks.back().clips[1].params["text"] == "welcome.");
+    bus.execute("caption.set", {{"clip", id}, {"text", "Hello"}});
+    CHECK(captionWords(p.tracks.back().clips[0]).empty());
+
+    bus.undo();
+    bus.undo();
+    bus.undo();
+    CHECK(p.tracks.back().clips.at(0).params["text"] == "So um, welcome.");
+    CHECK(!failure(bus, "captions.import", {{"srt", "x"}, {"captions", Json::array()}}).empty()); // one or the other
 }
 
 TEST_CASE("timeline.cut removes a stretch from every track and closes the gap", "[core][timeline]")
