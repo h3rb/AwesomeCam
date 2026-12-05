@@ -10,6 +10,16 @@
 
 namespace camawesome::core {
 
+// How captions are drawn, for the whole project: saved in the look as "captionSize" (text size, canvas
+// pixels, 24 to 96), "captionPosition" ("bottom" or "top"), "captionBox" (a dark box behind the text, or
+// a shadow under it) and "captionColor" (#rrggbb).
+struct CaptionStyle {
+    double size = 46;
+    bool top = false;
+    bool box = true;
+    std::string color = "#ffffff";
+};
+
 // The project's look: the picture set in from the edges of the frame on a background, with rounded corners
 // and a shadow. Saved in the project as "look"; set with project.set-look.
 struct Look {
@@ -17,6 +27,7 @@ struct Look {
     double radius = 0;       // corner radius, canvas pixels
     bool shadow = false;
     std::string background;  // a preset (backgroundPresets) or #rrggbb; empty: black
+    CaptionStyle captions;
 
     [[nodiscard]] bool active() const { return padding > 0 || radius > 0; }
     // The picture's place on the 1920 x 1080 canvas: x, y, w, h (the same 16:9 shape, smaller).
@@ -35,6 +46,10 @@ inline Look lookOf(const Json& j)
     l.radius = std::clamp(j.value("radius", 0.0), 0.0, 200.0);
     l.shadow = j.value("shadow", false);
     l.background = j.value("background", std::string());
+    l.captions.size = std::clamp(j.value("captionSize", 46.0), 24.0, 96.0);
+    l.captions.top = j.value("captionPosition", std::string("bottom")) == "top";
+    l.captions.box = j.value("captionBox", true);
+    l.captions.color = j.value("captionColor", std::string("#ffffff"));
     return l;
 }
 

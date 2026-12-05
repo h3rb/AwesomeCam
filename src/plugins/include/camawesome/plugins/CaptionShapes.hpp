@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "camawesome/core/Look.hpp"
+#include "camawesome/plugins/Plugin.hpp"
 #include "camawesome/plugins/Shape.hpp"
 
 #include <algorithm>
@@ -11,8 +13,9 @@
 
 namespace camawesome::plugins {
 
-// A caption as shapes, on the 1920 x 1080 canvas: up to three centred lines of white text on a dark
-// rounded box near the bottom. Long lines are wrapped at spaces.
+// A caption as shapes, on the 1920 x 1080 canvas: up to three centred lines of text on a dark rounded box
+// near the bottom, or as the project's caption style says (core::CaptionStyle). Long lines are wrapped at
+// spaces.
 inline constexpr float kCaptionSize = 46;      // text size, canvas pixels
 inline constexpr std::size_t kCaptionWrap = 44; // characters per line before wrapping
 inline constexpr std::size_t kCaptionLines = 3;
@@ -56,8 +59,11 @@ inline std::vector<std::string> captionLines(const std::string& text)
     return out;
 }
 
-inline void appendCaptionShapes(std::vector<Shape>& out, const std::string& text)
+inline void appendCaptionShapes(std::vector<Shape>& out, const std::string& text, const core::CaptionStyle& style = {})
 {
+    const auto size = static_cast<float>(style.size);
+    Color color{1, 1, 1, 1};
+    if (!parseColor(style.color, color)) color = {1, 1, 1, 1};
     const std::vector<std::string> lines = captionLines(text);
     if (lines.empty()) return;
     std::size_t widest = 0;
@@ -66,31 +72,39 @@ inline void appendCaptionShapes(std::vector<Shape>& out, const std::string& text
                               return (static_cast<unsigned char>(ch) & 0xC0) != 0x80;
                           })));
     }
-    const float lineH = kCaptionSize * 1.25f;
-    const float padX = 28, padY = 14;
+    const float lineH = size * 1.25f;
+    const float padX = size * 0.6f, padY = size * 0.3f;
     // The text's width is estimated (about half its size per character); the box is a backdrop, so close is enough.
-    const float w = std::min(1800.0f, static_cast<float>(widest) * kCaptionSize * 0.52f + 2 * padX);
+    const float w = std::min(1800.0f, static_cast<float>(widest) * size * 0.52f + 2 * padX);
     const float h = lineH * static_cast<float>(lines.size()) + 2 * padY;
-    const float bottom = 1080 - 60;
+    const float top = style.top ? 60 : 1080 - 60 - h;
     Shape box;
     box.kind = ShapeKind::Rect;
     box.x = 960 - w / 2;
-    box.y = bottom - h;
+    box.y = top;
     box.w = w;
     box.h = h;
-    box.radius = 10;
+    box.radius = size * 0.22f;
     box.fill = {0, 0, 0, 0.7f};
-    out.push_back(box);
+    if (style.box) out.push_back(box);
     for (std::size_t i = 0; i < lines.size(); ++i) {
         Shape t;
         t.kind = ShapeKind::Text;
         t.text = lines[i];
         t.x = 960;
         // Baseline: the line's box, less the descent (about a quarter of the size).
-        t.y = box.y + padY + lineH * static_cast<float>(i + 1) - kCaptionSize * 0.3f;
-        t.size = kCaptionSize;
+        t.y = box.y + padY + lineH * static_cast<float>(i + 1) - size * 0.3f;
+        t.size = size;
         t.align = 0;
-        t.fill = {1, 1, 1, 1};
+        t.bold = !style.box; // without a box, heavier text over a shadow reads better on a busy picture
+        if (!style.box) {
+            Shape shadow = t;
+            shadow.x += size * 0.06f;
+            shadow.y += size * 0.08f;
+            shadow.fill = {0, 0, 0, 0.85f};
+            out.push_back(shadow);
+        }
+        t.fill = color;
         out.push_back(t);
     }
 }
