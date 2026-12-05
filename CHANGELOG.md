@@ -8,7 +8,7 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 - The window opens where it was last time, maximized or not.
 - The editor asks whether to save changes before New, Open or closing the window, instead of dropping them.
-- A keyboard shortcuts list: press F1 or click Shortcuts.
+- A keyboard shortcuts list: press F1 or click Shortcuts. New shortcuts: Ctrl+N (new project), Ctrl+Shift+S (save as) and Ctrl+I (add media).
 - An empty editor offers Record, Add media, Open project and your recent projects, and takes video files dropped on it.
 - Ease for keyframes: smooth, steady or hold.
 - Drag the picture in the preview to move a video clip; it sets a keyframe at the playhead.
