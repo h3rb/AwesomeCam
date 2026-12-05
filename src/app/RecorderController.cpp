@@ -43,6 +43,7 @@ void RecorderController::setOutputFolder(const QString& folder)
 {
     QString f = folder;
     if (f.startsWith(QStringLiteral("file:"))) f = QUrl(f).toLocalFile();
+    f = QDir::fromNativeSeparators(f); // the page shows C:\... on Windows; keep one spelling
     if (f == outputFolder_ || f.isEmpty()) return;
     outputFolder_ = f;
     QSettings().setValue(QStringLiteral("recorder/folder"), f);
@@ -65,6 +66,7 @@ void RecorderController::refresh()
                 {QStringLiteral("y"), d.bounds.y},
                 {QStringLiteral("width"), d.bounds.width},
                 {QStringLiteral("height"), d.bounds.height},
+                {QStringLiteral("refreshHz"), d.refreshHz},
                 {QStringLiteral("label"), QStringLiteral("Display %1: %2×%3, %4 Hz%5")
                                               .arg(d.index + 1)
                                               .arg(d.bounds.width)
