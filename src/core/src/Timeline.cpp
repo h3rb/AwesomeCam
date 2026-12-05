@@ -416,6 +416,25 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 });
             });
 
+    bus.add({"clip.duplicate", "Duplicate clip: a copy with everything the clip has (its keyframes, sound, callout text ...), "
+                               "starting where the clip ends unless `start` says otherwise, on the same track unless `track` does",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},"start":{"type":"number","minimum":0},
+                        "track":{"type":"string"}},"required":["clip"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                CommandResult r = changing(p, [&] {
+                    const ClipRef ref = clipById(p, a["clip"].get<std::string>());
+                    Clip c = ref.clip();
+                    Track& to = a.contains("track") ? trackById(p, a["track"].get<std::string>()) : *ref.track;
+                    c.start = a.contains("start") ? toMicros(a["start"]) : c.end();
+                    c.id = newId(p, 'c');
+                    Json out = clipJson(c);
+                    place(to, std::move(c));
+                    return out;
+                });
+                r.label = "Duplicate clip";
+                return r;
+            });
+
     bus.add({"clip.trim", "Trim clip",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"edge":{"enum":["start","end"]},
                         "to":{"type":"number","minimum":0}},"required":["clip","edge","to"],"additionalProperties":false})")},

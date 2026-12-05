@@ -49,6 +49,7 @@ Tests: `tests/core/CommandBusTest.cpp`.
 | `track.add` | `kind` (`video` or `audio`), `name`, `at` (index) | `{id, index}` |
 | `clip.add` | `track`, `media`, `start`, `in` (0), `duration` (rest of the media) | the clip |
 | `clip.move` | `clip`, `start`, `track` (optional, to change track) | the clip |
+| `clip.duplicate` | `clip`, `start` (optional; default where the clip ends), `track` (optional) | the copy, with a new id; refused where it would overlap |
 | `clip.trim` | `clip`, `edge` (`start` or `end`), `to` (timeline seconds) | the clip |
 | `clip.split` | `clip`, `at` | `{left, right}` |
 | `clip.delete` | `clip` | null |
