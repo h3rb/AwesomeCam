@@ -78,13 +78,77 @@ ApplicationWindow {
         nameFilters: [qsTr("CamAwesome projects (*.camawesome)"), qsTr("All files (*)")]
         onAccepted: project.loadUrl(selectedFile)
     }
+    // Unsaved changes are asked about before New, Open and closing the window: a clean exit drops the
+    // autosave journal, so without this they would be gone.
+    property var afterSave: null // what to do once the Save dialog has saved, or null
+    property bool closeAnyway: false
+    // Runs `action` now if nothing is unsaved, else after the user saves or chooses not to.
+    function whenSaved(action) {
+        if (!project.modified) {
+            action()
+            return
+        }
+        savePrompt.action = action
+        savePrompt.open()
+    }
+    function askNew() {
+        window.whenSaved(() => { timeline.selectedClip = ""; project.newProject() })
+    }
+    function askOpen() {
+        window.whenSaved(() => openDialog.open())
+    }
+    onClosing: (close) => {
+        if (window.closeAnyway || !project.modified) return
+        close.accepted = false
+        window.whenSaved(() => { window.closeAnyway = true; window.close() })
+    }
+    Dialog {
+        id: savePrompt
+        objectName: "savePrompt"
+        property var action: null
+        title: qsTr("Save changes?")
+        modal: true
+        anchors.centerIn: parent
+        Overlay.modal: Rectangle { color: "#99000000" }
+        standardButtons: Dialog.Save | Dialog.Discard | Dialog.Cancel
+        Component.onCompleted: standardButton(Dialog.Discard).text = qsTr("Don't save")
+        Label {
+            text: project.filePath !== ""
+                  ? qsTr("Save the changes to %1 first?").arg(project.filePath.split("/").pop())
+                  : qsTr("This project hasn't been saved. Save it first?")
+        }
+        function proceed() {
+            const a = savePrompt.action
+            savePrompt.action = null
+            if (a !== null) a()
+        }
+        onAccepted: {
+            if (project.filePath === "") {
+                window.afterSave = savePrompt.action
+                savePrompt.action = null
+                saveDialog.open()
+            } else if (project.save(project.filePath)) {
+                proceed()
+            }
+        }
+        onDiscarded: {
+            close()
+            proceed()
+        }
+        onRejected: action = null
+    }
     FileDialog {
         id: saveDialog
         title: qsTr("Save project")
         fileMode: FileDialog.SaveFile
         defaultSuffix: "camawesome"
         nameFilters: [qsTr("CamAwesome projects (*.camawesome)")]
-        onAccepted: project.saveUrl(selectedFile)
+        onAccepted: {
+            const then = window.afterSave
+            window.afterSave = null
+            if (project.saveUrl(selectedFile) && then !== null) then()
+        }
+        onRejected: window.afterSave = null
     }
     FileDialog {
         id: srtOpenDialog
@@ -457,6 +521,13 @@ ApplicationWindow {
                 TabButton { text: qsTr("Preview") }
             }
             ToolButton {
+                objectName: "shortcutsButton"
+                text: qsTr("Shortcuts")
+                onClicked: shortcutsDialog.open()
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Keyboard shortcuts (F1)")
+            }
+            ToolButton {
                 objectName: "aboutButton"
                 text: qsTr("About")
                 onClicked: aboutDialog.open()
@@ -467,6 +538,7 @@ ApplicationWindow {
     }
 
     AboutDialog { id: aboutDialog }
+    ShortcutsDialog { id: shortcutsDialog }
 
     StackLayout {
         anchors.fill: parent
@@ -491,8 +563,8 @@ ApplicationWindow {
                 Flow {
                     width: parent.width
                     spacing: 4
-                    ToolButton { text: qsTr("New"); onClicked: { timeline.selectedClip = ""; project.newProject() } }
-                    ToolButton { text: qsTr("Open…"); onClicked: openDialog.open() }
+                    ToolButton { text: qsTr("New"); onClicked: window.askNew() }
+                    ToolButton { text: qsTr("Open…"); onClicked: window.askOpen() }
                     ToolButton { text: qsTr("Save"); onClicked: window.saveProject() }
                     ToolButton { text: qsTr("Save as…"); onClicked: saveDialog.open() }
                     ToolSeparator {}
@@ -672,7 +744,7 @@ ApplicationWindow {
                         enabled: project.duration > 0
                         onClicked: exportOptions.open()
                         ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Render the timeline to a video file, with every clip's sound mixed: %1, %2%3")
+                        ToolTip.text: qsTr("Render the timeline to a video file, with every clip's sound mixed: %1, %2%3 (Ctrl+E)")
                                       .arg(exportShape.currentText).arg(exportFps.currentText)
                                       .arg(exportBlur.checked ? qsTr(", motion blur") : "")
                     }
@@ -1451,12 +1523,75 @@ ApplicationWindow {
                     }
                 }
 
-                Label {
+                // Nothing on the timeline yet: the ways to start, as buttons.
+                ColumnLayout {
+                    objectName: "emptyState"
                     anchors.centerIn: parent
                     visible: project.tracks.length === 0
-                    color: "#c8c8cc"
-                    horizontalAlignment: Text.AlignHCenter
-                    text: qsTr("CamAwesome %1\n\nAdd media, open a project, or start with video files, one per track:\ncamawesome a.mkv b.mkv c.mkv d.mkv").arg(appVersion)
+                    spacing: 14
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: qsTr("Start a video")
+                        font.pixelSize: 26
+                        color: "#e4e4e7"
+                    }
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: qsTr("Record your screen, or bring in recordings and clips you already have.")
+                        color: "#a1a1aa"
+                    }
+                    RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: 6
+                        spacing: 12
+                        Button {
+                            text: qsTr("Record…")
+                            highlighted: true
+                            onClicked: tabs.currentIndex = 0
+                        }
+                        Button { text: qsTr("Add media…"); onClicked: addDialog.open() }
+                        Button { text: qsTr("Open project…"); onClicked: window.askOpen() }
+                    }
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        text: qsTr("Or drop video files here.")
+                        color: "#71717a"
+                    }
+                    Label {
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: 18
+                        text: qsTr("CamAwesome %1").arg(appVersion)
+                        color: "#52525b"
+                        font.pixelSize: 11
+                    }
+                }
+
+                // Files dropped on the preview: a project opens; videos and sounds each go on a new track.
+                DropArea {
+                    id: fileDrop
+                    objectName: "fileDrop"
+                    anchors.fill: parent
+                    keys: ["text/uri-list"]
+                    onDropped: drop => {
+                        if (!drop.hasUrls) return
+                        const saved = drop.urls.find(u => u.toString().toLowerCase().endsWith(".camawesome"))
+                        if (saved !== undefined) project.loadUrl(saved)
+                        else project.addUrls(drop.urls)
+                        drop.acceptProposedAction()
+                    }
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    visible: fileDrop.containsDrag
+                    color: "#3338bdf8"
+                    border.color: "#38bdf8"
+                    border.width: 2
+                    Label {
+                        anchors.centerIn: parent
+                        text: qsTr("Drop to add to the timeline")
+                        color: "#e0f2fe"
+                        font.pixelSize: 18
+                    }
                 }
             }
 
@@ -1482,6 +1617,8 @@ ApplicationWindow {
                         text: preview.playing ? qsTr("Pause") : qsTr("Play")
                         enabled: preview.duration > 0
                         onClicked: preview.playing ? preview.pause() : preview.play()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Play or pause (Space). Home and End jump to the start and the end.")
                     }
                     Button {
                         text: preview.muted ? "🔇" : "🔊"
@@ -1496,14 +1633,14 @@ ApplicationWindow {
                         enabled: preview.duration > 0
                         onClicked: preview.stepFrames(-1)
                         ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Previous frame")
+                        ToolTip.text: qsTr("Previous frame (Left arrow)")
                     }
                     Button {
                         text: "▶"
                         enabled: preview.duration > 0
                         onClicked: preview.stepFrames(1)
                         ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Next frame")
+                        ToolTip.text: qsTr("Next frame (Right arrow)")
                     }
                     Slider {
                         id: scrubber
@@ -1528,6 +1665,8 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "M"; onActivated: preview.muted = !preview.muted }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Right"; onActivated: preview.stepFrames(1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Left"; onActivated: preview.stepFrames(-1) }
+    Shortcut { enabled: tabs.currentIndex === 1; sequence: "Home"; onActivated: preview.seek(0) }
+    Shortcut { enabled: tabs.currentIndex === 1; sequence: "End"; onActivated: preview.seek(preview.duration) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "S"; onActivated: window.splitClips() }
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "C"; onActivated: window.addCallout() }
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "N"; onActivated: window.addAnnotation("step") }
@@ -1541,8 +1680,13 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.ZoomIn, "Ctrl+=", "="]; onActivated: timeline.zoomIn() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.ZoomOut, "-"]; onActivated: timeline.zoomOut() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: ["Ctrl+0", "0"]; onActivated: timeline.zoomToFit() }
+    Shortcut { sequences: [StandardKey.HelpContents, "F1"]; onActivated: shortcutsDialog.open() }
     Shortcut { sequences: [StandardKey.Undo]; onActivated: project.undo() }
     Shortcut { sequences: [StandardKey.Redo, "Ctrl+Y"]; onActivated: project.redo() }
     Shortcut { sequences: [StandardKey.Save]; onActivated: window.saveProject() }
-    Shortcut { sequences: [StandardKey.Open]; onActivated: openDialog.open() }
+    Shortcut { sequences: [StandardKey.Open]; onActivated: window.askOpen() }
+    Shortcut { sequences: [StandardKey.New]; onActivated: window.askNew() }
+    Shortcut { sequences: [StandardKey.SaveAs, "Ctrl+Shift+S"]; onActivated: saveDialog.open() }
+    Shortcut { sequences: ["Ctrl+I"]; onActivated: addDialog.open() }
+    Shortcut { enabled: project.duration > 0 && !exporter.exporting; sequences: ["Ctrl+E"]; onActivated: exportOptions.open() }
 }
