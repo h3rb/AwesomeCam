@@ -24,7 +24,15 @@ The steps for cutting a release, in order, with the command for each check. The 
 
 ## 3. Smoke tests on Windows
 
-Run these on the CI-built package, not a local build: download the portable ZIP from the CI run, unzip it to an empty folder and run `bin\camawesome.exe` from there. Each prints its steps and exits non-zero on failure.
+Run these on the CI-built package, not a local build: download the portable ZIP from the CI run, unzip it to an empty folder and run `bin\camawesome.exe` from there. To get that package before tagging, start a dry run of the release workflow, which builds the Windows package from a branch and drafts nothing:
+
+```powershell
+gh workflow run release.yml --ref main
+gh run list --workflow release.yml --limit 1
+gh run download <run id> -n windows -D $env:TEMP\camawesome-dry-run
+```
+
+Each check below prints its steps and exits non-zero on failure.
 
 | Check | Command | Pass |
 |---|---|---|
