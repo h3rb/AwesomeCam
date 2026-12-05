@@ -1203,6 +1203,17 @@ ApplicationWindow {
                     RowLayout {
                         visible: window.selectedSound !== null
                         spacing: 4
+                        ToolButton {
+                            objectName: "separateAudio"
+                            text: qsTr("Separate audio")
+                            visible: window.selectedVideo !== null && window.selectedSound !== null && window.selectedSound.volume > 0
+                            onClicked: {
+                                const r = project.run("clip.separate-audio", { clip: window.selectedSound.id })
+                                if (r !== undefined) timeline.selectedClip = r.clip
+                            }
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Put this clip's sound on an audio track of its own, to move or trim it apart from the picture")
+                        }
                         Label { text: qsTr("Volume") }
                         Slider {
                             id: volumeSlider
