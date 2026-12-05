@@ -119,7 +119,7 @@ The saved form is `Project::toJson()` (`"format": "camawesome-project/0"`). `Pro
 | Command | Params | Returns |
 |---|---|---|
 | `media.probe` | `path` | `{path, duration, video, audio}`, read with FFmpeg |
-| `project.add-files` | `paths` | the project document: each file on a new track from 0 s |
+| `project.add-files` | `paths` | the project document: each file on a new track from 0 s. A file with sound and no video (music, a voice-over) goes on an audio track |
 | `project.append` | `path` | `{clip}`: at the end of the first video track |
 | `project.save` | `path` (optional after the first save) | `{path}` |
 | `project.open` | `path` | `{path}` |

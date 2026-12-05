@@ -20,6 +20,8 @@ public:
 
     // Audio streams found in the file.
     [[nodiscard]] virtual int streams() const = 0;
+    // How long the file is, from its header (0: it does not say).
+    [[nodiscard]] virtual std::int64_t durationNs() const { return 0; }
     // The next read starts at this time from the start of the file (sample-accurate).
     virtual void seek(std::int64_t ns) = 0;
     // Fills `frames` samples per channel, interleaved. Past the end of the file (or of a shorter stream),
