@@ -160,6 +160,27 @@ ApplicationWindow {
             if (c.id === id) return c
         return null
     }
+    // The motion keyframes give at `t` seconds into the clip's file: eased between keyframes, held outside
+    // (as core::motionAt does).
+    function motionAt(keys, t) {
+        const none = { x: 0, y: 0, scale: 1, opacity: 1, rotation: 0 }
+        if (!keys || keys.length === 0) return none
+        if (t <= keys[0].at) return keys[0]
+        if (t >= keys[keys.length - 1].at) return keys[keys.length - 1]
+        let i = 1
+        while (keys[i].at < t) ++i
+        const a = keys[i - 1], b = keys[i]
+        const u = (t - a.at) / Math.max(b.at - a.at, 1e-6)
+        const e = u * u * (3 - 2 * u)
+        const mix = (p, q) => p + (q - p) * e
+        return { x: mix(a.x, b.x), y: mix(a.y, b.y), scale: mix(a.scale, b.scale), opacity: mix(a.opacity, b.opacity), rotation: mix(a.rotation, b.rotation) }
+    }
+    // Sets a keyframe on the selected video clip at the playhead (changing one already there).
+    function setKeyframe(values) {
+        if (selectedVideo === null) return false
+        const r = project.run("clip.set-keyframe", Object.assign({ clip: selectedVideo.id, at: preview.position }, values))
+        return r !== undefined && r !== null
+    }
     function setTransition(type, seconds, at) {
         const r = project.run("clip.set-transition", { clip: window.selectedVideo.id, type: type, duration: seconds, at: at || "start" })
         return r !== undefined && r !== null
@@ -552,6 +573,101 @@ ApplicationWindow {
                         onEditingFinished: {
                             if (window.selectedCallout !== null && text !== (window.selectedCallout.params.text || ""))
                                 project.run("callout.set", { clip: window.selectedCallout.id, text: text })
+                        }
+                    }
+                    // Keyframes: the selected video clip's picture at the playhead. Changing a value sets a keyframe
+                    // there (one undo step); between keyframes the picture eases from one to the next.
+                    RowLayout {
+                        id: motionRow
+                        objectName: "motionRow"
+                        visible: window.selectedVideo !== null
+                        spacing: 4
+                        readonly property var keys: window.selectedVideo !== null && window.selectedVideo.keyframes !== undefined
+                                                    ? window.selectedVideo.keyframes : []
+                        readonly property bool inside: window.selectedVideo !== null && preview.position >= window.selectedVideo.start
+                                                       && preview.position <= window.selectedVideo.start + window.selectedVideo.duration
+                        // Where the playhead is in the clip's file, which is how keyframes are timed.
+                        readonly property real sourceTime: window.selectedVideo !== null
+                                                           ? window.selectedVideo["in"] + (preview.position - window.selectedVideo.start) : 0
+                        readonly property var motion: window.motionAt(keys, sourceTime)
+                        readonly property int onKey: {
+                            for (let i = 0; i < keys.length; ++i)
+                                if (Math.abs(keys[i].at - sourceTime) < 0.004) return i
+                            return -1
+                        }
+                        function seekKey(step) {
+                            const c = window.selectedVideo
+                            let target = -1
+                            for (let i = 0; i < keys.length; ++i) {
+                                const t = c.start + keys[i].at - c["in"]
+                                if (t < c.start - 1e-6 || t > c.start + c.duration + 1e-6) continue
+                                if (step < 0 && t < preview.position - 0.004) target = t
+                                if (step > 0 && t > preview.position + 0.004 && target < 0) target = t
+                            }
+                            if (target >= 0) preview.seek(target)
+                        }
+                        Label { text: qsTr("Motion") }
+                        ToolButton {
+                            text: "\u25C0"
+                            enabled: motionRow.keys.length > 0
+                            onClicked: motionRow.seekKey(-1)
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Go to the keyframe before the playhead")
+                        }
+                        ToolButton {
+                            objectName: "keyframeButton"
+                            text: motionRow.onKey >= 0 ? qsTr("\u25C6 Remove") : qsTr("\u25C7 Key")
+                            enabled: motionRow.inside
+                            onClicked: {
+                                if (motionRow.onKey >= 0)
+                                    project.run("clip.delete-keyframe", { clip: window.selectedVideo.id, at: preview.position })
+                                else
+                                    window.setKeyframe({})
+                            }
+                            ToolTip.visible: hovered
+                            ToolTip.text: motionRow.onKey >= 0 ? qsTr("Remove the keyframe at the playhead")
+                                                               : qsTr("Add a keyframe at the playhead with the picture as it is now")
+                        }
+                        ToolButton {
+                            text: "\u25B6"
+                            enabled: motionRow.keys.length > 0
+                            onClicked: motionRow.seekKey(1)
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Go to the keyframe after the playhead")
+                        }
+                        Repeater {
+                            model: [{ param: "x", label: qsTr("X"), from: -1920, to: 1920, step: 10, k: 1, suffix: "" },
+                                    { param: "y", label: qsTr("Y"), from: -1080, to: 1080, step: 10, k: 1, suffix: "" },
+                                    { param: "scale", label: qsTr("Size"), from: 5, to: 1000, step: 5, k: 100, suffix: "%" },
+                                    { param: "opacity", label: qsTr("Opacity"), from: 0, to: 100, step: 5, k: 100, suffix: "%" },
+                                    { param: "rotation", label: qsTr("Turn"), from: -360, to: 360, step: 5, k: 1, suffix: "\u00B0" }]
+                            delegate: RowLayout {
+                                id: motionField
+                                required property var modelData
+                                spacing: 2
+                                Label { text: motionField.modelData.label }
+                                SpinBox {
+                                    id: motionBox
+                                    objectName: "motion_" + motionField.modelData.param
+                                    readonly property real current: motionRow.motion[motionField.modelData.param] * motionField.modelData.k
+                                    enabled: motionRow.inside
+                                    editable: true
+                                    from: motionField.modelData.from
+                                    to: motionField.modelData.to
+                                    stepSize: motionField.modelData.step
+                                    Layout.preferredWidth: 92
+                                    value: Math.round(current)
+                                    textFromValue: (v, locale) => v + motionField.modelData.suffix
+                                    valueFromText: (text, locale) => Math.round(Number(text.replace(/[^0-9.+-]/g, "")))
+                                    onValueModified: {
+                                        const p = {}
+                                        p[motionField.modelData.param] = value / motionField.modelData.k
+                                        if (!window.setKeyframe(p)) value = Qt.binding(() => Math.round(motionBox.current))
+                                    }
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("Sets a keyframe at the playhead")
+                                }
+                            }
                         }
                     }
                     // The selected video clip's transitions, in (from the clip before it when they touch, else from what
