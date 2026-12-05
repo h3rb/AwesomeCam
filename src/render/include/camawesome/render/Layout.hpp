@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "camawesome/core/Crop.hpp"
 #include "camawesome/core/Keyframes.hpp"
 #include "camawesome/core/Transitions.hpp"
 #include "camawesome/render/Compositor.hpp"
@@ -35,6 +36,16 @@ inline Layer placeTrack(std::size_t index, QSizeF canvas, QPointF origin = {})
     l.opacity = 0.85f;
     l.rotationDeg = index == 2 ? -4.0f : 0.0f;
     return l;
+}
+
+// A layer cut down to its clip's crop: the part kept stays where it was in the whole picture, and only
+// that part of the frame is sampled. Before motion, so keyframes move and scale what is left.
+inline void applyCrop(Layer& l, const core::Crop& c)
+{
+    if (c.none()) return;
+    const auto k = c.kept();
+    l.rect = QRectF(l.rect.x() + k[0] * l.rect.width(), l.rect.y() + k[1] * l.rect.height(), k[2] * l.rect.width(), k[3] * l.rect.height());
+    l.source = QRectF(k[0], k[1], k[2], k[3]);
 }
 
 // A layer moved by its clip's keyframes at one moment. `unit` is output pixels per canvas pixel.

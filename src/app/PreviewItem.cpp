@@ -146,6 +146,7 @@ public:
             const std::int64_t st = item->sourceTime(i, t);
             const auto& place = item->placements_[i];
             render::Layer l = render::placeTrack(static_cast<std::size_t>(place.track), canvas, origin);
+            render::applyCrop(l, place.crop);
             if (!place.keyframes.empty()) render::applyMotion(l, core::motionAt(place.keyframes, st / 1000), canvas.width() / core::kCanvasWidth);
             if (const auto look = core::clipLookAt(place.startNs, place.durationNs, place.transitionIn, place.transitionInNs,
                                                    place.extendNs, place.transitionOut, t, place.exitType, place.exitNs)) {
@@ -547,6 +548,9 @@ void PreviewItem::openSources(bool reuse)
         w.place.exitType = c.value(QStringLiteral("exit")).toString().toStdString();
         w.place.exitNs = toNsSeconds(c.value(QStringLiteral("exitDuration")));
         w.place.keyframes = keyframesFrom(c.value(QStringLiteral("keyframes")));
+        if (const QVariantList crop = c.value(QStringLiteral("crop")).toList(); crop.size() == 4) {
+            w.place.crop = {crop[0].toDouble(), crop[1].toDouble(), crop[2].toDouble(), crop[3].toDouble()};
+        }
         wanted.push_back(std::move(w));
     }
     std::stable_sort(wanted.begin(), wanted.end(), [](const Wanted& a, const Wanted& b) { return a.place.track < b.place.track; });

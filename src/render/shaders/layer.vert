@@ -10,6 +10,7 @@ layout(std140, binding = 0) uniform Layer {
     vec4 params; // x opacity, y 1 = NV12 (else three planes), z 1 = full range, w 1 = BT.601 (else BT.709)
     vec4 shape;  // x corner radius, y width, z height (output pixels), w pixel block size
     vec4 mask;   // the part drawn, in 0..1 layer coordinates (z 0: all)
+    vec4 source; // the part of the frame shown, in 0..1 frame coordinates (a crop)
 } layer;
 
 void main()

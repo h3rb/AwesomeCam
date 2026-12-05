@@ -3,6 +3,7 @@
 #pragma once
 
 #include "camawesome/core/Cursor.hpp"
+#include "camawesome/core/Crop.hpp"
 #include "camawesome/core/Keyframes.hpp"
 #include "camawesome/core/Look.hpp"
 #include "camawesome/core/Zoom.hpp"
@@ -37,6 +38,7 @@ struct ExportClip {
     core::CursorStyle cursor;
     // Keyframes (core/Keyframes.hpp), timed in the file: how the picture moves.
     std::vector<core::Keyframe> keyframes{};
+    core::Crop crop{}; // edges cut away (core/Crop.hpp)
     // Transitions (core/Transitions.hpp): the one at its start, and how long it shows past its end for the
     // next clip's, with that one's type.
     std::string transitionIn;

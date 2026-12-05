@@ -35,8 +35,9 @@ struct LayerUniforms {
     float params[4];
     float shape[4]; // corner radius, width, height (output pixels), pixel block size (0: none)
     float mask[4];  // the part drawn, in the layer's 0..1 coordinates: x, y, w, h (w 0: all of it)
+    float source[4]; // the part of the frame shown (a crop), in its 0..1 coordinates: x, y, w, h
 };
-static_assert(sizeof(LayerUniforms) == 112);
+static_assert(sizeof(LayerUniforms) == 128);
 
 constexpr std::array<float, 8> kQuad = {0, 0, 1, 0, 0, 1, 1, 1}; // triangle strip, top-left origin
 
@@ -220,6 +221,10 @@ void Compositor::prepare(QRhiResourceUpdateBatch* updates, QRhiRenderTarget* tar
         slot.uniforms.mask[1] = static_cast<float>(layer.mask.y());
         slot.uniforms.mask[2] = static_cast<float>(layer.mask.width());
         slot.uniforms.mask[3] = static_cast<float>(layer.mask.height());
+        slot.uniforms.source[0] = static_cast<float>(layer.source.x());
+        slot.uniforms.source[1] = static_cast<float>(layer.source.y());
+        slot.uniforms.source[2] = static_cast<float>(layer.source.width());
+        slot.uniforms.source[3] = static_cast<float>(layer.source.height());
         updates->updateDynamicBuffer(slot.ubuf.get(), 0, sizeof(LayerUniforms), &slot.uniforms);
     }
 }
