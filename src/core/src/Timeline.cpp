@@ -188,6 +188,10 @@ const std::vector<AnnotationKind>& annotationKinds()
         {"arrow", {{"x", "number"}, {"y", "number"}, {"targetX", "number"}, {"targetY", "number"}, {"width", "number"}, {"color", "string"}}},
         // Not a script: the editor pixelates the picture under it (render/Blur.hpp).
         {"blur", {{"x", "number"}, {"y", "number"}, {"w", "number"}, {"h", "number"}, {"block", "number"}}},
+        {"title", {{"text", "string"}, {"subtitle", "string"}, {"x", "number"}, {"y", "number"}, {"size", "number"},
+                   {"color", "string"}, {"background", "string"}}},
+        {"lower-third", {{"text", "string"}, {"subtitle", "string"}, {"x", "number"}, {"y", "number"}, {"size", "number"},
+                         {"color", "string"}, {"textColor", "string"}, {"background", "string"}}},
     };
     return kinds;
 }
@@ -622,8 +626,8 @@ void addTimelineCommands(CommandBus& bus, Project& p)
 
     bus.add({"annotation.add",
              "Add an annotation on an overlay track: a step number (a numbered circle), a highlight (dims all but a rectangle), "
-             "an arrow, or a callout. params are in 1920x1080 canvas pixels; leave any out for the plugin's default",
-             schema(R"({"type":"object","properties":{"kind":{"type":"string","enum":["step","highlight","arrow","blur","callout"]},
+             "an arrow, a blur, a callout, a title card or a lower third (a name and a line under it). params are in 1920x1080 canvas pixels; leave any out for the plugin's default",
+             schema(R"({"type":"object","properties":{"kind":{"type":"string","enum":["step","highlight","arrow","blur","callout","title","lower-third"]},
                         "start":{"type":"number","minimum":0},"duration":{"type":"number","minimum":0.001,"default":3},
                         "track":{"type":"string"},"params":{"type":"object"}},"required":["kind","start"],"additionalProperties":false})")},
             [&p](const Json& a) {
