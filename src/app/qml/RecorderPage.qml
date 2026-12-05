@@ -296,6 +296,16 @@ Pane {
                     }
                 }
                 Label { visible: rec.microphones.length === 0; text: qsTr("No microphones found"); color: "#8a8a90" }
+                // Next to the lists it refreshes (displays, windows, microphones and cameras).
+                Button {
+                    objectName: "refreshDevices"
+                    text: qsTr("Refresh devices")
+                    flat: true
+                    enabled: !rec.recording
+                    onClicked: rec.refresh()
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Look again for displays, windows, microphones and cameras, after plugging one in")
+                }
             }
 
             Label { text: qsTr("Computer audio") }
@@ -327,7 +337,8 @@ Pane {
                 TextField {
                     id: folderField
                     Layout.fillWidth: true
-                    text: rec.outputFolder
+                    // Shown with the system's separators (C:\Users\...); either kind works when typed.
+                    text: Qt.platform.os === "windows" ? rec.outputFolder.replace(/\//g, "\\") : rec.outputFolder
                     onEditingFinished: rec.outputFolder = text
                 }
                 Button {
@@ -383,8 +394,6 @@ Pane {
                 visible: !rec.recording && rec.lastFile !== ""
                 onClicked: page.openInPreview(rec.lastFile)
             }
-            Item { Layout.fillWidth: true }
-            Button { text: qsTr("Refresh devices"); enabled: !rec.recording; onClicked: rec.refresh() }
         }
 
         // Live tracks: frames written, frames dropped, and how loud each audio track has been.
