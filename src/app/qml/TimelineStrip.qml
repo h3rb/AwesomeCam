@@ -226,6 +226,24 @@ Rectangle {
                             trackOffset = 0
                         }
 
+                        // Keyframes as small diamonds along the bottom edge, where they fall in the clip.
+                        Repeater {
+                            model: clip.modelData.keyframes || []
+                            delegate: Rectangle {
+                                required property var modelData
+                                readonly property real at: modelData.at - clip.modelData.in // seconds into the clip
+                                visible: at >= 0 && at <= clip.modelData.duration
+                                x: at * strip.pxPerSecond - width / 2
+                                y: clip.height - height / 2 - 6
+                                z: 3
+                                width: 8
+                                height: 8
+                                rotation: 45
+                                color: "#fbbf24"
+                                border.color: "#1b1b1f"
+                                border.width: 1
+                            }
+                        }
                         // The clip's sound as a loudness outline. Only the part on screen is drawn, so a long clip
                         // zoomed in stays a small canvas.
                         Canvas {

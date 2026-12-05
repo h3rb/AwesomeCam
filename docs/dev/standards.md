@@ -77,7 +77,7 @@ The in-app updater follows Stable by default; users can opt into Beta. winget ge
 
 Cadence: monthly, first Monday, per the dev plan. Ship what is merged; cut unfinished features behind flags. Patch releases as needed.
 
-Process:
+Process (the step-by-step checklist with commands: [release.md](release.md)):
 
 1. **Release PR**: bump the version in `CMakeLists.txt`, finalize `CHANGELOG.md`, bump `THIRD_PARTY_NOTICES.md` if dependencies moved. CI green on both platforms.
 2. **Hardware check** on REMORSE: install the CI-built package (not a local build), record, edit, export. Capture is not testable in CI or WSL2.

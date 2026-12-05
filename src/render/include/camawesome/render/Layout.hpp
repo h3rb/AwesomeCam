@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "camawesome/core/Keyframes.hpp"
 #include "camawesome/core/Transitions.hpp"
 #include "camawesome/render/Compositor.hpp"
 
 #include <QPointF>
 #include <QSizeF>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 
@@ -33,6 +35,16 @@ inline Layer placeTrack(std::size_t index, QSizeF canvas, QPointF origin = {})
     l.opacity = 0.85f;
     l.rotationDeg = index == 2 ? -4.0f : 0.0f;
     return l;
+}
+
+// A layer moved by its clip's keyframes at one moment. `unit` is output pixels per canvas pixel.
+inline void applyMotion(Layer& l, const core::Motion& m, double unit)
+{
+    const QPointF centre = l.rect.center() + QPointF(m.x * unit, m.y * unit);
+    const QSizeF size = l.rect.size() * m.scale;
+    l.rect = QRectF(centre.x() - size.width() / 2, centre.y() - size.height() / 2, size.width(), size.height());
+    l.opacity = static_cast<float>(l.opacity * std::clamp(m.opacity, 0.0, 1.0));
+    l.rotationDeg = static_cast<float>(l.rotationDeg + m.rotation);
 }
 
 // A layer as a transition shows it at one moment: moved by whole canvases, scaled about its centre, faded.

@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "camawesome/core/Captions.hpp"
 #include "camawesome/core/Look.hpp"
 #include "camawesome/core/Timeline.hpp"
+#include "camawesome/core/Keyframes.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -139,6 +141,85 @@ TEST_CASE("a project round-trips through JSON and bad documents are refused", "[
     CHECK_THROWS_AS(Project::fromJson(Json::object()), std::invalid_argument);
 }
 
+TEST_CASE("keyframes move a clip's picture, stay on their frames through a split and are undoable", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 20.0}, {"video", true}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {})["id"].get<std::string>();
+    const std::string c = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 2.0}, {"in", 1.0}, {"duration", 10.0}})["id"].get<std::string>();
+
+    bus.execute("clip.set-keyframe", {{"clip", c}, {"at", 3.0}});                                      // as it is: x 0, scale 1
+    bus.execute("clip.set-keyframe", {{"clip", c}, {"at", 7.0}, {"x", 400.0}, {"scale", 0.5}});
+    auto keys = keyframesOf(p.tracks[0].clips[0]);
+    REQUIRE(keys.size() == 2);
+    CHECK(keys[0].at == 2'000'000); // timed in the file: 1 s in + 1 s into the clip
+    CHECK(keys[1].at == 6'000'000);
+    // Halfway, eased: halfway there.
+    const Motion mid = motionAt(keys, 4'000'000);
+    CHECK(mid.x == Catch::Approx(200.0));
+    CHECK(mid.scale == Catch::Approx(0.75));
+    CHECK(motionAt(keys, 0).x == 0.0);           // held before the first
+    CHECK(motionAt(keys, 9'000'000).x == 400.0); // and after the last
+    // A value not given keeps what the keyframe had; one at the same time is changed, not added.
+    bus.execute("clip.set-keyframe", {{"clip", c}, {"at", 7.0}, {"opacity", 0.5}});
+    keys = keyframesOf(p.tracks[0].clips[0]);
+    REQUIRE(keys.size() == 2);
+    CHECK(keys[1].motion.x == 400.0);
+    CHECK(keys[1].motion.opacity == 0.5);
+    CHECK(!failure(bus, "clip.set-keyframe", {{"clip", c}, {"at", 13.0}}).empty()); // past the clip
+    CHECK(Project::fromJson(p.toJson()).toJson() == p.toJson());
+
+    // A split keeps every keyframe on both halves, still on the frames they were set on.
+    bus.execute("clip.split", {{"clip", c}, {"at", 5.0}});
+    const Clip& right = p.tracks[0].clips[1];
+    CHECK(motionAt(keyframesOf(right), right.in).x == Catch::Approx(mid.x));
+
+    CHECK(!failure(bus, "clip.delete-keyframe", {{"clip", c}, {"at", 4.0}}).empty()); // none there
+    bus.execute("clip.delete-keyframe", {{"clip", c}, {"at", 3.0}});
+    CHECK(keyframesOf(p.tracks[0].clips[0]).size() == 1);
+    bus.undo();
+    bus.undo();
+    bus.undo();
+    bus.undo();
+    CHECK(keyframesOf(p.tracks[0].clips[0]).size() == 1);
+    bus.undo();
+    CHECK(keyframesOf(p.tracks[0].clips[0]).empty());
+}
+
+TEST_CASE("a motion preset spans the whole clip and replaces its keyframes", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 20.0}, {"video", true}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {})["id"].get<std::string>();
+    const std::string c = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 2.0}, {"in", 1.0}, {"duration", 10.0}})["id"].get<std::string>();
+    bus.execute("clip.set-keyframe", {{"clip", c}, {"at", 5.0}, {"rotation", 30.0}});
+
+    bus.execute("clip.motion-preset", {{"clip", c}, {"preset", "zoom-in"}});
+    auto keys = keyframesOf(p.tracks[0].clips[0]);
+    REQUIRE(keys.size() == 2);
+    CHECK(keys[0].at == 1'000'000); // the clip's first frame in the file
+    CHECK(keys[1].at == 11'000'000); // and its last
+    CHECK(keys[0].motion == Motion{});
+    CHECK(keys[1].motion.scale == Catch::Approx(1.15));
+    CHECK(keys[1].motion.rotation == 0.0); // the old keyframe is gone
+
+    // A pan keeps the enlarged picture's edges outside the frame the whole way.
+    bus.execute("clip.motion-preset", {{"clip", c}, {"preset", "pan-left"}, {"amount", 0.2}});
+    keys = keyframesOf(p.tracks[0].clips[0]);
+    REQUIRE(keys.size() == 2);
+    CHECK(keys[0].motion.scale == Catch::Approx(1.2));
+    CHECK(keys[0].motion.x == Catch::Approx(192.0));
+    CHECK(keys[1].motion.x == Catch::Approx(-192.0));
+
+    CHECK(!failure(bus, "clip.motion-preset", {{"clip", c}, {"preset", "spin"}}).empty());
+    bus.undo();
+    CHECK(keyframesOf(p.tracks[0].clips[0])[1].motion.scale == Catch::Approx(1.15));
+}
+
 TEST_CASE("project.set-look changes only what it is given and is saved with the project", "[core][timeline]")
 {
     Project p;
@@ -162,6 +243,55 @@ TEST_CASE("project.set-look changes only what it is given and is saved with the 
     CHECK(backgroundColors(lookOf(p.look).background)[1] == "#112233");
     CHECK(failure(bus, "project.set-look", {{"background", "plaid"}}).find("no background") != std::string::npos);
     CHECK(failure(bus, "project.set-look", {{"padding", 0.5}}) != "");
+}
+
+TEST_CASE("a word cut from a transcript caption takes its time out and closes the caption up", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "talk.mkv"}, {"duration", 10.0}, {"audio", true}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {})["id"].get<std::string>();
+    bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 0.0}});
+    const Json words = Json::array({Json{{"start", 1.0}, {"end", 1.5}, {"text", "So"}}, Json{{"start", 1.5}, {"end", 2.0}, {"text", "um,"}},
+                                     Json{{"start", 2.0}, {"end", 3.0}, {"text", "welcome."}}});
+    const Json r = bus.execute("captions.import", {{"captions", Json::array({Json{{"start", 1.0}, {"end", 3.0}, {"text", "So um, welcome."}, {"words", words}}})}});
+    CHECK(r["added"] == 1);
+    const Clip* caption = &p.tracks.back().clips.at(0);
+    REQUIRE(captionWords(*caption).size() == 3);
+    CHECK(captionWords(*caption)[2].start == 2'000'000);
+    CHECK(caption->params["text"] == "So um, welcome.");
+
+    // Saved and opened again, the words are still there.
+    CHECK(captionWords(Project::fromJson(p.toJson()).tracks.back().clips.at(0)).size() == 3);
+
+    // Cut "um,": half a second leaves the video and the caption, which reads on without it.
+    bus.execute("timeline.cut", {{"from", 1.5}, {"to", 2.0}});
+    REQUIRE(p.tracks.back().clips.size() == 1);
+    caption = &p.tracks.back().clips.at(0);
+    CHECK(caption->start == 1'000'000);
+    CHECK(caption->duration == 1'500'000);
+    CHECK(caption->params["text"] == "So welcome.");
+    const auto left = captionWords(*caption);
+    REQUIRE(left.size() == 2);
+    CHECK(left[1].start == 1'500'000);
+    CHECK(left[1].end == 2'500'000);
+    CHECK(p.tracks[0].clips.size() == 2); // the video, cut around the word
+    CHECK(p.tracks[0].clips[1].start == 1'500'000);
+
+    // A split shares the words out; typing new text drops them (they no longer match).
+    const std::string id = caption->id;
+    bus.execute("clip.split", {{"clip", id}, {"at", 1.5}});
+    CHECK(p.tracks.back().clips[0].params["text"] == "So");
+    CHECK(p.tracks.back().clips[1].params["text"] == "welcome.");
+    bus.execute("caption.set", {{"clip", id}, {"text", "Hello"}});
+    CHECK(captionWords(p.tracks.back().clips[0]).empty());
+
+    bus.undo();
+    bus.undo();
+    bus.undo();
+    CHECK(p.tracks.back().clips.at(0).params["text"] == "So um, welcome.");
+    CHECK(!failure(bus, "captions.import", {{"srt", "x"}, {"captions", Json::array()}}).empty()); // one or the other
 }
 
 TEST_CASE("callouts are plugin clips on an overlay track, edited like any clip", "[core][timeline]")
@@ -259,6 +389,26 @@ TEST_CASE("a clip's volume and fades are undoable, survive splits and round-trip
     CHECK(p.tracks[0].clips[0].fadeIn == 0);
 }
 
+TEST_CASE("a clip's noise removal is saved, kept by a split and undoable", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "talk.mkv"}, {"duration", 10.0}, {"audio", true}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {})["id"].get<std::string>();
+    const std::string c = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 0.0}})["id"].get<std::string>();
+    CHECK(clipJsonHasNo(p.toJson(), "denoise"));
+    CHECK(bus.execute("clip.set-audio", {{"clip", c}, {"denoise", 0.5}})["denoise"] == 0.5);
+    CHECK(!failure(bus, "clip.set-audio", {{"clip", c}, {"denoise", 2.0}}).empty());
+    const Json saved = p.toJson();
+    CHECK(Project::fromJson(saved).tracks[0].clips[0].denoise == 0.5);
+    bus.execute("clip.split", {{"clip", c}, {"at", 4.0}});
+    CHECK(p.tracks[0].clips[1].denoise == 0.5);
+    bus.undo();
+    bus.undo();
+    CHECK(p.tracks[0].clips[0].denoise == 0);
+}
+
 TEST_CASE("timeline.cut removes a stretch from every track and closes the gap", "[core][timeline]")
 {
     Project p;
@@ -317,6 +467,19 @@ TEST_CASE("media.relink points media at a moved file, if it is long enough for i
     bus.undo();
     CHECK(p.media[0].path == "C:/old/take.mkv");
     CHECK(p.media[0].duration == 10'000'000);
+}
+
+TEST_CASE("overlay.add places a clip of any plugin by a plain name", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const Json c = bus.execute("overlay.add", {{"plugin", "my-badge"}, {"start", 2.0}, {"params", {{"label", "New"}}}});
+    CHECK(c["plugin"] == "my-badge");
+    CHECK(c["params"]["label"] == "New");
+    CHECK(p.tracks[0].kind == "overlay");
+    CHECK(failure(bus, "overlay.add", {{"plugin", "../evil"}, {"start", 0.0}}).find("only letters") != std::string::npos);
+    CHECK(failure(bus, "overlay.add", {{"plugin", "zoom"}, {"start", 0.0}}).find("own commands") != std::string::npos);
 }
 
 TEST_CASE("zooms live on one zoom track and are edited like clips", "[core][timeline]")
@@ -430,4 +593,18 @@ TEST_CASE("annotations: step numbers count up, params are checked against the ki
     CHECK(failure(bus, "annotation.add", {{"kind", "highlight"}, {"start", 0.0}, {"params", {{"dim", 2.0}}}}).find("0 to 1") != std::string::npos);
     CHECK(failure(bus, "annotation.set", {{"clip", one["id"]}, {"params", {{"x", "left"}}}}).find("must be a number") != std::string::npos);
     CHECK(failure(bus, "annotation.set", {{"clip", p.tracks[0].clips[0].id}, {"params", Json::object()}}).find("not an annotation") != std::string::npos);
+}
+
+TEST_CASE("a blur is an annotation with a rectangle and a block size", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 10.0}})["id"].get<std::string>();
+    const auto video = bus.execute("track.add", {{"name", "Screen"}})["id"].get<std::string>();
+    bus.execute("clip.add", {{"track", video}, {"media", m}, {"start", 0.0}});
+    const Json b = bus.execute("annotation.add", {{"kind", "blur"}, {"start", 1.0}, {"params", {{"x", 100.0}, {"y", 50.0}, {"w", 300.0}, {"h", 80.0}, {"block", 16.0}}}});
+    CHECK(b["plugin"] == "blur");
+    CHECK(b["params"]["block"] == 16.0);
+    CHECK(failure(bus, "annotation.add", {{"kind", "blur"}, {"start", 0.0}, {"params", {{"text", "x"}}}}).find("no \"text\"") != std::string::npos);
 }

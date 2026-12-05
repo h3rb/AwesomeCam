@@ -108,7 +108,8 @@ ApplicationWindow {
         nameFilters: [qsTr("MP4 video (*.mp4)"), qsTr("Matroska video (*.mkv)")]
         onAccepted: {
             const shape = exportShape.model[exportShape.currentIndex]
-            exporter.startUrl(selectedFile, shape.width, shape.height, parseInt(exportFps.currentText), exportCaptions.currentValue, shape.framing)
+            exporter.startUrl(selectedFile, shape.width, shape.height, parseInt(exportFps.currentText), exportCaptions.currentValue, shape.framing,
+                              exportBlur.checked)
         }
     }
     // The selected clip when it is an annotation: a callout, step number, highlight or arrow
@@ -160,6 +161,27 @@ ApplicationWindow {
             if (c.id === id) return c
         return null
     }
+    // The motion keyframes give at `t` seconds into the clip's file: eased between keyframes, held outside
+    // (as core::motionAt does).
+    function motionAt(keys, t) {
+        const none = { x: 0, y: 0, scale: 1, opacity: 1, rotation: 0 }
+        if (!keys || keys.length === 0) return none
+        if (t <= keys[0].at) return keys[0]
+        if (t >= keys[keys.length - 1].at) return keys[keys.length - 1]
+        let i = 1
+        while (keys[i].at < t) ++i
+        const a = keys[i - 1], b = keys[i]
+        const u = (t - a.at) / Math.max(b.at - a.at, 1e-6)
+        const e = u * u * (3 - 2 * u)
+        const mix = (p, q) => p + (q - p) * e
+        return { x: mix(a.x, b.x), y: mix(a.y, b.y), scale: mix(a.scale, b.scale), opacity: mix(a.opacity, b.opacity), rotation: mix(a.rotation, b.rotation) }
+    }
+    // Sets a keyframe on the selected video clip at the playhead (changing one already there).
+    function setKeyframe(values) {
+        if (selectedVideo === null) return false
+        const r = project.run("clip.set-keyframe", Object.assign({ clip: selectedVideo.id, at: preview.position }, values))
+        return r !== undefined && r !== null
+    }
     function setTransition(type, seconds, at) {
         const r = project.run("clip.set-transition", { clip: window.selectedVideo.id, type: type, duration: seconds, at: at || "start" })
         return r !== undefined && r !== null
@@ -202,7 +224,11 @@ ApplicationWindow {
             calloutText.selectAll()
         }
     }
-    // The selected clip when it is a caption ({id, start, duration, text}), else null.
+    // Words picked in the selected caption (indexes into its words, first to last), or -1.
+    property int wordFrom: -1
+    property int wordTo: -1
+    onSelectedCaptionChanged: { wordFrom = -1; wordTo = -1 }
+    // The selected clip when it is a caption ({id, start, duration, text, words}), else null.
     readonly property var selectedCaption: {
         const id = timeline.selectedClip
         if (id === "") return null
@@ -248,6 +274,29 @@ ApplicationWindow {
     }
 
     header: Column {
+        // A crash report from an earlier run: say where it is, so it can go with a bug report. Nothing is sent.
+        Rectangle {
+            id: crashBanner
+            objectName: "crashBanner"
+            visible: crashReports.fresh.length > 0
+            width: parent.width
+            height: visible ? 44 : 0
+            color: "#3f1d1d"
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 8
+                spacing: 8
+                Label {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    color: "#fecaca"
+                    text: qsTr("CamAwesome crashed last time. A crash report was saved on this computer; nothing was sent. Attach it to a bug report to help fix it.")
+                }
+                Button { text: qsTr("Show report"); onClicked: crashReports.openFolder() }
+                Button { text: qsTr("Dismiss"); onClicked: crashReports.dismiss() }
+            }
+        }
         // Unsaved changes from a run that crashed or was killed: offered once, newest first.
         Rectangle {
             id: recoveryBanner
@@ -354,8 +403,9 @@ ApplicationWindow {
             // Project and edit actions.
             ToolBar {
                 Layout.fillWidth: true
-                RowLayout {
-                    anchors.fill: parent
+                // Wraps onto a second row when the window is too narrow for every control.
+                Flow {
+                    width: parent.width
                     spacing: 4
                     ToolButton { text: qsTr("New"); onClicked: { timeline.selectedClip = ""; project.newProject() } }
                     ToolButton { text: qsTr("Open…"); onClicked: openDialog.open() }
@@ -437,6 +487,45 @@ ApplicationWindow {
                             MenuItem { text: qsTr("Step number (N)"); onTriggered: window.addAnnotation("step") }
                             MenuItem { text: qsTr("Highlight (H)"); onTriggered: window.addAnnotation("highlight") }
                             MenuItem { text: qsTr("Arrow (A)"); onTriggered: window.addAnnotation("arrow") }
+                            MenuItem { text: qsTr("Blur (B)"); onTriggered: window.addAnnotation("blur") }
+                        }
+                    }
+                    // The user's own plugins (plugins.install): add one at the playhead for 3 s, or add a plugin folder.
+                    ToolButton {
+                        objectName: "pluginsButton"
+                        text: qsTr("Plugins \u25BE")
+                        enabled: project.tracks.length > 0
+                        onClicked: pluginsMenu.open()
+                        ToolTip.visible: hovered && !pluginsMenu.visible
+                        ToolTip.text: qsTr("Your own plugins: add one at the playhead, or add a plugin folder")
+                        Menu {
+                            id: pluginsMenu
+                            y: parent.height
+                            property var userPlugins: []
+                            onAboutToShow: {
+                                const all = project.run("plugins.list")
+                                userPlugins = all !== undefined && all !== null ? all.filter(x => !x.builtin) : []
+                            }
+                            Instantiator {
+                                model: pluginsMenu.userPlugins
+                                delegate: MenuItem {
+                                    required property var modelData
+                                    text: modelData.title
+                                    onTriggered: {
+                                        const r = project.run("overlay.add", { plugin: modelData.name, start: preview.position, duration: 3 })
+                                        if (r !== undefined && r !== null) timeline.selectedClip = r.id
+                                    }
+                                }
+                                onObjectAdded: (index, object) => pluginsMenu.insertItem(index, object)
+                                onObjectRemoved: (index, object) => pluginsMenu.removeItem(object)
+                            }
+                            MenuSeparator { visible: pluginsMenu.userPlugins.length > 0 }
+                            MenuItem { text: qsTr("Add plugin folder…"); onTriggered: pluginFolderDialog.open() }
+                        }
+                        FolderDialog {
+                            id: pluginFolderDialog
+                            title: qsTr("Choose a plugin folder (with manifest.json and main.js)")
+                            onAccepted: project.run("plugins.install", { folder: window.localPath(selectedFolder) })
                         }
                     }
                     ToolButton {
@@ -511,6 +600,71 @@ ApplicationWindow {
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Remove this caption's time from every track and close the gap (one undo step)")
                     }
+                    // Edit by transcript, word by word: pick words (Shift+click for a run of them), then cut them out.
+                    Row {
+                        id: captionWords
+                        objectName: "captionWords"
+                        readonly property var words: window.selectedCaption !== null && window.selectedCaption.words !== undefined
+                                                     ? window.selectedCaption.words : []
+                        visible: words.length > 0
+                        spacing: 2
+                        Label { text: qsTr("Words:"); anchors.verticalCenter: parent.verticalCenter; rightPadding: 2 }
+                        Repeater {
+                            model: captionWords.words
+                            delegate: ToolButton {
+                                required property var modelData
+                                required property int index
+                                text: modelData.text
+                                checkable: true
+                                // Chips, so the words read as the caption's text rather than as more toolbar buttons.
+                                background: Rectangle {
+                                    radius: 4
+                                    color: parent.checked ? "#b45309" : parent.hovered ? "#3a3a44" : "#2a2a32"
+                                    border.color: parent.checked ? "#f59e0b" : "#4a4a55"
+                                }
+                                checked: window.wordFrom >= 0 && index >= window.wordFrom && index <= window.wordTo
+                                onClicked: {
+                                    const shift = (Qt.application.keyboardModifiers & Qt.ShiftModifier) !== 0
+                                    if (shift && window.wordFrom >= 0) {
+                                        window.wordFrom = Math.min(window.wordFrom, index)
+                                        window.wordTo = Math.max(window.wordTo, index)
+                                    } else if (window.wordFrom === index && window.wordTo === index) {
+                                        window.wordFrom = -1
+                                        window.wordTo = -1
+                                    } else {
+                                        window.wordFrom = index
+                                        window.wordTo = index
+                                    }
+                                    preview.seek(modelData.start)
+                                }
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("%1 s to %2 s. Click to pick, Shift+click to pick a run of words")
+                                                  .arg(modelData.start.toFixed(2)).arg(modelData.end.toFixed(2))
+                            }
+                        }
+                    }
+                    ToolButton {
+                        objectName: "cutWordsButton"
+                        visible: captionWords.visible
+                        enabled: window.wordFrom >= 0
+                        text: window.wordFrom >= 0 && window.wordTo > window.wordFrom ? qsTr("Cut words") : qsTr("Cut word")
+                        onClicked: {
+                            const w = captionWords.words
+                            const from = w[window.wordFrom].start
+                            // Word end times run early; take the short pause up to the next word too, so no
+                            // tail of the word is left behind.
+                            const next = window.wordTo + 1 < w.length ? w[window.wordTo + 1].start : w[window.wordTo].end
+                            const to = next - w[window.wordTo].end <= 0.6 ? Math.max(next, w[window.wordTo].end) : w[window.wordTo].end
+                            const keep = timeline.selectedClip
+                            window.wordFrom = -1
+                            window.wordTo = -1
+                            project.run("timeline.cut", { from: from, to: to })
+                            // The caption stays (with the rest of its words) unless every word went.
+                            timeline.selectedClip = project.captions.some(c => c.id === keep) ? keep : ""
+                        }
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Remove the picked words' time from every track and close the gap (one undo step)")
+                    }
                     TextField {
                         id: captionText
                         objectName: "captionText"
@@ -552,6 +706,122 @@ ApplicationWindow {
                         onEditingFinished: {
                             if (window.selectedCallout !== null && text !== (window.selectedCallout.params.text || ""))
                                 project.run("callout.set", { clip: window.selectedCallout.id, text: text })
+                        }
+                    }
+                    // Keyframes: the selected video clip's picture at the playhead. Changing a value sets a keyframe
+                    // there (one undo step); between keyframes the picture eases from one to the next.
+                    RowLayout {
+                        id: motionRow
+                        objectName: "motionRow"
+                        visible: window.selectedVideo !== null
+                        spacing: 4
+                        readonly property var keys: window.selectedVideo !== null && window.selectedVideo.keyframes !== undefined
+                                                    ? window.selectedVideo.keyframes : []
+                        readonly property bool inside: window.selectedVideo !== null && preview.position >= window.selectedVideo.start
+                                                       && preview.position <= window.selectedVideo.start + window.selectedVideo.duration
+                        // Where the playhead is in the clip's file, which is how keyframes are timed.
+                        readonly property real sourceTime: window.selectedVideo !== null
+                                                           ? window.selectedVideo["in"] + (preview.position - window.selectedVideo.start) : 0
+                        readonly property var motion: window.motionAt(keys, sourceTime)
+                        readonly property int onKey: {
+                            for (let i = 0; i < keys.length; ++i)
+                                if (Math.abs(keys[i].at - sourceTime) < 0.004) return i
+                            return -1
+                        }
+                        function seekKey(step) {
+                            const c = window.selectedVideo
+                            let target = -1
+                            for (let i = 0; i < keys.length; ++i) {
+                                const t = c.start + keys[i].at - c["in"]
+                                if (t < c.start - 1e-6 || t > c.start + c.duration + 1e-6) continue
+                                if (step < 0 && t < preview.position - 0.004) target = t
+                                if (step > 0 && t > preview.position + 0.004 && target < 0) target = t
+                            }
+                            if (target >= 0) preview.seek(target)
+                        }
+                        Label { text: qsTr("Motion") }
+                        ToolButton {
+                            text: "\u25C0"
+                            enabled: motionRow.keys.length > 0
+                            onClicked: motionRow.seekKey(-1)
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Go to the keyframe before the playhead")
+                        }
+                        ToolButton {
+                            objectName: "keyframeButton"
+                            text: motionRow.onKey >= 0 ? qsTr("\u25C6 Remove") : qsTr("\u25C7 Key")
+                            enabled: motionRow.inside
+                            onClicked: {
+                                if (motionRow.onKey >= 0)
+                                    project.run("clip.delete-keyframe", { clip: window.selectedVideo.id, at: preview.position })
+                                else
+                                    window.setKeyframe({})
+                            }
+                            ToolTip.visible: hovered
+                            ToolTip.text: motionRow.onKey >= 0 ? qsTr("Remove the keyframe at the playhead")
+                                                               : qsTr("Add a keyframe at the playhead with the picture as it is now")
+                        }
+                        ToolButton {
+                            text: "\u25B6"
+                            enabled: motionRow.keys.length > 0
+                            onClicked: motionRow.seekKey(1)
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Go to the keyframe after the playhead")
+                        }
+                        ToolButton {
+                            objectName: "motionPresetButton"
+                            text: qsTr("Presets \u25BE")
+                            onClicked: motionPresetMenu.open()
+                            ToolTip.visible: hovered && !motionPresetMenu.visible
+                            ToolTip.text: qsTr("A ready-made motion over the whole clip; replaces its keyframes (one undo step)")
+                            Menu {
+                                id: motionPresetMenu
+                                y: parent.height
+                                MenuItem { text: qsTr("Slow zoom in"); onTriggered: project.run("clip.motion-preset", { clip: window.selectedVideo.id, preset: "zoom-in" }) }
+                                MenuItem { text: qsTr("Slow zoom out"); onTriggered: project.run("clip.motion-preset", { clip: window.selectedVideo.id, preset: "zoom-out" }) }
+                                MenuItem { text: qsTr("Pan left"); onTriggered: project.run("clip.motion-preset", { clip: window.selectedVideo.id, preset: "pan-left" }) }
+                                MenuItem { text: qsTr("Pan right"); onTriggered: project.run("clip.motion-preset", { clip: window.selectedVideo.id, preset: "pan-right" }) }
+                                MenuSeparator {}
+                                MenuItem {
+                                    text: qsTr("No motion")
+                                    enabled: motionRow.keys.length > 0
+                                    onTriggered: project.run("clip.delete-keyframe", { clip: window.selectedVideo.id, all: true })
+                                }
+                            }
+                        }
+                        Repeater {
+                            model: [{ param: "x", label: qsTr("X"), from: -1920, to: 1920, step: 10, k: 1, suffix: "" },
+                                    { param: "y", label: qsTr("Y"), from: -1080, to: 1080, step: 10, k: 1, suffix: "" },
+                                    { param: "scale", label: qsTr("Size"), from: 5, to: 1000, step: 5, k: 100, suffix: "%" },
+                                    { param: "opacity", label: qsTr("Opacity"), from: 0, to: 100, step: 5, k: 100, suffix: "%" },
+                                    { param: "rotation", label: qsTr("Turn"), from: -360, to: 360, step: 5, k: 1, suffix: "\u00B0" }]
+                            delegate: RowLayout {
+                                id: motionField
+                                required property var modelData
+                                spacing: 2
+                                Label { text: motionField.modelData.label }
+                                SpinBox {
+                                    id: motionBox
+                                    objectName: "motion_" + motionField.modelData.param
+                                    readonly property real current: motionRow.motion[motionField.modelData.param] * motionField.modelData.k
+                                    enabled: motionRow.inside
+                                    editable: true
+                                    from: motionField.modelData.from
+                                    to: motionField.modelData.to
+                                    stepSize: motionField.modelData.step
+                                    Layout.preferredWidth: 92
+                                    value: Math.round(current)
+                                    textFromValue: (v, locale) => v + motionField.modelData.suffix
+                                    valueFromText: (text, locale) => Math.round(Number(text.replace(/[^0-9.+-]/g, "")))
+                                    onValueModified: {
+                                        const p = {}
+                                        p[motionField.modelData.param] = value / motionField.modelData.k
+                                        if (!window.setKeyframe(p)) value = Qt.binding(() => Math.round(motionBox.current))
+                                    }
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("Sets a keyframe at the playhead")
+                                }
+                            }
                         }
                     }
                     // The selected video clip's transitions, in (from the clip before it when they touch, else from what
@@ -660,6 +930,23 @@ ApplicationWindow {
                                 }
                             }
                         }
+                        // Steady background noise (fans, hum, hiss) taken out, measured from the clip's own pauses.
+                        ComboBox {
+                            id: denoiseBox
+                            objectName: "denoiseBox"
+                            Layout.preferredWidth: 140
+                            textRole: "text"
+                            model: [
+                                { text: qsTr("Noise: kept"), value: 0 },
+                                { text: qsTr("Noise: reduced"), value: 0.5 },
+                                { text: qsTr("Noise: removed"), value: 1 }
+                            ]
+                            readonly property real current: window.selectedSound !== null && window.selectedSound.denoise !== undefined ? window.selectedSound.denoise : 0
+                            currentIndex: current <= 0 ? 0 : current < 0.75 ? 1 : 2
+                            onActivated: index => window.setSound({ denoise: model[index].value })
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Take steady background noise (fans, hum, hiss) out of the selected clip's sound, in the preview and in exports")
+                        }
                     }
                     ToolSeparator {}
                     ToolButton {
@@ -743,6 +1030,14 @@ ApplicationWindow {
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Frames per second of the export. 120 keeps every frame of a 120 fps recording")
                     }
+                    CheckBox {
+                        id: exportBlur
+                        objectName: "exportBlur"
+                        visible: !exporter.exporting
+                        text: qsTr("Motion blur")
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Blur what moves (zooms, slides, keyframes, the cursor) as a camera would. Exports take several times longer")
+                    }
                     ComboBox {
                         id: exportCaptions
                         visible: !exporter.exporting
@@ -783,8 +1078,8 @@ ApplicationWindow {
                         }
                     }
                     Label {
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignRight
+                        visible: text !== ""
+                        width: Math.min(implicitWidth, 420)
                         elide: Text.ElideLeft
                         color: "#f87171"
                         text: project.error
@@ -831,7 +1126,8 @@ ApplicationWindow {
                         callout: { x: 760, y: 300, targetX: 960, targetY: 540 },
                         step: { x: 960, y: 540 },
                         highlight: { x: 660, y: 340, w: 600, h: 400 },
-                        arrow: { x: 700, y: 300, targetX: 960, targetY: 540 }
+                        arrow: { x: 700, y: 300, targetX: 960, targetY: 540 },
+                        blur: { x: 760, y: 390, w: 400, h: 300 }
                     })
                     readonly property real canvasWidth: Math.min(preview.width, preview.height * 16 / 9)
                     readonly property real k: canvasWidth / 1920
@@ -946,7 +1242,7 @@ ApplicationWindow {
                         width: 14
                         height: 14
                         radius: 3
-                        visible: calloutEditor.kind === "highlight"
+                        visible: calloutEditor.kind === "highlight" || calloutEditor.kind === "blur"
                         canvasX: calloutEditor.param("x") + calloutEditor.param("w")
                         canvasY: calloutEditor.param("y") + calloutEditor.param("h")
                         onDropped: calloutEditor.resize(cornerHandle)
@@ -1093,6 +1389,7 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "N"; onActivated: window.addAnnotation("step") }
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "H"; onActivated: window.addAnnotation("highlight") }
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "A"; onActivated: window.addAnnotation("arrow") }
+    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "B"; onActivated: window.addAnnotation("blur") }
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "Z"; onActivated: window.addZoom() }
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "T"; onActivated: window.addCaption() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.Delete, "Backspace"]; onActivated: window.deleteSelected() }

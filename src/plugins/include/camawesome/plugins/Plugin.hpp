@@ -13,6 +13,13 @@
 
 namespace camawesome::plugins {
 
+// The plugin API this host runs. A manifest names the API it was written for in "api" (1 if left out).
+// API 1 is frozen: later versions of the app only add to it (new shape types, new optional shape fields,
+// new manifest keys), so an API 1 plugin keeps working. A change that would break an existing plugin
+// raises this number, and the host refuses plugins written for an API newer than its own.
+// docs/dev/plugins.md lists what API 1 covers.
+inline constexpr int kPluginApi = 1;
+
 // Limits every plugin runs under. A plugin that exceeds them fails that call; the app carries on.
 struct PluginLimits {
     std::size_t memoryBytes = 32u << 20;  // JavaScript heap
@@ -52,6 +59,8 @@ public:
 
     [[nodiscard]] const std::string& name() const;
     [[nodiscard]] const std::string& version() const;
+    // The plugin API the manifest asks for (see kPluginApi).
+    [[nodiscard]] int api() const;
 
     // An instance is one use of the plugin on the timeline, with its own parameters (a JSON object merged
     // over the manifest's defaults). Returns its id. Throws on invalid JSON.

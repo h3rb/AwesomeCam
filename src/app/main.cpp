@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "CrashReports.hpp"
 #include "GlobalShortcut.hpp"
 #include "PortableMode.hpp"
 #include "PreviewBench.hpp"
@@ -52,6 +53,8 @@ int main(int argc, char* argv[])
         QString::fromUtf8(info.version.data(), static_cast<qsizetype>(info.version.size())));
     // Before any QSettings or QML engine exists: both read the locations it sets.
     const bool portable = !camawesome::app::enablePortableMode().isEmpty();
+    // After the name and portable mode, which choose the folder; before anything that could crash.
+    camawesome::app::CrashReports::install();
 
     // Fusion follows the palette set in Main.qml on every platform; the native styles ignore parts of it.
     QQuickStyle::setStyle(QStringLiteral("Fusion"));
@@ -130,7 +133,11 @@ int main(int argc, char* argv[])
     parser.addOption(journalCrashOption);
     parser.addOption(journalRecoverOption);
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Video files, one per track."));
+    const QCommandLineOption crashTestOption(QStringLiteral("crash-test"),
+                                             QStringLiteral("Smoke test: crash at once, so a crash report is written to the crashes folder."));
+    parser.addOption(crashTestOption);
     parser.process(app);
+    if (parser.isSet(crashTestOption)) camawesome::app::CrashReports::crashForTest();
 
     // Before anything reads settings or the data folder (a project's autosave, the QML engine).
     if (const QString moved = camawesome::app::moveOldAppData(); !moved.isEmpty())
@@ -180,9 +187,11 @@ int main(int argc, char* argv[])
     }
 
     const QStringList size = parser.value(sizeOption).split(QLatin1Char('x'));
+    camawesome::app::CrashReports crashReports; // outlives the engine that refers to it
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("appVersion"), QGuiApplication::applicationVersion());
     engine.rootContext()->setContextProperty(QStringLiteral("portableMode"), portable);
+    engine.rootContext()->setContextProperty(QStringLiteral("crashReports"), &crashReports);
     engine.rootContext()->setContextProperty(QStringLiteral("qtVersion"), QString::fromLatin1(qVersion()));
     {
         // The license and notices built in (qrc:/notices), by path, for the About dialog.
@@ -273,7 +282,10 @@ int main(int argc, char* argv[])
         const QString file = parser.value(editTestOption);
         const bool exitAfter = !parser.isSet(grabOption);
         QTimer::singleShot(800, project, [project, file, exitAfter] {
-            const auto step = [project](const char* what, bool ok) {
+            // The exit code says whether every step passed.
+            bool passed = true;
+            const auto step = [project, &passed](const char* what, bool ok) {
+                passed = passed && ok;
                 std::printf("%-26s %s  clips %lld, %.3f s, undo \"%s\"%s%s\n", what, ok ? "ok    " : "failed", static_cast<long long>(project->clips().size()),
                             project->duration(), project->undoText().toUtf8().constData(), project->error().isEmpty() ? "" : "  error: ",
                             project->error().toUtf8().constData());
@@ -292,8 +304,9 @@ int main(int argc, char* argv[])
             project->newProject();
             step("new project", project->clips().isEmpty());
             step("open the saved project", project->load(file));
+            step("same clips as saved", project->clips().size() == 2);
             std::fflush(stdout);
-            if (exitAfter) QCoreApplication::exit(project->clips().size() == 4 ? 0 : 1);
+            if (exitAfter) QCoreApplication::exit(passed ? 0 : 1);
         });
     }
     if (parser.isSet(benchOption) && !engine.rootObjects().isEmpty()) {

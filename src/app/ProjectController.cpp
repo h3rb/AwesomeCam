@@ -6,6 +6,7 @@
 
 #include "camawesome/core/AutoZoom.hpp"
 #include "camawesome/core/Cursor.hpp"
+#include "camawesome/core/Keyframes.hpp"
 #include "camawesome/core/Transitions.hpp"
 #include "camawesome/media/AudioReader.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
@@ -30,6 +31,21 @@
 namespace camawesome::app {
 
 namespace {
+
+// A clip's keyframes for QML and the preview: [{at (s in the file), x, y, scale, opacity, rotation}].
+QVariantList keyframeList(const core::Clip& c)
+{
+    QVariantList out;
+    for (const core::Keyframe& k : core::keyframesOf(c)) {
+        out.append(QVariantMap{{QStringLiteral("at"), static_cast<double>(k.at) / 1e6},
+                               {QStringLiteral("x"), k.motion.x},
+                               {QStringLiteral("y"), k.motion.y},
+                               {QStringLiteral("scale"), k.motion.scale},
+                               {QStringLiteral("opacity"), k.motion.opacity},
+                               {QStringLiteral("rotation"), k.motion.rotation}});
+    }
+    return out;
+}
 
 QVariant toVariant(const core::Json& j)
 {
@@ -327,9 +343,18 @@ void ProjectController::addProjectCommands()
                                               setError(r.cancelled ? QString() : tr("No speech found in the clip"));
                                               return;
                                           }
-                                          // One undo step; where a caption is already there, it stays.
+                                          // One undo step; where a caption is already there, it stays. Each word keeps
+                                          // its time, for cutting single words out.
+                                          core::Json list = core::Json::array();
+                                          for (const core::Caption& c : r.captions) {
+                                              core::Json words = core::Json::array();
+                                              for (const core::CaptionWord& w : c.words) {
+                                                  words.push_back({{"start", seconds(w.start)}, {"end", seconds(w.end)}, {"text", w.text}});
+                                              }
+                                              list.push_back({{"start", seconds(c.start)}, {"end", seconds(c.end)}, {"text", c.text}, {"words", words}});
+                                          }
                                           const QVariant added = run(QStringLiteral("captions.import"),
-                                                                     {{QStringLiteral("srt"), QString::fromStdString(core::toSrt(r.captions))}});
+                                                                     {{QStringLiteral("captions"), toVariant(list)}});
                                           const QVariantMap m2 = added.toMap();
                                           lastTranscription_["added"] = m2.value(QStringLiteral("added")).toInt();
                                           lastTranscription_["skipped"] = m2.value(QStringLiteral("skipped")).toInt();
@@ -530,6 +555,7 @@ QVariantList ProjectController::clips() const
                              {QStringLiteral("start"), seconds(c.start)},
                              {QStringLiteral("in"), seconds(c.in)},
                              {QStringLiteral("duration"), seconds(c.duration)}};
+            if (const QVariantList keys = keyframeList(c); !keys.isEmpty()) clip.insert(QStringLiteral("keyframes"), keys);
             if (const auto tr = transitions.find(c.id); tr != transitions.end()) {
                 // As set (for the toolbar), and as drawn (a fade from nothing is drawn as a plain fade).
                 clip.insert(QStringLiteral("transition"), QString::fromStdString(core::transitionOf(c).type));
@@ -568,7 +594,8 @@ QVariantList ProjectController::sounds() const
                                    {QStringLiteral("duration"), seconds(c.duration)},
                                    {QStringLiteral("volume"), c.volume},
                                    {QStringLiteral("fadeIn"), seconds(c.fadeIn)},
-                                   {QStringLiteral("fadeOut"), seconds(c.fadeOut)}});
+                                   {QStringLiteral("fadeOut"), seconds(c.fadeOut)},
+                                   {QStringLiteral("denoise"), c.denoise}});
         }
     }
     return out;
@@ -614,7 +641,8 @@ QVariantList ProjectController::cursors() const
                                    {QStringLiteral("show"), s.show},
                                    {QStringLiteral("scale"), s.scale},
                                    {QStringLiteral("smooth"), s.smooth},
-                                   {QStringLiteral("clickRings"), s.rings}});
+                                   {QStringLiteral("clickRings"), s.rings},
+                                   {QStringLiteral("keyframes"), keyframeList(c)}});
         }
     }
     return out;
@@ -632,10 +660,17 @@ QVariantList ProjectController::captions() const
         if (track.kind != "caption") continue;
         for (const auto& c : track.clips) {
             if (c.plugin != "caption") continue;
+            QVariantList words;
+            for (const core::CaptionWord& w : core::captionWords(c)) {
+                words.append(QVariantMap{{QStringLiteral("start"), seconds(w.start)},
+                                         {QStringLiteral("end"), seconds(w.end)},
+                                         {QStringLiteral("text"), QString::fromStdString(w.text)}});
+            }
             out.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(c.id)},
                                    {QStringLiteral("start"), seconds(c.start)},
                                    {QStringLiteral("duration"), seconds(c.duration)},
-                                   {QStringLiteral("text"), QString::fromStdString(c.params.value("text", std::string()))}});
+                                   {QStringLiteral("text"), QString::fromStdString(c.params.value("text", std::string()))},
+                                   {QStringLiteral("words"), words}});
         }
     }
     return out;
@@ -680,6 +715,7 @@ QVariantList ProjectController::tracks() const
                                                                   : c.plugin == "step" ? tr("Step %1").arg(QString::fromStdString(c.params.value("number", std::string())))
                                                                   : c.plugin == "highlight" ? tr("Highlight")
                                                                   : c.plugin == "arrow" ? tr("Arrow")
+                                                                  : c.plugin == "blur" ? tr("Blur")
                                                                   : !c.plugin.empty()
                                                                   ? QStringLiteral("\u201c%1\u201d").arg(QString::fromStdString(c.params.value("text", std::string())))
                                                                   : m != nullptr ? QFileInfo(QString::fromStdString(m->path)).fileName() : QString()},
@@ -692,8 +728,10 @@ QVariantList ProjectController::tracks() const
                                      {QStringLiteral("volume"), c.volume},
                                      {QStringLiteral("fadeIn"), seconds(c.fadeIn)},
                                      {QStringLiteral("fadeOut"), seconds(c.fadeOut)},
+                                     {QStringLiteral("denoise"), c.denoise},
                                      {QStringLiteral("start"), seconds(c.start)},
-                                     {QStringLiteral("duration"), seconds(c.duration)}});
+                                     {QStringLiteral("duration"), seconds(c.duration)},
+                                     {QStringLiteral("keyframes"), keyframeList(c)}});
         }
         out.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(track.id)},
                                {QStringLiteral("name"), QString::fromStdString(track.name)},

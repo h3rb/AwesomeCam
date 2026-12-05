@@ -4,9 +4,12 @@
 #include "camawesome/core/Look.hpp"
 
 #include "camawesome/core/Captions.hpp"
+#include "camawesome/core/Keyframes.hpp"
+#include "camawesome/core/Zoom.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <stdexcept>
 
 namespace camawesome::core {
@@ -94,6 +97,7 @@ Json clipJson(const Clip& c)
     if (c.volume != 1.0) j["volume"] = c.volume;
     if (c.fadeIn != 0) j["fadeIn"] = toSeconds(c.fadeIn);
     if (c.fadeOut != 0) j["fadeOut"] = toSeconds(c.fadeOut);
+    if (c.denoise != 0) j["denoise"] = c.denoise;
     return j;
 }
 
@@ -180,6 +184,8 @@ const std::vector<AnnotationKind>& annotationKinds()
         {"step", {{"number", "string"}, {"x", "number"}, {"y", "number"}, {"size", "number"}, {"color", "string"}, {"textColor", "string"}}},
         {"highlight", {{"x", "number"}, {"y", "number"}, {"w", "number"}, {"h", "number"}, {"dim", "number"}, {"color", "string"}}},
         {"arrow", {{"x", "number"}, {"y", "number"}, {"targetX", "number"}, {"targetY", "number"}, {"width", "number"}, {"color", "string"}}},
+        // Not a script: the editor pixelates the picture under it (render/Blur.hpp).
+        {"blur", {{"x", "number"}, {"y", "number"}, {"w", "number"}, {"h", "number"}, {"block", "number"}}},
     };
     return kinds;
 }
@@ -296,6 +302,7 @@ Project Project::fromJson(const Json& j)
                 clip.volume = c.value("volume", 1.0);
                 if (c.contains("fadeIn")) clip.fadeIn = toMicros(c.at("fadeIn"));
                 if (c.contains("fadeOut")) clip.fadeOut = toMicros(c.at("fadeOut"));
+                clip.denoise = std::clamp(c.value("denoise", 0.0), 0.0, 1.0);
                 place(t, std::move(clip));
             }
             p.tracks.push_back(std::move(t));
@@ -470,6 +477,15 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     second.fadeIn = 0;
                     if (second.params.is_object()) second.params.erase("transition"); // it stays at the clip's start
                     if (first.params.is_object()) first.params.erase("transitionOut"); // and this one at its end
+                    // A caption's timed words go with the half they are spoken in.
+                    if (const std::vector<CaptionWord> words = captionWords(first); !words.empty()) {
+                        std::vector<CaptionWord> left, right;
+                        for (const CaptionWord& w : words) (w.start < at ? left : right).push_back(w);
+                        if (!left.empty() && !right.empty()) {
+                            setCaptionWords(second, right);
+                            setCaptionWords(first, left);
+                        }
+                    }
                     first.duration = at - first.start;
                     first.fadeOut = 0;
                     Json out = {{"left", first.id}, {"right", second.id}};
@@ -514,6 +530,28 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                                 continue;
                             }
                             ++cut;
+                            // A caption with timed words stays one caption: the words spoken in the cut go, the
+                            // rest close up, and its text follows. With no word left, it goes.
+                            if (std::vector<CaptionWord> words = captionWords(c); !words.empty()) {
+                                std::vector<CaptionWord> keep;
+                                for (CaptionWord& w : words) {
+                                    if (w.end <= from) {
+                                        keep.push_back(std::move(w));
+                                    } else if (w.start >= to) {
+                                        w.start -= gap;
+                                        w.end -= gap;
+                                        keep.push_back(std::move(w));
+                                    }
+                                }
+                                const Micros start = std::min(c.start, from);
+                                const Micros end = c.end() > to ? c.end() - gap : std::min(c.end(), from);
+                                if (keep.empty() || end - start < kMinClip) continue;
+                                c.start = start;
+                                c.duration = end - start;
+                                setCaptionWords(c, keep);
+                                kept.push_back(std::move(c));
+                                continue;
+                            }
                             const bool hasLeft = from - c.start >= kMinClip;
                             const bool hasRight = c.end() - to >= kMinClip;
                             if (hasRight) {
@@ -583,7 +621,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
     bus.add({"annotation.add",
              "Add an annotation on an overlay track: a step number (a numbered circle), a highlight (dims all but a rectangle), "
              "an arrow, or a callout. params are in 1920x1080 canvas pixels; leave any out for the plugin's default",
-             schema(R"({"type":"object","properties":{"kind":{"type":"string","enum":["step","highlight","arrow","callout"]},
+             schema(R"({"type":"object","properties":{"kind":{"type":"string","enum":["step","highlight","arrow","blur","callout"]},
                         "start":{"type":"number","minimum":0},"duration":{"type":"number","minimum":0.001,"default":3},
                         "track":{"type":"string"},"params":{"type":"object"}},"required":["kind","start"],"additionalProperties":false})")},
             [&p](const Json& a) {
@@ -612,6 +650,33 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 });
             });
 
+    bus.add({"overlay.add",
+             "Add a clip of any plugin (a built-in one or one added with plugins.install) on an overlay track. params go "
+             "to the plugin as they are; the plugin's manifest supplies defaults for the rest",
+             schema(R"({"type":"object","properties":{"plugin":{"type":"string","minLength":1,"maxLength":64},
+                        "start":{"type":"number","minimum":0},"duration":{"type":"number","minimum":0.001,"default":3},
+                        "track":{"type":"string"},"params":{"type":"object"}},"required":["plugin","start"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    const std::string plugin = a["plugin"].get<std::string>();
+                    if (plugin.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != std::string::npos)
+                        refuse("a plugin name has only letters, digits, - and _");
+                    if (plugin == "zoom" || plugin == "caption") refuse(plugin + " has its own commands");
+                    Clip c;
+                    c.plugin = plugin;
+                    c.params = a.value("params", Json::object());
+                    if (c.params.dump().size() > 16384) refuse("params are too large");
+                    c.start = toMicros(a["start"]);
+                    c.duration = toMicros(a.value("duration", Json(3.0)));
+                    Track& t = a.contains("track") ? trackById(p, a["track"].get<std::string>()) : overlayTrack(p, c.start, c.end());
+                    c.id = newId(p, 'c');
+                    Json out = clipJson(c);
+                    out["track"] = t.id;
+                    place(t, std::move(c));
+                    return out;
+                });
+            });
+
     bus.add({"annotation.set", "Change an annotation's params (any step number, highlight, arrow or callout); the rest stay as they are",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"params":{"type":"object"}},
                         "required":["clip","params"],"additionalProperties":false})")},
@@ -624,9 +689,10 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 });
             });
 
-    bus.add({"clip.set-audio", "Change a clip's volume (1 as recorded, 0 silent, up to 4) or its fade in and fade out (seconds)",
+    bus.add({"clip.set-audio", "Change a clip's volume (1 as recorded, 0 silent, up to 4), its fade in and fade out (seconds) or its noise removal (0 off, up to 1)",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"volume":{"type":"number","minimum":0,"maximum":4},
-                        "fadeIn":{"type":"number","minimum":0},"fadeOut":{"type":"number","minimum":0}},
+                        "fadeIn":{"type":"number","minimum":0},"fadeOut":{"type":"number","minimum":0},
+                        "denoise":{"type":"number","minimum":0,"maximum":1}},
                         "required":["clip"],"additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {
@@ -636,8 +702,98 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     const Micros fadeOut = a.contains("fadeOut") ? toMicros(a["fadeOut"]) : c.fadeOut;
                     if (fadeIn + fadeOut > c.duration) refuse("the fades are longer than the clip (" + std::to_string(toSeconds(c.duration)) + " s)");
                     if (a.contains("volume")) c.volume = a["volume"].get<double>();
+                    if (a.contains("denoise")) c.denoise = a["denoise"].get<double>();
                     c.fadeIn = fadeIn;
                     c.fadeOut = fadeOut;
+                    return clipJson(c);
+                });
+            });
+
+    bus.add({"clip.set-keyframe",
+             "Set a keyframe on a video clip at timeline time `at`: where its picture is (x, y: canvas pixels its centre moves), "
+             "its scale, opacity and rotation (degrees). Values not given are what the clip shows there now; a keyframe "
+             "already at that time is changed. Between keyframes the picture eases from one to the next",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},"at":{"type":"number","minimum":0},
+                        "x":{"type":"number","minimum":-3840,"maximum":3840},"y":{"type":"number","minimum":-2160,"maximum":2160},
+                        "scale":{"type":"number","minimum":0.05,"maximum":10},"opacity":{"type":"number","minimum":0,"maximum":1},
+                        "rotation":{"type":"number","minimum":-360,"maximum":360}},
+                        "required":["clip","at"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
+                    if (!c.plugin.empty()) refuse(c.id + " is a " + c.plugin + ", not a video clip");
+                    const Micros at = toMicros(a["at"]);
+                    if (at < c.start || at > c.end()) refuse("the keyframe must be inside the clip (" + std::to_string(toSeconds(c.start)) + " s to " +
+                                                             std::to_string(toSeconds(c.end())) + " s)");
+                    const Micros source = c.in + (at - c.start);
+                    std::vector<Keyframe> keys = keyframesOf(c);
+                    auto same = std::find_if(keys.begin(), keys.end(), [source](const Keyframe& k) { return std::llabs(k.at - source) < kKeyframeSnap; });
+                    Keyframe k{source, motionAt(keys, source)};
+                    if (same != keys.end()) {
+                        k = *same;
+                        keys.erase(same);
+                    }
+                    if (a.contains("x")) k.motion.x = a["x"].get<double>();
+                    if (a.contains("y")) k.motion.y = a["y"].get<double>();
+                    if (a.contains("scale")) k.motion.scale = a["scale"].get<double>();
+                    if (a.contains("opacity")) k.motion.opacity = a["opacity"].get<double>();
+                    if (a.contains("rotation")) k.motion.rotation = a["rotation"].get<double>();
+                    keys.push_back(k);
+                    setKeyframes(c, std::move(keys));
+                    return clipJson(c);
+                });
+            });
+
+    bus.add({"clip.motion-preset",
+             "Give a video clip a ready-made motion over its whole length, replacing its keyframes: zoom-in or zoom-out "
+             "(slowly closer or further), pan-left or pan-right (drift across a slightly enlarged picture). `amount` is how "
+             "far (0.15 = 15% larger at the close end)",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},
+                        "preset":{"enum":["zoom-in","zoom-out","pan-left","pan-right"]},
+                        "amount":{"type":"number","minimum":0.02,"maximum":1}},
+                        "required":["clip","preset"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
+                    if (!c.plugin.empty()) refuse(c.id + " is a " + c.plugin + ", not a video clip");
+                    const std::string preset = a["preset"].get<std::string>();
+                    const double amount = a.value("amount", 0.15);
+                    Motion from;
+                    Motion to;
+                    if (preset == "zoom-in") {
+                        to.scale = 1 + amount;
+                    } else if (preset == "zoom-out") {
+                        from.scale = 1 + amount;
+                    } else {
+                        // Enlarged so the picture's edges stay outside the frame while it drifts by half the extra width.
+                        const double drift = kCanvasWidth * amount / 2;
+                        from.scale = to.scale = 1 + amount;
+                        from.x = preset == "pan-left" ? drift : -drift;
+                        to.x = -from.x;
+                    }
+                    setKeyframes(c, {Keyframe{c.in, from}, Keyframe{c.in + c.duration, to}});
+                    return clipJson(c);
+                });
+            });
+
+    bus.add({"clip.delete-keyframe", "Remove a video clip's keyframe at timeline time `at`; with `all`, every keyframe of the clip",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},"at":{"type":"number","minimum":0},"all":{"type":"boolean"}},
+                        "required":["clip"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
+                    std::vector<Keyframe> keys = keyframesOf(c);
+                    if (keys.empty()) refuse(c.id + " has no keyframes");
+                    if (a.value("all", false)) {
+                        keys.clear();
+                    } else {
+                        if (!a.contains("at")) refuse("give at, or all");
+                        const Micros source = c.in + (toMicros(a["at"]) - c.start);
+                        const auto it = std::find_if(keys.begin(), keys.end(), [source](const Keyframe& k) { return std::llabs(k.at - source) < kKeyframeSnap; });
+                        if (it == keys.end()) refuse("no keyframe at " + std::to_string(toSeconds(toMicros(a["at"]))) + " s");
+                        keys.erase(it);
+                    }
+                    setKeyframes(c, std::move(keys));
                     return clipJson(c);
                 });
             });
@@ -748,21 +904,39 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
                     if (c.plugin != "caption") refuse(c.id + " is not a caption");
                     c.params["text"] = a["text"];
+                    c.params.erase("words"); // typed text no longer matches the timed words
                     return clipJson(c);
                 });
             });
 
-    bus.add({"captions.import", "Add captions from SubRip (.srt) text, shifted by `offset` seconds; with `replace`, the old captions go first",
+    bus.add({"captions.import", "Add captions from SubRip (.srt) text, or as a list with each word's time (from a transcript), "
+                                "shifted by `offset` seconds; with `replace`, the old captions go first",
              schema(R"({"type":"object","properties":{"srt":{"type":"string"},"offset":{"type":"number","default":0},
+                        "captions":{"type":"array","items":{"type":"object","properties":{
+                            "start":{"type":"number","minimum":0},"end":{"type":"number","minimum":0},"text":{"type":"string","minLength":1},
+                            "words":{"type":"array","items":{"type":"object","properties":{"start":{"type":"number"},"end":{"type":"number"},
+                                "text":{"type":"string"}},"required":["start","end","text"]}}},
+                            "required":["start","end","text"]}},
                         "replace":{"type":"boolean","default":false}},
-                        "required":["srt"],"additionalProperties":false})")},
+                        "additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {
                     std::vector<Caption> captions;
-                    try {
-                        captions = parseSrt(a["srt"].get<std::string>());
-                    } catch (const std::invalid_argument& e) {
-                        refuse(e.what());
+                    if (a.contains("srt") == a.contains("captions")) refuse("give srt or captions");
+                    if (a.contains("srt")) {
+                        try {
+                            captions = parseSrt(a["srt"].get<std::string>());
+                        } catch (const std::invalid_argument& e) {
+                            refuse(e.what());
+                        }
+                    }
+                    for (const Json& j : a.value("captions", Json::array())) {
+                        Caption k{toMicros(j["start"]), toMicros(j["end"]), j["text"].get<std::string>(), {}};
+                        if (k.end <= k.start) refuse("a caption ends before it starts");
+                        for (const Json& w : j.value("words", Json::array())) {
+                            k.words.push_back({toMicros(w["start"]), toMicros(w["end"]), w["text"].get<std::string>()});
+                        }
+                        captions.push_back(std::move(k));
                     }
                     Track& t = captionTrack(p);
                     if (a.value("replace", false)) t.clips.clear();
@@ -784,6 +958,14 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                         if (clash) {
                             ++skipped;
                             continue;
+                        }
+                        if (!k.words.empty()) {
+                            std::vector<CaptionWord> words = k.words;
+                            for (CaptionWord& w : words) {
+                                w.start = std::clamp(w.start + offset, c.start, c.end());
+                                w.end = std::clamp(w.end + offset, w.start, c.end());
+                            }
+                            setCaptionWords(c, words, false);
                         }
                         c.id = newId(p, 'c');
                         place(t, std::move(c));

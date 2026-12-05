@@ -8,9 +8,11 @@
 #include "camawesome/media/FrameSource.hpp"
 #include "camawesome/media/Recording.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
+#include "camawesome/render/Accumulator.hpp"
 #include "camawesome/render/Compositor.hpp"
 #include "camawesome/render/Layout.hpp"
 #include "camawesome/render/Stage.hpp"
+#include "camawesome/render/Blur.hpp"
 #include "camawesome/render/ShapeRenderer.hpp"
 
 #include "camawesome/plugins/CursorShapes.hpp"
@@ -144,11 +146,17 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     std::map<std::string, std::unique_ptr<plugins::Plugin>> loadedPlugins;
     std::vector<Overlay> overlays;
     std::vector<std::size_t> captionClips;
+    std::vector<std::size_t> blurClips; // blur annotations
+    std::vector<BlurRegion> blurRegions;
     std::vector<plugins::Shape> captionShapes;
     for (std::size_t i = 0; i < clips.size(); ++i) {
         const auto& c = clips[i];
         if (c.durationNs <= 0 || c.startNs + c.durationNs <= options.fromNs || c.startNs >= endNs) continue;
         if (c.plugin == "zoom") continue; // zooms come in options.zooms
+        if (c.plugin == "blur") { // not a script: drawn by the compositor
+            blurClips.push_back(i);
+            continue;
+        }
         if (c.plugin == "caption") {
             if (options.burnCaptions) captionClips.push_back(i);
             continue;
@@ -158,7 +166,10 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             if (!plugin) {
                 if (options.pluginsDir.empty()) throw std::runtime_error("no plugins folder for " + c.plugin);
                 if (c.plugin.find_first_of("/\\.:") != std::string::npos) throw std::runtime_error("not a plugin name: " + c.plugin);
-                plugin = plugins::Plugin::loadFolder(std::filesystem::path(std::u8string(options.pluginsDir.begin(), options.pluginsDir.end())) / c.plugin);
+                std::filesystem::path folder = std::filesystem::path(std::u8string(options.pluginsDir.begin(), options.pluginsDir.end())) / c.plugin;
+                if (!std::filesystem::exists(folder) && !options.userPluginsDir.empty())
+                    folder = std::filesystem::path(std::u8string(options.userPluginsDir.begin(), options.userPluginsDir.end())) / c.plugin;
+                plugin = plugins::Plugin::loadFolder(folder);
             }
             overlays.push_back({i, plugin.get(), plugin->addInstance(c.paramsJson)});
             continue;
@@ -233,7 +244,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     std::vector<media::MixClip> mixClips;
     for (std::size_t i : audioClips) {
         const auto& c = clips[i];
-        mixClips.push_back({c.path, c.startNs, c.inNs, c.durationNs, c.volume, c.fadeInNs, c.fadeOutNs});
+        mixClips.push_back({c.path, c.startNs, c.inNs, c.durationNs, c.volume, c.fadeInNs, c.fadeOutNs, c.denoise});
     }
     media::AudioMixer mixer(std::move(mixClips), kRate, kChannels);
     mixer.seek(options.fromNs);
@@ -260,13 +271,24 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
         shapeRenderer->setClip(stage.intersected(QRectF(0, 0, width, height)).toAlignedRect());
     }
 
-    for (std::int64_t k = 0; k < totalFrames; ++k) {
+    // Motion blur: each frame is the average of kBlurMoments moments spread over half a frame around it (a
+    // 180-degree shutter), drawn one by one and added up on the GPU. Without it, one moment per frame.
+    const int moments = options.motionBlur ? kBlurMoments : 1;
+    std::unique_ptr<Accumulator> accumulator;
+    if (moments > 1) accumulator = std::make_unique<Accumulator>(rhi.get(), size, QRhiTexture::BGRA8);
+    QRhiRenderTarget* drawTarget = accumulator ? static_cast<QRhiRenderTarget*>(accumulator->scene()) : target.get();
+    const std::int64_t frameLengthNs = 1'000'000'000 / options.fps;
+
+    for (std::int64_t step = 0; step < totalFrames * moments; ++step) {
+        const std::int64_t k = step / moments;
+        const int moment = static_cast<int>(step % moments);
         if (cancel != nullptr && cancel->load()) {
             result.cancelled = true;
             break;
         }
         const std::int64_t frameNs = k * 1'000'000'000 / options.fps;
-        const std::int64_t t = options.fromNs + frameNs;
+        const std::int64_t shutterNs = moments > 1 ? (2 * moment - (moments - 1)) * frameLengthNs / (4 * (moments - 1)) : 0;
+        const std::int64_t t = std::max(options.fromNs, options.fromNs + frameNs + shutterNs);
 
         // Picture.
         layers.clear();
@@ -282,6 +304,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             const auto look = core::clipLookAt(c.startNs, c.durationNs, c.transitionIn, c.transitionInNs, c.extendNs, c.transitionOut, t, c.exitType, c.exitNs);
             if (!look) continue;
             Layer l = placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), stage.size(), stage.topLeft());
+            if (!c.keyframes.empty()) applyMotion(l, core::motionAt(c.keyframes, (c.inNs + (t - c.startNs)) / 1000), stage.width() / core::kCanvasWidth);
             applyTransition(l, *look, stage.size());
             l.frame = frameAt(c, s, t);
             if (l.frame != nullptr) layers.push_back(std::move(l));
@@ -292,7 +315,9 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             const auto& c = clips[i];
             if (t < c.startNs || t >= c.startNs + c.durationNs) continue;
             const core::Micros rt = (c.inNs + (t - c.startNs)) / 1000;
-            const QRectF r = placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), QSizeF(core::kCanvasWidth, core::kCanvasHeight)).rect;
+            Layer placed = placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), QSizeF(core::kCanvasWidth, core::kCanvasHeight));
+            if (!c.keyframes.empty()) applyMotion(placed, core::motionAt(c.keyframes, rt), 1.0);
+            const QRectF r = placed.rect;
             plugins::appendCursorShapes(shapes, core::cursorAt(*path, rt, c.cursor.smooth), core::clickRingsAt(*path, rt), c.cursor,
                                         static_cast<float>(r.x()), static_cast<float>(r.y()), static_cast<float>(r.width()),
                                         static_cast<float>(r.height()));
@@ -316,6 +341,16 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
         if (options.look.radius > 0) {
             for (Layer& l : layers) l.radius = static_cast<float>(options.look.radius * unit);
         }
+        blurRegions.clear();
+        for (std::size_t i : blurClips) {
+            const auto& c = clips[i];
+            if (t < c.startNs || t >= c.startNs + c.durationNs) continue;
+            const core::Json bp = core::Json::parse(c.paramsJson, nullptr, false);
+            if (!bp.is_object()) continue;
+            blurRegions.push_back({QRectF(bp.value("x", 760.0), bp.value("y", 390.0), bp.value("w", 400.0), bp.value("h", 300.0)),
+                                   std::max(2.0, bp.value("block", 24.0))});
+        }
+        addBlurLayers(layers, blurRegions, stage);
         // Zoom: the part of the canvas on screen fills the frame, callouts included.
         QRectF canvasRect = stage;
         core::ZoomMap zoom;
@@ -333,17 +368,22 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
         QRhiCommandBuffer* cb = nullptr;
         if (rhi->beginOffscreenFrame(&cb) != QRhi::FrameOpSuccess) throw std::runtime_error("the GPU refused an export frame");
         QRhiResourceUpdateBatch* updates = rhi->nextResourceUpdateBatch();
-        compositor->prepare(updates, target.get(), layers);
-        shapeRenderer->prepare(updates, target.get(), shapes, canvasRect);
-        backgroundRenderer->prepare(updates, target.get(), backgroundShapes, outerStage);
-        captionRenderer->prepare(updates, target.get(), captionShapes, captionArea);
-        cb->beginPass(target.get(), QColor(0, 0, 0), {1.0f, 0}, updates);
+        compositor->prepare(updates, drawTarget, layers);
+        shapeRenderer->prepare(updates, drawTarget, shapes, canvasRect);
+        backgroundRenderer->prepare(updates, drawTarget, backgroundShapes, outerStage);
+        captionRenderer->prepare(updates, drawTarget, captionShapes, captionArea);
+        cb->beginPass(drawTarget, QColor(0, 0, 0), {1.0f, 0}, updates);
         backgroundRenderer->draw(cb, size);
         compositor->draw(cb, size);
         shapeRenderer->draw(cb, size);
         captionRenderer->draw(cb, size);
         cb->endPass();
+        if (accumulator) {
+            accumulator->add(cb, 1.0f / static_cast<float>(moments), moment == 0);
+            if (moment == moments - 1) accumulator->resolve(cb, target.get());
+        }
         rhi->endOffscreenFrame();
+        if (moment != moments - 1) continue; // more moments of this frame to add
 
         capture::VideoFrame vf;
         vf.timestampNs = frameNs;
@@ -386,6 +426,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     recording->finish(endFileNs);
     recording.reset();
     // The compositor's GPU resources go before the device they live on.
+    accumulator.reset();
     shapeRenderer.reset();
     captionRenderer.reset();
     compositor.reset();
