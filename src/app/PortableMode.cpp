@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "PortableMode.hpp"
+#include "FolderMerge.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -74,17 +75,10 @@ QString moveOldAppData()
         QDir parent = QFileInfo(target).dir();
         const QString source = parent.filePath(oldOrg + QLatin1Char('/') + app);
         if (QFileInfo(source).isDir()) {
-            if (!QFileInfo::exists(target)) {
-                if (QDir().rename(source, target)) moved << QDir::toNativeSeparators(source);
-            } else {
-                // Both exist (the new version ran before): move over what the new folder lacks.
-                QDir from(source);
-                for (const QString& entry : from.entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden)) {
-                    const QString to = QDir(target).filePath(entry);
-                    if (!QFileInfo::exists(to) && QDir().rename(from.filePath(entry), to)) moved << QDir::toNativeSeparators(from.filePath(entry));
-                }
-                from.rmdir(QStringLiteral("."));
-            }
+            // Whole if the new folder does not exist yet; else what it lacks (the new version ran before).
+            QStringList folders;
+            mergeFolder(source, target, folders);
+            if (!folders.isEmpty()) moved << QDir::toNativeSeparators(source);
             parent.rmdir(oldOrg); // only if nothing else of the company's is in it
         }
     }

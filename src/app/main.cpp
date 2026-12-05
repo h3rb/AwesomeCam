@@ -53,6 +53,9 @@ int main(int argc, char* argv[])
         QString::fromUtf8(info.version.data(), static_cast<qsizetype>(info.version.size())));
     // Before any QSettings or QML engine exists: both read the locations it sets.
     const bool portable = !camawesome::app::enablePortableMode().isEmpty();
+    // Then, before anything reads settings or the data folder (crash reports, autosaves, the QML engine).
+    if (const QString moved = camawesome::app::moveOldAppData(); !moved.isEmpty())
+        std::fprintf(stderr, "moved from the old %s folder: %s\n", camawesome::app::kOldOrganization, qPrintable(moved));
     // After the name and portable mode, which choose the folder; before anything that could crash.
     camawesome::app::CrashReports::install();
 
@@ -138,10 +141,6 @@ int main(int argc, char* argv[])
     parser.addOption(crashTestOption);
     parser.process(app);
     if (parser.isSet(crashTestOption)) camawesome::app::CrashReports::crashForTest();
-
-    // Before anything reads settings or the data folder (a project's autosave, the QML engine).
-    if (const QString moved = camawesome::app::moveOldAppData(); !moved.isEmpty())
-        std::fprintf(stderr, "moved from the old %s folder: %s\n", camawesome::app::kOldOrganization, qPrintable(moved));
 
     if (parser.isSet(exportOption)) {
         // Headless: build the timeline, render it on this thread, print progress, exit.
