@@ -1392,6 +1392,45 @@ ApplicationWindow {
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Take steady background noise (fans, hum, hiss) out of the selected clip's sound, in the preview and in exports")
                         }
+                        // Cut pauses: looks first (dryRun), then asks.
+                        ToolButton {
+                            objectName: "cutPauses"
+                            text: qsTr("Cut pauses…")
+                            onClicked: {
+                                const r = project.run("clip.cut-pauses", { clip: window.selectedSound.id, dryRun: true })
+                                pausesDialog.clipId = window.selectedSound.id
+                                pausesDialog.found = r !== undefined ? r : null
+                                pausesDialog.open()
+                            }
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Find the pauses in the selected clip's speech and cut them out of every track")
+                        }
+                        Dialog {
+                            id: pausesDialog
+                            objectName: "pausesDialog"
+                            property string clipId: ""
+                            property var found: null
+                            parent: Overlay.overlay
+                            anchors.centerIn: parent
+                            width: 440
+                            modal: true
+                            title: qsTr("Cut pauses")
+                            standardButtons: found !== null && found.count > 0 ? Dialog.Ok | Dialog.Cancel : Dialog.Close
+                            onAboutToShow: {
+                                const ok = standardButton(Dialog.Ok)
+                                if (ok) ok.text = qsTr("Cut them")
+                            }
+                            Label {
+                                width: pausesDialog.availableWidth
+                                wrapMode: Text.WordWrap
+                                text: pausesDialog.found === null ? project.error
+                                    : pausesDialog.found.count === 0 ? qsTr("No pauses of 0.7 s or more were found in this clip.")
+                                    : (pausesDialog.found.count === 1 ? qsTr("Found 1 pause, %1 s long.").arg(pausesDialog.found.seconds.toFixed(1))
+                                                                      : qsTr("Found %1 pauses, %2 s in all.").arg(pausesDialog.found.count).arg(pausesDialog.found.seconds.toFixed(1)))
+                                      + " " + qsTr("Cutting them takes that time out of every track, so everything stays in step. It is one step to undo.")
+                            }
+                            onAccepted: project.run("clip.cut-pauses", { clip: clipId })
+                        }
                     }
                 }
             }

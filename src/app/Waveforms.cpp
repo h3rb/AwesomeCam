@@ -31,39 +31,52 @@ Waveforms::~Waveforms()
     for (auto& w : workers_) w.join();
 }
 
+std::shared_ptr<const std::vector<float>> Waveforms::all(const QString& path, double durationS)
+{
+    const auto found = done_.constFind(path);
+    if (found != done_.constEnd()) return found.value();
+    request(path, durationS);
+    return nullptr;
+}
+
+void Waveforms::request(const QString& path, double durationS)
+{
+    if (!pending_.contains(path) && durationS > 0) {
+        pending_.insert(path, true);
+        const std::int64_t total = static_cast<std::int64_t>(std::ceil(durationS * kPeaksPerSecond));
+        workers_.emplace_back([this, path, total] {
+            auto result = std::make_shared<std::vector<float>>();
+            try {
+                auto reader = media::AudioReader::open(path.toStdString(), kRate, 1);
+                if (reader->streams() > 0) {
+                    result->reserve(static_cast<std::size_t>(total));
+                    std::vector<float> chunk(static_cast<std::size_t>(kFramesPerPeak) * kPeaksPerSecond);
+                    while (static_cast<std::int64_t>(result->size()) < total && !stop_) {
+                        reader->read(chunk.data(), static_cast<int>(chunk.size()));
+                        for (std::size_t i = 0; i < chunk.size() && static_cast<std::int64_t>(result->size()) < total;
+                             i += kFramesPerPeak) {
+                            float peak = 0;
+                            for (std::size_t k = i; k < i + kFramesPerPeak; ++k) peak = (std::max)(peak, std::fabs(chunk[k]));
+                            result->push_back((std::min)(peak, 1.0f));
+                        }
+                    }
+                }
+            } catch (const std::exception&) {
+                result->clear(); // no outline for a file that will not decode
+            }
+            if (stop_) return;
+            QMetaObject::invokeMethod(this, [this, path, result] { finish(path, result); }, Qt::QueuedConnection);
+        });
+    }
+}
+
 QVariantList Waveforms::peaks(const QString& path, double durationS, double from, double to, int count)
 {
     QVariantList out;
     if (path.isEmpty() || count <= 0 || to <= from) return out;
     const auto found = done_.constFind(path);
     if (found == done_.constEnd()) {
-        if (!pending_.contains(path) && durationS > 0) {
-            pending_.insert(path, true);
-            const std::int64_t total = static_cast<std::int64_t>(std::ceil(durationS * kPeaksPerSecond));
-            workers_.emplace_back([this, path, total] {
-                auto result = std::make_shared<std::vector<float>>();
-                try {
-                    auto reader = media::AudioReader::open(path.toStdString(), kRate, 1);
-                    if (reader->streams() > 0) {
-                        result->reserve(static_cast<std::size_t>(total));
-                        std::vector<float> chunk(static_cast<std::size_t>(kFramesPerPeak) * kPeaksPerSecond);
-                        while (static_cast<std::int64_t>(result->size()) < total && !stop_) {
-                            reader->read(chunk.data(), static_cast<int>(chunk.size()));
-                            for (std::size_t i = 0; i < chunk.size() && static_cast<std::int64_t>(result->size()) < total;
-                                 i += kFramesPerPeak) {
-                                float peak = 0;
-                                for (std::size_t k = i; k < i + kFramesPerPeak; ++k) peak = (std::max)(peak, std::fabs(chunk[k]));
-                                result->push_back((std::min)(peak, 1.0f));
-                            }
-                        }
-                    }
-                } catch (const std::exception&) {
-                    result->clear(); // no outline for a file that will not decode
-                }
-                if (stop_) return;
-                QMetaObject::invokeMethod(this, [this, path, result] { finish(path, result); }, Qt::QueuedConnection);
-            });
-        }
+        request(path, durationS);
         return out;
     }
     const std::vector<float>& p = *found.value();
