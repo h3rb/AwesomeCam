@@ -5,6 +5,7 @@
 #include "camawesome/core/Cursor.hpp"
 #include "camawesome/core/Zoom.hpp"
 
+#include "camawesome/media/AudioMixer.hpp"
 #include "camawesome/media/FrameSource.hpp"
 
 #include <QQuickRhiItem>
@@ -12,6 +13,7 @@
 #include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
+#include <atomic>
 #include <chrono>
 #include <map>
 #include <cstdint>
@@ -20,7 +22,13 @@
 #include <string>
 #include <vector>
 
+namespace camawesome::media {
+class AudioOutput;
+}
+
 namespace camawesome::app {
+
+class ProjectController;
 
 // The timeline preview: clips on up to four video tracks, each decoded on its own thread and composited
 // on the GPU (render/Compositor) inside the Qt Quick scene. Track 1 fills the canvas; tracks 2 to 4 sit
@@ -48,6 +56,14 @@ class PreviewItem : public QQuickRhiItem {
     Q_PROPERTY(QVariantList cursors READ cursors WRITE setCursors NOTIFY cursorsChanged)
     // Captions (ProjectController.captions): [{start, duration, text}], drawn at the bottom, never zoomed.
     Q_PROPERTY(QVariantList captions READ captions WRITE setCaptions NOTIFY captionsChanged)
+    // Sound to play with the picture (ProjectController.sounds): [{path, start, in, duration, volume, fadeIn,
+    // fadeOut}], mixed as the export mixes it and played on the default output device.
+    Q_PROPERTY(QVariantList sounds READ sounds WRITE setSounds NOTIFY soundsChanged)
+    Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY mutedChanged)
+    // Where the sound goes while playing (the device's name), or why there is none.
+    Q_PROPERTY(QString audioStatus READ audioStatus NOTIFY audioStatusChanged)
+    // Registers preview.play, preview.pause, preview.seek and preview.status on the project's command bus.
+    Q_PROPERTY(camawesome::app::ProjectController* project READ project WRITE setProject NOTIFY projectChanged)
 
 public:
     using Clock = std::chrono::steady_clock;
@@ -75,6 +91,13 @@ public:
     void setCursors(const QVariantList& cursors);
     QVariantList captions() const { return captions_; }
     void setCaptions(const QVariantList& captions);
+    QVariantList sounds() const { return sounds_; }
+    void setSounds(const QVariantList& sounds);
+    bool muted() const { return muted_->load(); }
+    void setMuted(bool muted);
+    QString audioStatus() const { return audioStatus_; }
+    ProjectController* project() const { return project_; }
+    void setProject(ProjectController* project);
     void setCallouts(int n);
 
     Q_INVOKABLE void play();
@@ -126,6 +149,10 @@ signals:
     void sourcesChanged();
     void hardwareChanged();
     void playingChanged();
+    void soundsChanged();
+    void mutedChanged();
+    void audioStatusChanged();
+    void projectChanged();
     void positionChanged();
     void statusChanged();
     void calloutsChanged();
@@ -193,6 +220,18 @@ private:
         std::string text;
     };
     std::vector<CaptionClip> captionClips_; // read by the renderer while the GUI thread is blocked
+
+    // Sound: a mixer and an output made on play() and every jump while playing, dropped on pause.
+    void startSound(std::int64_t atNs);
+    void stopSound();
+    QVariantList sounds_;
+    std::vector<media::MixClip> mixClips_;
+    std::shared_ptr<std::atomic<bool>> muted_ = std::make_shared<std::atomic<bool>>(false);
+    std::unique_ptr<media::AudioOutput> audioOut_;
+    std::int64_t audioLatencyNs_ = 0;   // the picture waits this long after play so the two line up
+    Clock::time_point audioStarted_{};
+    QString audioStatus_;
+    ProjectController* project_ = nullptr;
 };
 
 } // namespace camawesome::app

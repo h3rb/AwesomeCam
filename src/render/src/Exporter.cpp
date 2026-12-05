@@ -3,8 +3,8 @@
 // Export: the preview's compositor on a headless GPU device, straight into the hardware encoder.
 #include "camawesome/render/Exporter.hpp"
 
+#include "camawesome/media/AudioMixer.hpp"
 #include "camawesome/media/AudioReader.hpp"
-#include "camawesome/media/Limiter.hpp"
 #include "camawesome/media/FrameSource.hpp"
 #include "camawesome/media/Recording.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
@@ -67,17 +67,6 @@ std::shared_ptr<const media::DecodedFrame> frameAt(const ExportClip& clip, Video
     }
     if (s.current == nullptr || !s.current->holder) return nullptr; // nothing decoded, or timing only
     return s.current;
-}
-
-// An audio clip being mixed.
-struct AudioState {
-    std::unique_ptr<media::AudioReader> reader;
-    bool done = false;
-};
-
-std::int64_t toSamples(std::int64_t ns)
-{
-    return static_cast<std::int64_t>(std::llround(static_cast<double>(ns) * kRate / 1e9));
 }
 
 } // namespace
@@ -237,11 +226,15 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     recording->start(0);
 
     std::map<std::size_t, VideoState> videoStates;
-    std::map<std::size_t, AudioState> audioStates;
     std::vector<Layer> layers;
+    std::vector<media::MixClip> mixClips;
+    for (std::size_t i : audioClips) {
+        const auto& c = clips[i];
+        mixClips.push_back({c.path, c.startNs, c.inNs, c.durationNs, c.volume, c.fadeInNs, c.fadeOutNs});
+    }
+    media::AudioMixer mixer(std::move(mixClips), kRate, kChannels);
+    mixer.seek(options.fromNs);
     std::vector<float> mix;
-    media::Limiter limiter(kRate, kChannels); // clips summed over full scale are turned down, not clipped
-    std::vector<float> part;
     ExportResult result;
     result.path = options.path;
     result.backend = rhi->backendName();
@@ -339,46 +332,8 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             const std::int64_t s0 = k * kRate / options.fps;
             const std::int64_t s1 = (k + 1) * kRate / options.fps;
             const auto n = static_cast<std::size_t>(s1 - s0);
-            mix.assign(n * kChannels, 0.0f);
-            const std::int64_t fromS = toSamples(options.fromNs);
-            for (std::size_t i : audioClips) {
-                const auto& c = clips[i];
-                auto& st = audioStates[i];
-                if (st.done) continue;
-                const std::int64_t cs = toSamples(c.startNs) - fromS;
-                const std::int64_t ce = cs + toSamples(c.durationNs);
-                const std::int64_t a = std::max(s0, cs);
-                const std::int64_t b = std::min(s1, ce);
-                if (s0 >= ce) {
-                    st = AudioState{};
-                    st.done = true;
-                    continue;
-                }
-                if (a >= b) continue;
-                if (!st.reader) {
-                    st.reader = media::AudioReader::open(c.path, kRate, kChannels);
-                    st.reader->seek(c.inNs + (a - cs) * 1'000'000'000 / kRate);
-                }
-                part.resize(static_cast<std::size_t>(b - a) * kChannels);
-                st.reader->read(part.data(), static_cast<int>(b - a));
-                const std::size_t off = static_cast<std::size_t>(a - s0) * kChannels;
-                const double fadeIn = static_cast<double>(toSamples(c.fadeInNs));
-                const double fadeOut = static_cast<double>(toSamples(c.fadeOutNs));
-                for (std::int64_t s = a; s < b; ++s) {
-                    // Gain at this sample: the volume, times the fades (linear in amplitude).
-                    double g = c.volume;
-                    const double sinceStart = static_cast<double>(s - cs);
-                    const double toEnd = static_cast<double>(ce - s);
-                    if (fadeIn > 0 && sinceStart < fadeIn) g *= sinceStart / fadeIn;
-                    if (fadeOut > 0 && toEnd < fadeOut) g *= toEnd / fadeOut;
-                    const auto from = static_cast<std::size_t>(s - a) * kChannels;
-                    for (std::size_t ch = 0; ch < static_cast<std::size_t>(kChannels); ++ch) {
-                        mix[off + from + ch] += static_cast<float>(part[from + ch] * g);
-                    }
-                }
-            }
-            limiter.process(mix.data(), n);
-            for (float& v : mix) v = std::clamp(v, -1.0f, 1.0f);
+            mix.resize(n * kChannels);
+            mixer.mix(mix.data(), static_cast<int>(n));
             capture::AudioPacket p;
             p.samples = mix.data();
             p.frames = static_cast<int>(n);
