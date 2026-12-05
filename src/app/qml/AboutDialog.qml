@@ -15,6 +15,7 @@ Dialog {
     width: Math.min(820, parent !== null ? parent.width - 80 : 820)
     height: Math.min(640, parent !== null ? parent.height - 80 : 640)
     anchors.centerIn: parent
+    Overlay.modal: Rectangle { color: "#99000000" }
 
     readonly property var documents: [
         { title: qsTr("Notice"), file: "NOTICE.md", markdown: true },

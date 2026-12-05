@@ -373,6 +373,13 @@ ApplicationWindow {
                 TabButton { text: qsTr("Preview") }
             }
             ToolButton {
+                objectName: "shortcutsButton"
+                text: qsTr("Shortcuts")
+                onClicked: shortcutsDialog.open()
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Keyboard shortcuts (F1)")
+            }
+            ToolButton {
                 objectName: "aboutButton"
                 text: qsTr("About")
                 onClicked: aboutDialog.open()
@@ -383,6 +390,7 @@ ApplicationWindow {
     }
 
     AboutDialog { id: aboutDialog }
+    ShortcutsDialog { id: shortcutsDialog }
 
     StackLayout {
         anchors.fill: parent
@@ -1401,4 +1409,5 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.Redo, "Ctrl+Y"]; onActivated: project.redo() }
     Shortcut { sequences: [StandardKey.Save]; onActivated: window.saveProject() }
     Shortcut { sequences: [StandardKey.Open]; onActivated: openDialog.open() }
+    Shortcut { sequences: [StandardKey.HelpContents, "F1"]; onActivated: shortcutsDialog.open() }
 }
