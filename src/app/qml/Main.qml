@@ -1509,6 +1509,8 @@ ApplicationWindow {
                         text: preview.playing ? qsTr("Pause") : qsTr("Play")
                         enabled: preview.duration > 0
                         onClicked: preview.playing ? preview.pause() : preview.play()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Play or pause (Space). Home and End jump to the start and the end.")
                     }
                     Button {
                         text: preview.muted ? "🔇" : "🔊"
@@ -1523,14 +1525,14 @@ ApplicationWindow {
                         enabled: preview.duration > 0
                         onClicked: preview.stepFrames(-1)
                         ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Previous frame")
+                        ToolTip.text: qsTr("Previous frame (Left arrow)")
                     }
                     Button {
                         text: "▶"
                         enabled: preview.duration > 0
                         onClicked: preview.stepFrames(1)
                         ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Next frame")
+                        ToolTip.text: qsTr("Next frame (Right arrow)")
                     }
                     Slider {
                         id: scrubber
@@ -1555,6 +1557,8 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "M"; onActivated: preview.muted = !preview.muted }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Right"; onActivated: preview.stepFrames(1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Left"; onActivated: preview.stepFrames(-1) }
+    Shortcut { enabled: tabs.currentIndex === 1; sequence: "Home"; onActivated: preview.seek(0) }
+    Shortcut { enabled: tabs.currentIndex === 1; sequence: "End"; onActivated: preview.seek(preview.duration) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "S"; onActivated: window.splitClips() }
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "C"; onActivated: window.addCallout() }
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "N"; onActivated: window.addAnnotation("step") }
