@@ -87,16 +87,25 @@ double seconds(core::Micros us)
 
 ProjectController::Probe probeWithFfmpeg(const QString& path)
 {
-    // Opening the decoder reads the container header; nothing is decoded.
-    media::DecoderOptions opts;
-    opts.hardware = "none";
-    const auto decoder = media::VideoDecoder::open(path.toStdString(), opts);
+    // Opening the decoders reads the container header; nothing is decoded.
     ProjectController::Probe p;
-    p.seconds = static_cast<double>(decoder->info().durationNs) / 1e9;
+    std::unique_ptr<media::AudioReader> sound;
     try {
-        p.audio = media::AudioReader::open(path.toStdString())->streams() > 0;
+        sound = media::AudioReader::open(path.toStdString());
+        p.audio = sound->streams() > 0;
     } catch (const std::exception&) {
         p.audio = false;
+    }
+    media::DecoderOptions opts;
+    opts.hardware = "none";
+    try {
+        const auto decoder = media::VideoDecoder::open(path.toStdString(), opts);
+        p.seconds = static_cast<double>(decoder->info().durationNs) / 1e9;
+    } catch (const std::exception&) {
+        // Sound only (music, a voice-over): fine, if it says how long it is.
+        if (!p.audio || sound->durationNs() <= 0) throw;
+        p.video = false;
+        p.seconds = static_cast<double>(sound->durationNs()) / 1e9;
     }
     return p;
 }
@@ -794,7 +803,9 @@ bool ProjectController::addFiles(const QStringList& paths)
                                                                  {QStringLiteral("duration"), probe.seconds},
                                                                  {QStringLiteral("video"), probe.video},
                                                                  {QStringLiteral("audio"), probe.audio}});
-        const QVariant track = media.isValid() ? run(QStringLiteral("track.add"), {{QStringLiteral("name"), QFileInfo(path).completeBaseName()}})
+        // Sound-only files go on an audio track.
+        const QVariant track = media.isValid() ? run(QStringLiteral("track.add"), {{QStringLiteral("name"), QFileInfo(path).completeBaseName()},
+                                                                                   {QStringLiteral("kind"), probe.video ? QStringLiteral("video") : QStringLiteral("audio")}})
                                                : QVariant();
         const QVariant clip = track.isValid() ? run(QStringLiteral("clip.add"), {{QStringLiteral("track"), track.toMap().value(QStringLiteral("id"))},
                                                                                  {QStringLiteral("media"), media.toMap().value(QStringLiteral("id"))},
