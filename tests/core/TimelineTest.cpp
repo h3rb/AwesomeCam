@@ -259,6 +259,43 @@ TEST_CASE("a clip's volume and fades are undoable, survive splits and round-trip
     CHECK(p.tracks[0].clips[0].fadeIn == 0);
 }
 
+TEST_CASE("timeline.cut removes a stretch from every track and closes the gap", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 20.0}})["id"].get<std::string>();
+    const auto video = bus.execute("track.add", {{"name", "Screen"}})["id"].get<std::string>();
+    bus.execute("clip.add", {{"track", video}, {"media", m}, {"start", 0.0}, {"duration", 10.0}});
+    bus.execute("clip.add", {{"track", video}, {"media", m}, {"start", 12.0}, {"in", 2.0}, {"duration", 4.0}});
+    bus.execute("caption.add", {{"start", 3.0}, {"duration", 2.0}, {"text", "um, so"}});
+    bus.execute("caption.add", {{"start", 6.0}, {"duration", 2.0}, {"text", "here we go"}});
+
+    // Cut the first caption's time: the video splits around it, the caption goes, the rest moves 2 s earlier.
+    const Json r = bus.execute("timeline.cut", {{"from", 3.0}, {"to", 5.0}});
+    CHECK(r["removed"] == 2.0);
+    const auto& clips = p.tracks[0].clips;
+    REQUIRE(clips.size() == 3);
+    CHECK(clips[0].start == 0);
+    CHECK(clips[0].duration == 3'000'000);
+    CHECK(clips[1].start == 3'000'000);
+    CHECK(clips[1].in == 5'000'000);
+    CHECK(clips[1].duration == 5'000'000);
+    CHECK(clips[2].start == 10'000'000);
+    CHECK(clips[2].in == 2'000'000);
+    const Track& captions = p.tracks[1];
+    REQUIRE(captions.clips.size() == 1);
+    CHECK(captions.clips[0].params["text"] == "here we go");
+    CHECK(captions.clips[0].start == 4'000'000);
+    CHECK(p.duration() == 14'000'000);
+
+    // One undo step brings it all back.
+    bus.undo();
+    CHECK(p.tracks[0].clips.size() == 2);
+    CHECK(p.tracks[1].clips.size() == 2);
+    CHECK(failure(bus, "timeline.cut", {{"from", 5.0}, {"to", 5.0}}).find("after from") != std::string::npos);
+}
+
 TEST_CASE("media.relink points media at a moved file, if it is long enough for its clips", "[core][timeline]")
 {
     Project p;
