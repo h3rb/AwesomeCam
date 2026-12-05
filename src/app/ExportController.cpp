@@ -2,8 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ExportController.hpp"
 
-#include "camawesome/core/Transitions.hpp"
-
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
