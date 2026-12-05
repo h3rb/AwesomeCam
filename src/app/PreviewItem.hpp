@@ -173,6 +173,11 @@ private:
         std::int64_t startNs = 0;
         std::int64_t inNs = 0;
         std::int64_t durationNs = 0; // 0: to the end of the file
+        // Transitions (core/Transitions.hpp): the one at its start, and how long it shows past its end.
+        std::string transitionIn;
+        std::int64_t transitionInNs = 0;
+        std::int64_t extendNs = 0;
+        std::string transitionOut;
         [[nodiscard]] std::int64_t endNs() const { return startNs + durationNs; }
     };
     void openSources(bool reuse);

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "camawesome/core/Timeline.hpp"
+#include "camawesome/core/Transitions.hpp"
 #include "camawesome/render/Exporter.hpp"
 
 #include "ProjectController.hpp"

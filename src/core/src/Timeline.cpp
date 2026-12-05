@@ -420,6 +420,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     second.in = first.in + (at - first.start);
                     second.duration = first.end() - at;
                     second.fadeIn = 0;
+                    if (second.params.is_object()) second.params.erase("transition"); // it stays at the clip's start
                     first.duration = at - first.start;
                     first.fadeOut = 0;
                     Json out = {{"left", first.id}, {"right", second.id}};
@@ -505,6 +506,29 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     if (a.contains("scale")) c.params["cursorScale"] = a["scale"];
                     if (a.contains("smooth")) c.params["cursorSmooth"] = a["smooth"];
                     if (a.contains("clickRings")) c.params["clickRings"] = a["clickRings"];
+                    return clipJson(c);
+                });
+            });
+
+    bus.add({"clip.set-transition", "Set the transition at a video clip's start: from the clip before it when they touch, else from what is below (none removes it)",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},
+                        "type":{"enum":["none","dissolve","fade","slide","push","zoom"]},
+                        "duration":{"type":"number","minimum":0.1,"maximum":5,"default":0.5}},
+                        "required":["clip","type"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    const ClipRef ref = clipById(p, a["clip"].get<std::string>());
+                    Clip& c = ref.clip();
+                    if (ref.track->kind != "video" || !c.plugin.empty()) refuse(c.id + " is not a video clip: only video clips have transitions");
+                    if (!c.params.is_object()) c.params = Json::object();
+                    const std::string type = a["type"].get<std::string>();
+                    if (type == "none") {
+                        c.params.erase("transition");
+                    } else {
+                        const double seconds = a.value("duration", 0.5);
+                        if (toMicros(Json(seconds)) > c.duration) refuse("the transition is longer than " + c.id);
+                        c.params["transition"] = {{"type", type}, {"duration", seconds}};
+                    }
                     return clipJson(c);
                 });
             });

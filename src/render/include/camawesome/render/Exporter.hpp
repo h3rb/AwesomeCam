@@ -32,6 +32,12 @@ struct ExportClip {
     // A recording's cursor: its input log (empty: none), drawn over the clip as the style says.
     std::string cursorLog;
     core::CursorStyle cursor;
+    // Transitions (core/Transitions.hpp): the one at its start, and how long it shows past its end for the
+    // next clip's, with that one's type.
+    std::string transitionIn;
+    std::int64_t transitionInNs = 0;
+    std::int64_t extendNs = 0;
+    std::string transitionOut;
 };
 
 struct ExportOptions {
