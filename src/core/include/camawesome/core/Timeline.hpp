@@ -39,6 +39,8 @@ struct Clip {
     double volume = 1.0;
     Micros fadeIn = 0;
     Micros fadeOut = 0;
+    // Noise removal: 0 off, up to 1 (strongest). Saved only when on.
+    double denoise = 0;
     [[nodiscard]] Micros end() const { return start + duration; }
 };
 
