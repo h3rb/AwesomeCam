@@ -34,14 +34,17 @@ inline QRectF stageRect(QSizeF output, Framing framing, double focusX = 0.5, dou
     return QRectF(place(output.width(), size.width(), focusX), place(output.height(), size.height(), focusY), size.width(), size.height());
 }
 
-// Where caption text goes (its shapes are laid out for a 1920 x 1080 canvas near the bottom): the full
-// width of the frame, with its bottom edge a little above the frame's, so a tall frame keeps them clear of
-// a phone app's own buttons.
+// Where caption text goes (its shapes are laid out for a 1920 x 1080 canvas, centred near the bottom). In
+// a frame taller than 16:9 the canvas is half as wide again as the frame, so captions read at phone size
+// (a full caption line still fits), and its bottom edge sits a little above the frame's, clear of a phone
+// app's own buttons.
 inline QRectF captionRect(QSizeF output)
 {
-    const double h = output.width() * 9.0 / 16.0;
-    if (h >= output.height() - 1) return QRectF(QPointF(0, 0), output);
-    return QRectF(0, output.height() - h - (output.height() - h) * 0.15, output.width(), h);
+    if (output.width() * 9.0 / 16.0 >= output.height() - 1) return QRectF(QPointF(0, 0), output);
+    const double w = output.width() * 1.5;
+    const double h = w * 9.0 / 16.0;
+    const double bottom = output.height() - output.height() * 0.12;
+    return QRectF((output.width() - w) / 2, std::min(bottom - h, output.height() - h), w, h);
 }
 
 } // namespace camawesome::render
