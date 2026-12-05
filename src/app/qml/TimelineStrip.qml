@@ -23,7 +23,7 @@ Rectangle {
     property real scrollSeconds: 0
     readonly property real visibleSeconds: span / zoom
     readonly property real pxPerSecond: (width - header) / span * zoom
-    readonly property int header: 96
+    readonly property int header: 120
     readonly property int rowHeight: 34
     readonly property int rulerHeight: 18
     readonly property int rowsTop: rulerHeight + 4
@@ -176,14 +176,102 @@ Rectangle {
                     z: 3
                     color: strip.color
                 }
+                // Double-click the name to rename the track.
                 Label {
+                    id: trackName
                     z: 3
-                    width: strip.header - 8
+                    width: strip.header - 8 - toggles.width
                     x: 6
                     anchors.verticalCenter: parent.verticalCenter
                     elide: Text.ElideRight
                     color: "#a1a1aa"
+                    visible: !nameField.visible
                     text: row.modelData.name !== "" ? row.modelData.name : qsTr("Track %1").arg(row.index + 1)
+                    MouseArea {
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onDoubleClicked: {
+                            nameField.text = row.modelData.name
+                            nameField.visible = true
+                            nameField.forceActiveFocus()
+                            nameField.selectAll()
+                        }
+                        ToolTip.visible: containsMouse
+                        ToolTip.text: qsTr("Double-click to rename")
+                    }
+                }
+                TextField {
+                    id: nameField
+                    objectName: "trackNameField"
+                    z: 4
+                    visible: false
+                    x: 2
+                    width: strip.header - 4 - toggles.width
+                    height: parent.height - 6
+                    anchors.verticalCenter: parent.verticalCenter
+                    font.pixelSize: 11
+                    onAccepted: {
+                        if (text !== row.modelData.name) strip.project.run("track.set", { track: row.modelData.id, name: text })
+                        visible = false
+                    }
+                    onActiveFocusChanged: if (!activeFocus) visible = false
+                    Keys.onEscapePressed: visible = false
+                }
+                // Hide (video, callout, caption and zoom tracks) and mute (tracks with sound), one undo step each.
+                Row {
+                    id: toggles
+                    z: 3
+                    x: strip.header - width - 4
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
+                    readonly property bool canHide: row.modelData.kind !== "audio"
+                    readonly property bool canMute: row.modelData.kind === "video" || row.modelData.kind === "audio"
+                    Repeater {
+                        model: [
+                            { key: "hidden", shown: toggles.canHide, icon: "👁", tipOn: qsTr("Hide this track in the preview and the export"),
+                              tipOff: qsTr("Hidden: show this track again") },
+                            { key: "muted", shown: toggles.canMute, icon: "🔊", tipOn: qsTr("Mute this track's sound"),
+                              tipOff: qsTr("Muted: turn this track's sound back on") }
+                        ]
+                        delegate: Rectangle {
+                            id: toggle
+                            required property var modelData
+                            readonly property bool off: row.modelData[modelData.key] === true
+                            objectName: "track-" + modelData.key
+                            visible: modelData.shown
+                            width: 18
+                            height: 18
+                            radius: 3
+                            color: off ? "#7f1d1d" : toggleArea.containsMouse ? "#3f3f46" : "transparent"
+                            Text {
+                                anchors.centerIn: parent
+                                text: toggle.modelData.icon
+                                font.pixelSize: 11
+                                opacity: toggle.off ? 0.45 : 0.85
+                            }
+                            // A slash over the icon while it is off.
+                            Rectangle {
+                                visible: toggle.off
+                                anchors.centerIn: parent
+                                width: 16
+                                height: 2
+                                rotation: -45
+                                color: "#fca5a5"
+                            }
+                            MouseArea {
+                                id: toggleArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                onClicked: {
+                                    const change = { track: row.modelData.id }
+                                    change[toggle.modelData.key] = !toggle.off
+                                    strip.project.run("track.set", change)
+                                }
+                                ToolTip.visible: containsMouse
+                                ToolTip.text: toggle.off ? toggle.modelData.tipOff : toggle.modelData.tipOn
+                            }
+                        }
+                    }
                 }
 
                 Repeater {
@@ -218,7 +306,8 @@ Rectangle {
                                        : (busy ? "#4f7fd8" : selected ? "#4a72c0" : "#3a5f9f")
                         border.color: selected ? "#f4f4f5" : zoomClip ? "#2dd4bf" : captionClip ? "#b794f4" : callout ? "#f0b93a" : "#6b93e0"
                         border.width: selected ? 2 : 1
-                        opacity: move.active && trackOffset !== 0 ? 0.85 : 1
+                        // A hidden track's clips are dimmed.
+                        opacity: (move.active && trackOffset !== 0 ? 0.85 : 1) * (row.modelData.hidden ? 0.4 : 1)
 
                         function reset() {
                             liveStart = Qt.binding(() => modelData.start)
