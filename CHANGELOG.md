@@ -6,6 +6,7 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Added
 
+- Export an animated GIF (no sound; small, medium or large, 10 to 20 fps), and save the frame at the playhead as a PNG or JPEG.
 - An app icon for the program, its window, the portable launcher and the installer.
 - The window opens where it was last time, maximized or not.
 - The editor asks whether to save changes before New, Open or closing the window, instead of dropping them.
