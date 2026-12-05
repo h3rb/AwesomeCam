@@ -329,6 +329,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             if (!c.keyframes.empty()) applyMotion(l, core::motionAt(c.keyframes, c.sourceNs(t) / 1000), stage.width() / core::kCanvasWidth);
             applyTransition(l, *look, stage.size());
             applyCrop(l, c.crop);
+            applyShape(l, c.shape);
             l.frame = frameAt(c, s, t);
             if (l.frame != nullptr) layers.push_back(std::move(l));
         }
@@ -362,7 +363,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             if (captionParams.is_object()) plugins::appendCaptionShapes(captionShapes, captionParams.value("text", std::string()));
         }
         if (options.look.radius > 0) {
-            for (Layer& l : layers) l.radius = static_cast<float>(options.look.radius * unit);
+            for (Layer& l : layers) l.radius = std::max(l.radius, static_cast<float>(options.look.radius * unit));
         }
         blurRegions.clear();
         for (std::size_t i : blurClips) {
