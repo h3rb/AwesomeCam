@@ -146,12 +146,12 @@ public:
             const std::int64_t st = item->sourceTime(i, t);
             const auto& place = item->placements_[i];
             render::Layer l = render::placeTrack(static_cast<std::size_t>(place.track), canvas, origin);
-            render::applyCrop(l, place.crop);
             if (!place.keyframes.empty()) render::applyMotion(l, core::motionAt(place.keyframes, st / 1000), canvas.width() / core::kCanvasWidth);
             if (const auto look = core::clipLookAt(place.startNs, place.durationNs, place.transitionIn, place.transitionInNs,
                                                    place.extendNs, place.transitionOut, t, place.exitType, place.exitNs)) {
                 render::applyTransition(l, *look, canvas);
             }
+            render::applyCrop(l, place.crop);
             l.frame = item->tracks_[i]->frameAt(st);
             const bool current = l.frame != nullptr && media::covers(*l.frame, st);
             allCover = allCover && current;
