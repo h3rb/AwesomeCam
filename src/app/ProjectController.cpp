@@ -642,9 +642,9 @@ QVariantList ProjectController::cursors() const
                                    {QStringLiteral("duration"), seconds(c.duration)},
                                    {QStringLiteral("show"), s.show},
                                    {QStringLiteral("scale"), s.scale},
+                                   {QStringLiteral("highlight"), s.highlight},
                                    {QStringLiteral("smooth"), s.smooth},
                                    {QStringLiteral("clickRings"), s.rings},
-                                   {QStringLiteral("highlight"), s.highlight},
                                    {QStringLiteral("keyframes"), keyframeList(c)}});
         }
     }
