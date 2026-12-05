@@ -680,6 +680,7 @@ QVariantList ProjectController::tracks() const
                                                                   : c.plugin == "step" ? tr("Step %1").arg(QString::fromStdString(c.params.value("number", std::string())))
                                                                   : c.plugin == "highlight" ? tr("Highlight")
                                                                   : c.plugin == "arrow" ? tr("Arrow")
+                                                                  : c.plugin == "blur" ? tr("Blur")
                                                                   : !c.plugin.empty()
                                                                   ? QStringLiteral("\u201c%1\u201d").arg(QString::fromStdString(c.params.value("text", std::string())))
                                                                   : m != nullptr ? QFileInfo(QString::fromStdString(m->path)).fileName() : QString()},

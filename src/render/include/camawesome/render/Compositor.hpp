@@ -27,6 +27,10 @@ struct Layer {
     float rotationDeg = 0;  // about the rect's centre
     float opacity = 1;
     float radius = 0;       // rounded corners, output pixels
+    // Pixelate: blocks this many output pixels across, drawn only inside `mask` (the layer's own 0..1
+    // coordinates; empty: everywhere). A blur region is the same frame drawn again with both set.
+    float pixelate = 0;
+    QRectF mask;
 };
 
 // Draws decoded frames as layers with the GPU: uploads each new frame's planes once, converts YUV to RGB
