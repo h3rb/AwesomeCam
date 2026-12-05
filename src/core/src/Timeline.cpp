@@ -1060,7 +1060,8 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                         "label":{"type":"string"}},"required":["marker"],"additionalProperties":false})")},
             [&p](const Json& a) {
                 CommandResult r = changing(p, [&] {
-                    Marker& k = markerById(p, a["marker"].get<std::string>());
+                    const std::string id = a["marker"].get<std::string>();
+                    Marker& k = markerById(p, id);
                     if (a.contains("at")) k.at = toMicros(a["at"]);
                     if (a.contains("label")) k.label = a["label"].get<std::string>();
                     const Marker copy = k;
@@ -1075,7 +1076,8 @@ void addTimelineCommands(CommandBus& bus, Project& p)
              schema(R"({"type":"object","properties":{"marker":{"type":"string"}},"required":["marker"],"additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {
-                    const Marker& k = markerById(p, a["marker"].get<std::string>());
+                    const std::string id = a["marker"].get<std::string>();
+                    const Marker& k = markerById(p, id);
                     p.markers.erase(p.markers.begin() + (&k - p.markers.data()));
                     return Json();
                 });
