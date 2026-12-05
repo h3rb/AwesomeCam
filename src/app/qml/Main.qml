@@ -410,9 +410,12 @@ ApplicationWindow {
         else
             project.splitAt(preview.position)
     }
-    function deleteSelected() {
+    function deleteSelected() { removeSelected(false) }
+    // Also moves the clips after it on its track earlier, closing the gap.
+    function rippleDeleteSelected() { removeSelected(true) }
+    function removeSelected(ripple) {
         if (timeline.selectedClip === "") return
-        if (project.run("clip.delete", { clip: timeline.selectedClip }) !== undefined) timeline.selectedClip = ""
+        if (project.run("clip.delete", { clip: timeline.selectedClip, ripple: ripple }) !== undefined) timeline.selectedClip = ""
     }
     function saveProject() {
         if (project.filePath !== "") project.save(project.filePath)
@@ -589,7 +592,7 @@ ApplicationWindow {
                         enabled: timeline.selectedClip !== ""
                         onClicked: window.deleteSelected()
                         ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Delete the selected clip (Delete)")
+                        ToolTip.text: qsTr("Delete the selected clip (Delete). Shift+Delete also closes the gap it leaves")
                     }
                     ToolButton {
                         text: qsTr("Caption")
@@ -1731,6 +1734,7 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "Z"; onActivated: window.addZoom() }
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "T"; onActivated: window.addCaption() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.Delete, "Backspace"]; onActivated: window.deleteSelected() }
+    Shortcut { enabled: tabs.currentIndex === 1; sequences: ["Shift+Delete", "Ctrl+Delete"]; onActivated: window.rippleDeleteSelected() }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Escape"; onActivated: timeline.selectedClip = "" }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.ZoomIn, "Ctrl+=", "="]; onActivated: timeline.zoomIn() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.ZoomOut, "-"]; onActivated: timeline.zoomOut() }

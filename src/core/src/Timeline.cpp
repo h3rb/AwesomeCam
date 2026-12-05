@@ -496,14 +496,28 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 });
             });
 
-    bus.add({"clip.delete", "Delete clip",
-             schema(R"({"type":"object","properties":{"clip":{"type":"string"}},"required":["clip"],"additionalProperties":false})")},
+    bus.add({"clip.delete", "Delete clip; with ripple, the clips after it on its track move earlier to close the gap",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},"ripple":{"type":"boolean","default":false}},
+                        "required":["clip"],"additionalProperties":false})")},
             [&p](const Json& a) {
-                return changing(p, [&] {
+                const bool ripple = a.value("ripple", false);
+                CommandResult r = changing(p, [&] {
                     const ClipRef ref = clipById(p, a["clip"].get<std::string>());
+                    const Micros end = ref.track->clips[ref.index].end();
+                    const Micros length = ref.track->clips[ref.index].duration;
                     ref.track->clips.erase(ref.track->clips.begin() + static_cast<std::ptrdiff_t>(ref.index));
-                    return Json();
+                    int moved = 0;
+                    if (ripple) {
+                        for (Clip& c : ref.track->clips) {
+                            if (c.start < end) continue;
+                            c.start -= length;
+                            ++moved;
+                        }
+                    }
+                    return Json{{"moved", moved}};
                 });
+                if (ripple) r.label = "Ripple delete clip";
+                return r;
             });
 
     bus.add({"timeline.cut",
