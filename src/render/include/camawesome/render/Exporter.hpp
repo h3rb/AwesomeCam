@@ -30,6 +30,7 @@ struct ExportClip {
     double volume = 1.0;
     std::int64_t fadeInNs = 0;
     std::int64_t fadeOutNs = 0;
+    double denoise = 0; // noise removal, 0 off to 1
     // A recording's cursor: its input log (empty: none), drawn over the clip as the style says.
     std::string cursorLog;
     core::CursorStyle cursor;

@@ -94,6 +94,7 @@ Json clipJson(const Clip& c)
     if (c.volume != 1.0) j["volume"] = c.volume;
     if (c.fadeIn != 0) j["fadeIn"] = toSeconds(c.fadeIn);
     if (c.fadeOut != 0) j["fadeOut"] = toSeconds(c.fadeOut);
+    if (c.denoise != 0) j["denoise"] = c.denoise;
     return j;
 }
 
@@ -296,6 +297,7 @@ Project Project::fromJson(const Json& j)
                 clip.volume = c.value("volume", 1.0);
                 if (c.contains("fadeIn")) clip.fadeIn = toMicros(c.at("fadeIn"));
                 if (c.contains("fadeOut")) clip.fadeOut = toMicros(c.at("fadeOut"));
+                clip.denoise = std::clamp(c.value("denoise", 0.0), 0.0, 1.0);
                 place(t, std::move(clip));
             }
             p.tracks.push_back(std::move(t));
@@ -624,9 +626,10 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 });
             });
 
-    bus.add({"clip.set-audio", "Change a clip's volume (1 as recorded, 0 silent, up to 4) or its fade in and fade out (seconds)",
+    bus.add({"clip.set-audio", "Change a clip's volume (1 as recorded, 0 silent, up to 4), its fade in and fade out (seconds) or its noise removal (0 off, up to 1)",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"volume":{"type":"number","minimum":0,"maximum":4},
-                        "fadeIn":{"type":"number","minimum":0},"fadeOut":{"type":"number","minimum":0}},
+                        "fadeIn":{"type":"number","minimum":0},"fadeOut":{"type":"number","minimum":0},
+                        "denoise":{"type":"number","minimum":0,"maximum":1}},
                         "required":["clip"],"additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {
@@ -636,6 +639,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     const Micros fadeOut = a.contains("fadeOut") ? toMicros(a["fadeOut"]) : c.fadeOut;
                     if (fadeIn + fadeOut > c.duration) refuse("the fades are longer than the clip (" + std::to_string(toSeconds(c.duration)) + " s)");
                     if (a.contains("volume")) c.volume = a["volume"].get<double>();
+                    if (a.contains("denoise")) c.denoise = a["denoise"].get<double>();
                     c.fadeIn = fadeIn;
                     c.fadeOut = fadeOut;
                     return clipJson(c);

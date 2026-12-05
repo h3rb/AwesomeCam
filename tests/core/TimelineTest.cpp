@@ -259,6 +259,26 @@ TEST_CASE("a clip's volume and fades are undoable, survive splits and round-trip
     CHECK(p.tracks[0].clips[0].fadeIn == 0);
 }
 
+TEST_CASE("a clip's noise removal is saved, kept by a split and undoable", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "talk.mkv"}, {"duration", 10.0}, {"audio", true}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {})["id"].get<std::string>();
+    const std::string c = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 0.0}})["id"].get<std::string>();
+    CHECK(clipJsonHasNo(p.toJson(), "denoise"));
+    CHECK(bus.execute("clip.set-audio", {{"clip", c}, {"denoise", 0.5}})["denoise"] == 0.5);
+    CHECK(!failure(bus, "clip.set-audio", {{"clip", c}, {"denoise", 2.0}}).empty());
+    const Json saved = p.toJson();
+    CHECK(Project::fromJson(saved).tracks[0].clips[0].denoise == 0.5);
+    bus.execute("clip.split", {{"clip", c}, {"at", 4.0}});
+    CHECK(p.tracks[0].clips[1].denoise == 0.5);
+    bus.undo();
+    bus.undo();
+    CHECK(p.tracks[0].clips[0].denoise == 0);
+}
+
 TEST_CASE("timeline.cut removes a stretch from every track and closes the gap", "[core][timeline]")
 {
     Project p;

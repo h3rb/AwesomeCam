@@ -568,7 +568,8 @@ QVariantList ProjectController::sounds() const
                                    {QStringLiteral("duration"), seconds(c.duration)},
                                    {QStringLiteral("volume"), c.volume},
                                    {QStringLiteral("fadeIn"), seconds(c.fadeIn)},
-                                   {QStringLiteral("fadeOut"), seconds(c.fadeOut)}});
+                                   {QStringLiteral("fadeOut"), seconds(c.fadeOut)},
+                                   {QStringLiteral("denoise"), c.denoise}});
         }
     }
     return out;
@@ -692,6 +693,7 @@ QVariantList ProjectController::tracks() const
                                      {QStringLiteral("volume"), c.volume},
                                      {QStringLiteral("fadeIn"), seconds(c.fadeIn)},
                                      {QStringLiteral("fadeOut"), seconds(c.fadeOut)},
+                                     {QStringLiteral("denoise"), c.denoise},
                                      {QStringLiteral("start"), seconds(c.start)},
                                      {QStringLiteral("duration"), seconds(c.duration)}});
         }
