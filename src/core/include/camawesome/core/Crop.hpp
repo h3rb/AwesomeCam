@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <string>
 
 namespace camawesome::core {
 
@@ -40,6 +41,16 @@ inline Crop cropOf(const Json& params)
         if (!v.is_number()) return c;
     const Crop read{a[0].get<double>(), a[1].get<double>(), a[2].get<double>(), a[3].get<double>()};
     return read.valid() ? read : c;
+}
+
+// The outline a video clip's picture is drawn in: "rect" (as it is), "rounded" (rounded corners) or
+// "circle" (the middle square of what is left after the crop, as a circle: a webcam bubble). Saved in the
+// clip's params as "shape", only when not "rect"; set with clip.set-shape.
+inline std::string shapeOf(const Json& params)
+{
+    if (!params.is_object()) return "rect";
+    const std::string s = params.value("shape", std::string("rect"));
+    return s == "rounded" || s == "circle" ? s : "rect";
 }
 
 } // namespace camawesome::core

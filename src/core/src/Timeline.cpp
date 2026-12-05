@@ -810,6 +810,28 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 return r;
             });
 
+    bus.add({"clip.set-shape",
+             "Draw a video clip's picture as it is (rect), with rounded corners (rounded), or as a circle cut from the "
+             "middle of what its crop leaves (circle: a webcam bubble)",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},"shape":{"enum":["rect","rounded","circle"]}},
+                        "required":["clip","shape"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                CommandResult r = changing(p, [&] {
+                    Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
+                    if (!c.plugin.empty()) refuse(c.id + " is a " + c.plugin + ", not a video clip");
+                    if (!c.params.is_object()) c.params = Json::object();
+                    const std::string shape = a["shape"].get<std::string>();
+                    if (shape == "rect") {
+                        c.params.erase("shape");
+                    } else {
+                        c.params["shape"] = shape;
+                    }
+                    return clipJson(c);
+                });
+                r.label = "Change clip shape";
+                return r;
+            });
+
     bus.add({"clip.delete-keyframe", "Remove a video clip's keyframe at timeline time `at`; with `all`, every keyframe of the clip",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"at":{"type":"number","minimum":0},"all":{"type":"boolean"}},
                         "required":["clip"],"additionalProperties":false})")},
