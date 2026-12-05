@@ -1088,6 +1088,26 @@ ApplicationWindow {
                                 }
                             }
                         }
+                        // The picture's outline; a circle makes a webcam bubble. One undo step.
+                        ComboBox {
+                            objectName: "shapeBox"
+                            Layout.preferredWidth: 140
+                            textRole: "text"
+                            valueRole: "value"
+                            model: [{ text: qsTr("Shape: as is"), value: "rect" },
+                                    { text: qsTr("Shape: rounded"), value: "rounded" },
+                                    { text: qsTr("Shape: circle"), value: "circle" }]
+                            readonly property string current: window.selectedVideo !== null && window.selectedVideo.shape !== undefined
+                                                              ? window.selectedVideo.shape : "rect"
+                            currentIndex: count > 0 ? indexOfValue(current) : -1
+                            onActivated: {
+                                if (currentValue !== current && window.selectedVideo !== null)
+                                    project.run("clip.set-shape", { clip: window.selectedVideo.id, shape: currentValue })
+                                currentIndex = Qt.binding(() => indexOfValue(current)) // follows undo too
+                            }
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Draw the picture as it is, with rounded corners, or as a circle from its middle (a webcam bubble; crop it to choose what is in the circle)")
+                        }
                         ToolButton {
                             objectName: "cropButton"
                             readonly property var crop: window.selectedVideo !== null && window.selectedVideo.crop !== undefined

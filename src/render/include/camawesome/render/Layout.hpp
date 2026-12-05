@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <string>
 
 namespace camawesome::render {
 
@@ -47,6 +48,24 @@ inline void applyCrop(Layer& l, const core::Crop& c)
     const auto k = c.kept();
     l.rect = QRectF(l.rect.x() + k[0] * l.rect.width(), l.rect.y() + k[1] * l.rect.height(), k[2] * l.rect.width(), k[3] * l.rect.height());
     l.source = QRectF(k[0], k[1], k[2], k[3]);
+}
+
+// A layer drawn in its clip's shape (core::shapeOf): rounded corners, or the middle square as a circle.
+// After applyCrop, so a circle is cut from what the crop left.
+inline void applyShape(Layer& l, const std::string& shape)
+{
+    const double w = l.rect.width(), h = l.rect.height();
+    if (w <= 0 || h <= 0) return;
+    if (shape == "rounded") {
+        l.radius = static_cast<float>(std::min(w, h) * 0.08);
+    } else if (shape == "circle") {
+        const double side = std::min(w, h);
+        const double fx = (w - side) / 2 / w, fy = (h - side) / 2 / h;
+        l.source = QRectF(l.source.x() + fx * l.source.width(), l.source.y() + fy * l.source.height(),
+                          l.source.width() * side / w, l.source.height() * side / h);
+        l.rect = QRectF(l.rect.x() + (w - side) / 2, l.rect.y() + (h - side) / 2, side, side);
+        l.radius = static_cast<float>(side / 2);
+    }
 }
 
 // A layer moved by its clip's keyframes at one moment. `unit` is output pixels per canvas pixel.
