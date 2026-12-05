@@ -2,7 +2,7 @@
 
 A stream recording tool that has cool transitions and annotations with an easy to use linear editor. Built to be a better alternative to commercial screen-recording editors.
 
-Status: pre-release scaffold. An empty Qt Quick window and a CLI stub build on Windows and Linux. No recording yet.
+Status: working toward Release 1 on Windows (Linux is paused). It records the screen, microphones, computer sound and a webcam at up to 120 fps, and edits on a timeline with callouts, annotations, zooms, captions (with on-device transcription), transitions, keyframes and export to MP4. How to use it: [docs/user/getting-started.md](docs/user/getting-started.md). What changed: [CHANGELOG.md](CHANGELOG.md).
 
 Made by the **CamAwesome Team**. Copyright (C) 2026 Entergalactic LC, a Wyoming limited liability company. See [NOTICE.md](NOTICE.md).
 
