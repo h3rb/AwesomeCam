@@ -354,8 +354,9 @@ ApplicationWindow {
             // Project and edit actions.
             ToolBar {
                 Layout.fillWidth: true
-                RowLayout {
-                    anchors.fill: parent
+                // Wraps onto a second row when the window is too narrow for every control.
+                Flow {
+                    width: parent.width
                     spacing: 4
                     ToolButton { text: qsTr("New"); onClicked: { timeline.selectedClip = ""; project.newProject() } }
                     ToolButton { text: qsTr("Open…"); onClicked: openDialog.open() }
@@ -783,8 +784,8 @@ ApplicationWindow {
                         }
                     }
                     Label {
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignRight
+                        visible: text !== ""
+                        width: Math.min(implicitWidth, 420)
                         elide: Text.ElideLeft
                         color: "#f87171"
                         text: project.error
