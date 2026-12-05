@@ -13,6 +13,8 @@
 #include "camawesome/core/BuildInfo.hpp"
 
 #include <QCommandLineParser>
+#include <QDir>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QElapsedTimer>
@@ -173,6 +175,17 @@ int main(int argc, char* argv[])
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("appVersion"), QGuiApplication::applicationVersion());
     engine.rootContext()->setContextProperty(QStringLiteral("portableMode"), portable);
+    engine.rootContext()->setContextProperty(QStringLiteral("qtVersion"), QString::fromLatin1(qVersion()));
+    {
+        // The license and notices built in (qrc:/notices), by path, for the About dialog.
+        QVariantMap notices;
+        QDirIterator it(QStringLiteral(":/notices"), QDir::Files, QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            QFile f(it.next());
+            if (f.open(QIODevice::ReadOnly)) notices.insert(it.filePath().mid(QStringLiteral(":/notices/").size()), QString::fromUtf8(f.readAll()));
+        }
+        engine.rootContext()->setContextProperty(QStringLiteral("notices"), notices);
+    }
     engine.setInitialProperties({
         {QStringLiteral("initialFiles"), parser.positionalArguments()},
         {QStringLiteral("hardware"), parser.value(hwOption)},

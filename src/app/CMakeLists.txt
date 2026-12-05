@@ -10,12 +10,20 @@ endif()
 qt_add_qml_module(camawesome
     URI CamAwesome
     VERSION 1.0
-    QML_FILES qml/Main.qml qml/RecorderPage.qml qml/RegionPicker.qml qml/Countdown.qml qml/TimelineStrip.qml
+    QML_FILES qml/Main.qml qml/AboutDialog.qml qml/RecorderPage.qml qml/RegionPicker.qml qml/Countdown.qml qml/TimelineStrip.qml
     SOURCES GlobalShortcut.cpp GlobalShortcut.hpp RecordTray.cpp RecordTray.hpp PreviewItem.cpp PreviewItem.hpp ProjectController.cpp ProjectController.hpp StripTest.cpp StripTest.hpp AgentServer.cpp AgentServer.hpp ExportController.cpp ExportController.hpp RecorderController.cpp RecorderController.hpp Waveforms.cpp Waveforms.hpp Transcription.cpp Transcription.hpp SpeechModels.cpp SpeechModels.hpp)
 
 target_link_libraries(camawesome PRIVATE CamAwesome::core CamAwesome::media CamAwesome::render CamAwesome::recorder CamAwesome::transcribe
     Qt6::Core Qt6::Gui Qt6::Network Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2)
 camawesome_set_warnings(camawesome)
+
+# The license, notices and third-party license texts, for the About dialog (qrc:/notices/...).
+qt_add_resources(camawesome "notices"
+    PREFIX "/notices"
+    BASE "${PROJECT_SOURCE_DIR}"
+    FILES "${PROJECT_SOURCE_DIR}/LICENSE" "${PROJECT_SOURCE_DIR}/NOTICE.md" "${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
+          "${PROJECT_SOURCE_DIR}/licenses/LGPL-3.0.txt" "${PROJECT_SOURCE_DIR}/licenses/MIT-quickjs-ng.txt"
+          "${PROJECT_SOURCE_DIR}/licenses/MIT-whisper.cpp.txt" "${PROJECT_SOURCE_DIR}/licenses/MIT-nlohmann-json.txt")
 # qmlcachegen's C++ for RegionPicker.qml trips C4702 (unreachable code) inside Qt's templates.
 if(MSVC)
     target_compile_options(camawesome PRIVATE /wd4702)
