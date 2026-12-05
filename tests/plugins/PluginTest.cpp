@@ -182,3 +182,39 @@ TEST_CASE("the built-in step number, highlight and arrow draw their shapes")
     REQUIRE(arrow->render(a, 0.1, shapes));
     CHECK(shapes.back().x < 500.0f);
 }
+
+TEST_CASE("the built-in title card and lower third draw their text once they are in")
+{
+    const auto folder = std::filesystem::path(CAMAWESOME_BUILTIN_PLUGINS);
+    std::vector<Shape> shapes;
+
+    // A title: a panel, the heading, and the line under it when there is one.
+    auto title = Plugin::loadFolder(folder / "title");
+    REQUIRE(title->render(title->addInstance(R"({"text": "Chapter 2", "subtitle": "Exports"})"), 1.0, shapes));
+    REQUIRE(shapes.size() == 3);
+    CHECK(shapes[0].kind == ShapeKind::Rect);
+    CHECK(shapes[1].text == "Chapter 2");
+    CHECK(shapes[1].bold);
+    CHECK(shapes[2].text == "Exports");
+    CHECK(shapes[2].size < shapes[1].size);
+    shapes.clear();
+    REQUIRE(title->render(title->addInstance(R"({"text": "Intro", "subtitle": ""})"), 1.0, shapes));
+    CHECK(shapes.size() == 2);
+    shapes.clear();
+    REQUIRE(title->render(title->addInstance(), 0.0, shapes));
+    CHECK(shapes.empty());
+
+    // A lower third: the stripe first, then the bar, then left-aligned text inside the bar.
+    auto lower = Plugin::loadFolder(folder / "lower-third");
+    const int l = lower->addInstance(R"({"text": "Sam Lee", "subtitle": "Support lead", "x": 100, "y": 800})");
+    REQUIRE(lower->render(l, 0.05, shapes));
+    REQUIRE(shapes.size() == 1);
+    CHECK(shapes[0].x == 100.0f);
+    shapes.clear();
+    REQUIRE(lower->render(l, 2.0, shapes));
+    REQUIRE(shapes.size() == 4);
+    CHECK(shapes[2].text == "Sam Lee");
+    CHECK(shapes[2].align == -1);
+    CHECK(shapes[2].x > shapes[1].x);
+    CHECK(shapes[3].text == "Support lead");
+}

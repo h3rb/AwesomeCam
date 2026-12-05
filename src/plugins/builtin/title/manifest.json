@@ -1,0 +1,16 @@
+{
+  "name": "Title",
+  "version": "0.1.0",
+  "api": 1,
+  "description": "A title card: a large heading and an optional line under it, centred, rising into place.",
+  "permissions": [],
+  "params": {
+    "text": { "type": "string", "default": "Title", "description": "The heading" },
+    "subtitle": { "type": "string", "default": "", "description": "A smaller line under it (empty: none)" },
+    "x": { "type": "number", "default": 960, "description": "Centre, canvas pixels" },
+    "y": { "type": "number", "default": 540 },
+    "size": { "type": "number", "default": 96, "description": "Heading size; the line under it is 40% of this" },
+    "color": { "type": "color", "default": "#ffffff", "description": "Text" },
+    "background": { "type": "color", "default": "#000000aa", "description": "Panel behind the text (transparent: none)" }
+  }
+}
