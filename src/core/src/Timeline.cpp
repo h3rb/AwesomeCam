@@ -267,7 +267,10 @@ Json Project::toJson() const
     for (const auto& t : tracks) {
         Json clips = Json::array();
         for (const auto& c : t.clips) clips.push_back(clipJson(c));
-        j["tracks"].push_back({{"id", t.id}, {"kind", t.kind}, {"name", t.name}, {"clips", std::move(clips)}});
+        Json tj = {{"id", t.id}, {"kind", t.kind}, {"name", t.name}, {"clips", std::move(clips)}};
+        if (t.hidden) tj["hidden"] = true;
+        if (t.muted) tj["muted"] = true;
+        j["tracks"].push_back(std::move(tj));
     }
     if (!look.empty()) j["look"] = look;
     return j;
@@ -289,6 +292,8 @@ Project Project::fromJson(const Json& j)
             t.id = tj.at("id").get<std::string>();
             t.kind = tj.value("kind", std::string("video"));
             t.name = tj.value("name", std::string());
+            t.hidden = tj.value("hidden", false);
+            t.muted = tj.value("muted", false);
             for (const auto& c : tj.at("clips")) {
                 Clip clip;
                 clip.id = c.at("id").get<std::string>();
@@ -374,6 +379,23 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     p.tracks.insert(p.tracks.begin() + static_cast<std::ptrdiff_t>(at), std::move(t));
                     return Json{{"id", id}, {"index", at}};
                 });
+            });
+
+    bus.add({"track.set", "Rename a track, hide it (its pictures, callouts, captions or zooms are left out of the preview and "
+                          "the export) or mute it (its sound is left out)",
+             schema(R"({"type":"object","properties":{"track":{"type":"string"},"name":{"type":"string"},
+                        "hidden":{"type":"boolean"},"muted":{"type":"boolean"}},"required":["track"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                CommandResult r = changing(p, [&] {
+                    Track& t = trackById(p, a["track"].get<std::string>());
+                    if (a.contains("name")) t.name = a["name"].get<std::string>();
+                    if (a.contains("hidden")) t.hidden = a["hidden"].get<bool>();
+                    if (a.contains("muted")) t.muted = a["muted"].get<bool>();
+                    return Json{{"id", t.id}, {"name", t.name}, {"hidden", t.hidden}, {"muted", t.muted}};
+                });
+                r.label = a.contains("name") ? "Rename track" : a.contains("hidden") ? (a["hidden"].get<bool>() ? "Hide track" : "Show track")
+                                                                                  : (a.value("muted", false) ? "Mute track" : "Unmute track");
+                return r;
             });
 
     bus.add({"clip.add", "Add clip",

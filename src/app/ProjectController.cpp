@@ -554,6 +554,7 @@ QVariantList ProjectController::clips() const
             QVariantMap clip{{QStringLiteral("id"), QString::fromStdString(c.id)},
                              {QStringLiteral("path"), QString::fromStdString(m->path)},
                              {QStringLiteral("track"), static_cast<int>(t)},
+                             {QStringLiteral("hidden"), track.hidden},
                              {QStringLiteral("start"), seconds(c.start)},
                              {QStringLiteral("in"), seconds(c.in)},
                              {QStringLiteral("duration"), seconds(c.duration)}};
@@ -597,7 +598,8 @@ QVariantList ProjectController::sounds() const
                                    {QStringLiteral("volume"), c.volume},
                                    {QStringLiteral("fadeIn"), seconds(c.fadeIn)},
                                    {QStringLiteral("fadeOut"), seconds(c.fadeOut)},
-                                   {QStringLiteral("denoise"), c.denoise}});
+                                   {QStringLiteral("denoise"), c.denoise},
+                                   {QStringLiteral("muted"), track.muted}});
         }
     }
     return out;
@@ -616,7 +618,8 @@ QVariantList ProjectController::zooms() const
                                    {QStringLiteral("scale"), c.params.value("scale", 2.0)},
                                    {QStringLiteral("x"), c.params.value("x", 960.0)},
                                    {QStringLiteral("y"), c.params.value("y", 540.0)},
-                                   {QStringLiteral("ease"), c.params.value("ease", 0.4)}});
+                                   {QStringLiteral("ease"), c.params.value("ease", 0.4)},
+                                   {QStringLiteral("hidden"), track.hidden}});
         }
     }
     return out;
@@ -644,6 +647,7 @@ QVariantList ProjectController::cursors() const
                                    {QStringLiteral("scale"), s.scale},
                                    {QStringLiteral("smooth"), s.smooth},
                                    {QStringLiteral("clickRings"), s.rings},
+                                   {QStringLiteral("hidden"), track.hidden},
                                    {QStringLiteral("keyframes"), keyframeList(c)}});
         }
     }
@@ -672,7 +676,8 @@ QVariantList ProjectController::captions() const
                                    {QStringLiteral("start"), seconds(c.start)},
                                    {QStringLiteral("duration"), seconds(c.duration)},
                                    {QStringLiteral("text"), QString::fromStdString(c.params.value("text", std::string()))},
-                                   {QStringLiteral("words"), words}});
+                                   {QStringLiteral("words"), words},
+                                   {QStringLiteral("hidden"), track.hidden}});
         }
     }
     return out;
@@ -692,7 +697,8 @@ QVariantList ProjectController::overlays() const
                                                                   .toVariantMap()},
                                    {QStringLiteral("start"), seconds(c.start)},
                                    {QStringLiteral("in"), seconds(c.in)},
-                                   {QStringLiteral("duration"), seconds(c.duration)}});
+                                   {QStringLiteral("duration"), seconds(c.duration)},
+                                   {QStringLiteral("hidden"), track.hidden}});
         }
     }
     return out;
@@ -740,6 +746,8 @@ QVariantList ProjectController::tracks() const
         out.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(track.id)},
                                {QStringLiteral("name"), QString::fromStdString(track.name)},
                                {QStringLiteral("kind"), QString::fromStdString(track.kind)},
+                               {QStringLiteral("hidden"), track.hidden},
+                               {QStringLiteral("muted"), track.muted},
                                {QStringLiteral("clips"), clips}});
     }
     return out;

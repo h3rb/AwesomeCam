@@ -63,6 +63,7 @@ std::vector<render::ExportClip> ExportController::clipsOf(const core::Project& p
             render::ExportClip e;
             if (c.plugin == "zoom") continue; // exported through ExportOptions::zooms
             if (!c.plugin.empty()) {
+                if (track.hidden) continue; // a hidden track's callouts and captions are left out
                 e.plugin = c.plugin;
                 e.paramsJson = c.params.dump();
                 e.track = static_cast<int>(t);
@@ -78,9 +79,10 @@ std::vector<render::ExportClip> ExportController::clipsOf(const core::Project& p
             if (m == nullptr) continue;
             e.path = m->path;
             e.track = static_cast<int>(t);
-            e.video = track.kind == "video" && m->video;
+            // A hidden track keeps its place in the length but draws nothing; a muted one is silent.
+            e.video = track.kind == "video" && m->video && !track.hidden;
             // Projects saved before the probe looked for sound say audio: false; the exporter checks each file.
-            e.audio = true;
+            e.audio = !track.muted;
             e.startNs = c.start * kNsPerUs;
             e.inNs = c.in * kNsPerUs;
             e.durationNs = c.duration * kNsPerUs;
