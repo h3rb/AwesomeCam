@@ -1266,6 +1266,14 @@ ApplicationWindow {
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Take steady background noise (fans, hum, hiss) out of the selected clip's sound, in the preview and in exports")
                         }
+                        CheckBox {
+                            objectName: "duckBox"
+                            text: qsTr("Duck")
+                            checked: window.selectedSound !== null && window.selectedSound.duck === true
+                            onToggled: window.setSound({ duck: checked })
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Turn this clip down while other sound is heard, such as music under a voice-over")
+                        }
                     }
                 }
             }

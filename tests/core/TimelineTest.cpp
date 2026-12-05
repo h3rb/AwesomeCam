@@ -437,6 +437,13 @@ TEST_CASE("a clip's noise removal is saved, kept by a split and undoable", "[cor
     bus.undo();
     bus.undo();
     CHECK(p.tracks[0].clips[0].denoise == 0);
+
+    // Ducking (music under a voice) is saved the same way, only when on.
+    CHECK(clipJsonHasNo(p.toJson(), "duck"));
+    CHECK(bus.execute("clip.set-audio", {{"clip", c}, {"duck", true}})["duck"] == true);
+    CHECK(Project::fromJson(p.toJson()).tracks[0].clips[0].duck);
+    bus.undo();
+    CHECK_FALSE(p.tracks[0].clips[0].duck);
 }
 
 TEST_CASE("timeline.cut removes a stretch from every track and closes the gap", "[core][timeline]")

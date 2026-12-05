@@ -29,6 +29,7 @@ struct ExportClip {
     std::string paramsJson = "{}";
     // Sound: gain, and linear fades from silence at the start and to silence at the end of the clip.
     double volume = 1.0;
+    bool duck = false; // turned down while the clips not ducked are heard (AudioMixer::setDucked)
     std::int64_t fadeInNs = 0;
     std::int64_t fadeOutNs = 0;
     double denoise = 0; // noise removal, 0 off to 1
