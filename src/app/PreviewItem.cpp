@@ -457,6 +457,7 @@ void PreviewItem::setCursors(const QVariantList& cursors)
         c.style.scale = m.value(QStringLiteral("scale"), 1.0).toDouble();
         c.style.smooth = m.value(QStringLiteral("smooth"), 0.0).toDouble();
         c.style.rings = m.value(QStringLiteral("clickRings"), true).toBool();
+        c.style.highlight = m.value(QStringLiteral("highlight"), false).toBool();
         c.keyframes = keyframesFrom(m.value(QStringLiteral("keyframes")));
         cursorClips_.push_back(std::move(c));
     }

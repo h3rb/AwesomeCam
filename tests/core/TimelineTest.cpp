@@ -566,11 +566,14 @@ TEST_CASE("a recording's cursor settings are saved in its clip and kept by a spl
     bus.execute("clip.set-cursor", {{"clip", c}, {"smooth", 0.25}, {"clickRings", false}});
     CHECK(p.tracks[0].clips[0].params["cursorSmooth"] == 0.25);
     CHECK(p.tracks[0].clips[0].params["clickRings"] == false);
+    bus.execute("clip.set-cursor", {{"clip", c}, {"highlight", true}});
+    CHECK(p.tracks[0].clips[0].params["cursorHighlight"] == true);
     const Json saved = p.toJson();
     CHECK(Project::fromJson(saved).toJson() == saved);
 
     bus.execute("clip.split", {{"clip", c}, {"at", 5.0}});
     CHECK(p.tracks[0].clips[1].params["cursorSmooth"] == 0.25);
+    bus.undo();
     bus.undo();
     bus.undo();
     CHECK(p.tracks[0].clips[0].params.empty());

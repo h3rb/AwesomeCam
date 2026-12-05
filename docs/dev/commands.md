@@ -65,7 +65,7 @@ Tests: `tests/core/CommandBusTest.cpp`.
 | `speech.download-status` | none | `{running, name, progress, path, error}` |
 | `speech.download-cancel` | none | `{running}` |
 | `captions.save` | `path` | `{path, count}`: writes the captions as a .srt file (app only) |
-| `clip.set-cursor` | `clip` (a recording), any of `show`, `scale` (0.25 to 8, 1 as recorded), `smooth` (seconds averaged, 0 to 1; 0 off), `clickRings` | the clip |
+| `clip.set-cursor` | `clip` (a recording), any of `show`, `scale` (0.25 to 8, 1 as recorded), `smooth` (seconds averaged, 0 to 1; 0 off), `clickRings`, `highlight` (a disc behind the pointer) | the clip |
 | `clip.set-transition` | `clip` (a video clip), `type` (`none`, `dissolve`, `fade`, `slide`, `push` or `zoom`), `duration` (seconds, 0.1 to 5, default 0.5; no longer than the clip), `at` (`start`, the default, or `end`) | the clip |
 | `clip.set-audio` | `clip`, any of `volume` (0 to 4, 1 as recorded), `fadeIn`, `fadeOut` (seconds; together no longer than the clip), `denoise` (noise removal, 0 off to 1) | the clip |
 | `timeline.cut` | `from`, `to` (seconds) | `{removed, clipsCut}`: on every track, what lies between `from` and `to` is removed (clips across an edge are trimmed or split, losing the fade or transition at the cut) and everything after moves earlier. In the app, a selected caption's Cut out button cuts its time: edit by transcript |
