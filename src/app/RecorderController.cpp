@@ -43,6 +43,7 @@ void RecorderController::setOutputFolder(const QString& folder)
 {
     QString f = folder;
     if (f.startsWith(QStringLiteral("file:"))) f = QUrl(f).toLocalFile();
+    f = QDir::fromNativeSeparators(f); // the page shows C:\... on Windows; keep one spelling
     if (f == outputFolder_ || f.isEmpty()) return;
     outputFolder_ = f;
     QSettings().setValue(QStringLiteral("recorder/folder"), f);
