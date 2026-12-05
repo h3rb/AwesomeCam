@@ -44,6 +44,8 @@ class ProjectController : public QObject {
     Q_PROPERTY(QVariantList cursors READ cursors NOTIFY changed)
     // For PreviewItem.captions: the caption track, [{id, start, duration, text}].
     Q_PROPERTY(QVariantList captions READ captions NOTIFY changed)
+    // The project's look (project.set-look): {padding, radius, shadow, background}, empty when unset.
+    Q_PROPERTY(QVariantMap look READ look NOTIFY changed)
     // Media whose file is not where the project says: [{id, path, name}]. Relink them with relink().
     Q_PROPERTY(QVariantList missingMedia READ missingMedia NOTIFY changed)
     // Goes up each time a media file's waveform is ready: bind to it to ask peaks() again.
@@ -89,6 +91,7 @@ public:
     QVariantList zooms() const;
     QVariantList cursors() const;
     QVariantList captions() const;
+    QVariantMap look() const;
     double duration() const;
     bool canUndo() const { return bus_.canUndo(); }
     bool canRedo() const { return bus_.canRedo(); }
