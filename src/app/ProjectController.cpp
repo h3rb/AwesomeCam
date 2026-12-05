@@ -7,6 +7,7 @@
 #include "camawesome/core/AutoZoom.hpp"
 #include "camawesome/core/Cursor.hpp"
 #include "camawesome/core/Keyframes.hpp"
+#include "camawesome/core/Pauses.hpp"
 #include "camawesome/core/Transitions.hpp"
 #include "camawesome/media/AudioReader.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
@@ -289,6 +290,54 @@ void ProjectController::addProjectCommands()
                  core::CommandResult r;
                  r.value = core::Json::array();
                  for (const QVariant& v : missingMedia()) r.value.push_back(toJson(v.toMap()));
+                 return r;
+             });
+    bus_.add({"clip.cut-pauses",
+              "Find the pauses in a clip's sound (quiet for minPause seconds or more) and cut each out of the whole "
+              "timeline, keeping `margin` seconds at each side, as one undo step. With dryRun, only lists them. The "
+              "quiet level is picked from the sound unless threshold (dBFS) is given",
+              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"minPause":{"type":"number","minimum":0.2,"maximum":10},
+                         "margin":{"type":"number","minimum":0,"maximum":1},"threshold":{"type":"number","minimum":-90,"maximum":-1},
+                         "dryRun":{"type":"boolean"}},"required":["clip"],"additionalProperties":false})"),
+              false},
+             [this](const core::Json& a) {
+                 const std::string id = a["clip"].get<std::string>();
+                 const core::Clip* clip = nullptr;
+                 for (const auto& t : project_.tracks)
+                     for (const auto& c : t.clips)
+                         if (c.id == id) clip = &c;
+                 if (clip == nullptr) throw std::runtime_error("no clip " + id);
+                 const core::Media* m = project_.findMedia(clip->media);
+                 if (m == nullptr || !m->audio) throw std::runtime_error(id + " has no sound");
+                 const auto peaks = waveforms_.all(QString::fromStdString(m->path), seconds(m->duration));
+                 if (peaks == nullptr) throw std::runtime_error("still reading the clip's sound: try again in a moment");
+                 if (peaks->empty()) throw std::runtime_error(id + " has no sound that can be read");
+                 core::PauseOptions o;
+                 if (a.contains("minPause")) o.minPause = a["minPause"].get<double>();
+                 if (a.contains("margin")) o.margin = a["margin"].get<double>();
+                 if (a.contains("threshold")) o.thresholdDb = a["threshold"].get<double>();
+                 const core::Clip c = *clip;
+                 const auto found = core::findPauses(*peaks, Waveforms::kPeaksPerSecond, c.in, c.in + c.duration, o);
+                 core::Json list = core::Json::array();
+                 core::Micros total = 0;
+                 for (const core::Pause& p : found) {
+                     list.push_back({{"from", seconds(c.start + p.from - c.in)}, {"to", seconds(c.start + p.to - c.in)}});
+                     total += p.to - p.from;
+                 }
+                 core::CommandResult r;
+                 r.value = {{"pauses", list}, {"count", found.size()}, {"seconds", seconds(total)}};
+                 if (a.value("dryRun", false) || found.empty()) return r;
+                 // Last first, so the earlier ones stay where they were found.
+                 bus_.beginGroup("Cut pauses");
+                 int cut = 0;
+                 for (auto it = found.rbegin(); it != found.rend(); ++it) {
+                     const QVariant done = run(QStringLiteral("timeline.cut"), {{QStringLiteral("from"), seconds(c.start + it->from - c.in)},
+                                                                               {QStringLiteral("to"), seconds(c.start + it->to - c.in)}});
+                     if (done.isValid()) ++cut;
+                 }
+                 bus_.endGroup();
+                 setError({});
+                 r.value["cut"] = cut;
                  return r;
              });
     bus_.add({"captions.open", "Add the captions of a SubRip (.srt) file, shifted by `offset` seconds; with `replace`, the old captions go first",
