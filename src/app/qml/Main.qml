@@ -248,6 +248,29 @@ ApplicationWindow {
     }
 
     header: Column {
+        // A crash report from an earlier run: say where it is, so it can go with a bug report. Nothing is sent.
+        Rectangle {
+            id: crashBanner
+            objectName: "crashBanner"
+            visible: crashReports.fresh.length > 0
+            width: parent.width
+            height: visible ? 44 : 0
+            color: "#3f1d1d"
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 8
+                spacing: 8
+                Label {
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                    color: "#fecaca"
+                    text: qsTr("CamAwesome crashed last time. A crash report was saved on this computer; nothing was sent. Attach it to a bug report to help fix it.")
+                }
+                Button { text: qsTr("Show report"); onClicked: crashReports.openFolder() }
+                Button { text: qsTr("Dismiss"); onClicked: crashReports.dismiss() }
+            }
+        }
         // Unsaved changes from a run that crashed or was killed: offered once, newest first.
         Rectangle {
             id: recoveryBanner
