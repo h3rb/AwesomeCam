@@ -6,6 +6,42 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Added
 
+- The editor asks whether to save changes before New, Open or closing the window, instead of dropping them.
+- A keyboard shortcuts list: press F1 or click Shortcuts.
+- An empty editor offers Record, Add media and Open project, and takes video files dropped on it.
+- Ease for keyframes: smooth, steady or hold.
+- Drag the picture in the preview to move a video clip; it sets a keyframe at the playhead.
+- Export options (shape, frame rate, motion blur, captions) in one Export dialog.
+- The Record tab remembers frame rate, sources, microphones, webcam and format, warns when the frame rate is above the display's refresh rate, and has a Browse button for the save folder.
+- Motion presets: a slow zoom or pan over a whole clip in one click.
+- Animate a video clip with keyframes: position, size, opacity and rotation.
+- Motion blur in exports, as a camera shutter would show it.
+- Cut single words out of the video by selecting them in a caption.
+- Remove steady background noise (fans, hum, hiss) from a clip's sound.
+- After a crash, the next start offers the crash report.
+- Add your own plugins: install a plugin folder and add its clips to the timeline.
+- Blur: pixelate the picture under a rectangle.
+- Edit by transcript: cut a stretch out of the whole timeline from its captions.
+- A look for the whole video: the picture on a background, with rounded corners and a shadow.
+- An About dialog with the version and every license the app ships.
+- Export vertical (9:16) and square videos, and at 120 fps.
+- Step numbers, highlights and arrows.
+- Transitions into and out of clips: dissolve, fade through black, slide, push and zoom.
+- Add music and voice-over files; sound plays on past the last video.
+- The preview plays the timeline's sound.
+- Captions: add caption clips, open and save SubRip (.srt) files, and export captions as .srt, burned in, both or neither.
+- Transcribe speech into captions on your computer (whisper.cpp); the speech model downloads from inside the app.
+- The recorded cursor is drawn smoothly, with rings on clicks.
+- Zoom clips, with panning between touching zooms, and auto zoom from a recording's clicks.
+- Clip volume and fades, and waveforms on the timeline's sound clips.
+- A Locate banner finds media that moved; projects save media paths relative to the project file too.
+- Callouts: add them on the timeline and drag them on the preview.
+- Timeline zoom, scrolling and a time ruler.
+- Export the timeline to MP4 on the GPU, with the sound mixed in.
+- AI agents can drive the editor: a local JSON-RPC socket, `camawesome-cli call`, and `camawesome-cli mcp` as an MCP server. Off until you turn it on.
+- Autosave: after a crash, the next start offers to recover unsaved changes.
+- New recordings land on the timeline.
+- Edit on a timeline: select, delete, trim, split, move clips between tracks, with snapping and undo. Save and open projects.
 - Portable Windows build: unzip `CamAwesome-<version>-windows-x64-portable.zip` anywhere and run `CamAwesome.exe`. Nothing is installed; settings stay in the folder's `data` subfolder, so it runs from a USB stick.
 - A notification-area icon that turns red while recording; its menu starts and stops recording.
 - Record counts down 3, 2, 1 first, and can minimize the window until you stop. Both are options on the Record tab.
@@ -22,4 +58,7 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Changed
 
+- Data lives in `%APPDATA%\CamAwesome` instead of `%APPDATA%\Entergalactic LC\CamAwesome`; settings, autosaves, plugins and speech models move over on the first start.
+- Callouts and annotations added at a paused playhead show right away.
+- The export mix is limited instead of clipped when it gets too loud.
 - Recordings carry a keyframe every second instead of every two, so the editor can show any frame of them quickly.
