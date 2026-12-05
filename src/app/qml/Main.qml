@@ -768,6 +768,27 @@ ApplicationWindow {
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Go to the keyframe after the playhead")
                         }
+                        ToolButton {
+                            objectName: "motionPresetButton"
+                            text: qsTr("Presets \u25BE")
+                            onClicked: motionPresetMenu.open()
+                            ToolTip.visible: hovered && !motionPresetMenu.visible
+                            ToolTip.text: qsTr("A ready-made motion over the whole clip; replaces its keyframes (one undo step)")
+                            Menu {
+                                id: motionPresetMenu
+                                y: parent.height
+                                MenuItem { text: qsTr("Slow zoom in"); onTriggered: project.run("clip.motion-preset", { clip: window.selectedVideo.id, preset: "zoom-in" }) }
+                                MenuItem { text: qsTr("Slow zoom out"); onTriggered: project.run("clip.motion-preset", { clip: window.selectedVideo.id, preset: "zoom-out" }) }
+                                MenuItem { text: qsTr("Pan left"); onTriggered: project.run("clip.motion-preset", { clip: window.selectedVideo.id, preset: "pan-left" }) }
+                                MenuItem { text: qsTr("Pan right"); onTriggered: project.run("clip.motion-preset", { clip: window.selectedVideo.id, preset: "pan-right" }) }
+                                MenuSeparator {}
+                                MenuItem {
+                                    text: qsTr("No motion")
+                                    enabled: motionRow.keys.length > 0
+                                    onTriggered: project.run("clip.delete-keyframe", { clip: window.selectedVideo.id, all: true })
+                                }
+                            }
+                        }
                         Repeater {
                             model: [{ param: "x", label: qsTr("X"), from: -1920, to: 1920, step: 10, k: 1, suffix: "" },
                                     { param: "y", label: qsTr("Y"), from: -1080, to: 1080, step: 10, k: 1, suffix: "" },
