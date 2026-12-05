@@ -1,6 +1,7 @@
 {
   "name": "Highlight",
   "version": "0.1.0",
+  "api": 1,
   "description": "Spotlights a rectangle: the rest of the picture dims and the area gets an outline.",
   "permissions": [],
   "params": {
