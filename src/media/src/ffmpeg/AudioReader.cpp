@@ -92,6 +92,10 @@ public:
     FfmpegAudioReader& operator=(const FfmpegAudioReader&) = delete;
 
     [[nodiscard]] int streams() const override { return static_cast<int>(streams_.size()); }
+    [[nodiscard]] std::int64_t durationNs() const override
+    {
+        return format_->duration > 0 ? format_->duration * (1'000'000'000 / AV_TIME_BASE) : 0;
+    }
 
     void seek(std::int64_t ns) override
     {

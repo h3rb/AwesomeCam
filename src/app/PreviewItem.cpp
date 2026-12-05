@@ -30,6 +30,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <random>
 #include <stdexcept>
 
@@ -127,7 +128,7 @@ public:
             const auto& place = item->placements_[i];
             render::Layer l = render::placeTrack(static_cast<std::size_t>(place.track), canvas, origin);
             if (const auto look = core::clipLookAt(place.startNs, place.durationNs, place.transitionIn, place.transitionInNs,
-                                                   place.extendNs, place.transitionOut, t)) {
+                                                   place.extendNs, place.transitionOut, t, place.exitType, place.exitNs)) {
                 render::applyTransition(l, *look, canvas);
             }
             l.frame = item->tracks_[i]->frameAt(st);
@@ -202,48 +203,59 @@ private:
     // waits in synchronize, so a script always runs on the thread whose stack its interpreter measures.
     void runPlugins(PreviewItem* item, std::int64_t t, PreviewItem::RenderLog& log)
     {
-        // The bench's callouts and the project's callout clips share one plugin; any change reloads it with
-        // fresh instances (the plugin has no way to drop one).
+        // One plugin per name (callout, step, highlight, arrow ...), loaded from the plugins folder next to the
+        // executable the first time a clip uses it. Any change makes fresh instances (a plugin has no way to drop
+        // one), in timeline order, so later tracks draw over earlier ones as in the export.
         if (item->callouts_ != calloutCount_ || item->overlaysVersion_ != seenOverlays_) {
             calloutCount_ = item->callouts_;
             seenOverlays_ = item->overlaysVersion_;
-            callout_.reset();
+            plugins_.clear();
             instances_.clear();
-            if (calloutCount_ > 0 || !item->overlays_.isEmpty()) {
-                const QString folder = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("plugins/callout"));
+            const QDir folder(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("plugins")));
+            auto pluginFor = [&](const QString& name) -> plugins::Plugin* {
+                auto& slot = plugins_[name.toStdString()];
+                if (!slot) slot = plugins::Plugin::loadFolder(folder.filePath(name).toStdWString());
+                return slot.get();
+            };
+            try {
+                std::mt19937 rng(5);
+                std::uniform_real_distribution<double> start(0, 2);
+                for (int i = 0; i < calloutCount_; ++i) {
+                    plugins::Plugin* callout = pluginFor(QStringLiteral("callout"));
+                    instances_.push_back({callout, callout->addInstance(calloutParams(i, rng)), start(rng)});
+                }
+            } catch (const std::exception& e) {
+                log.pluginError = e.what();
+            }
+            for (const QVariant& v : item->overlays_) {
+                const QVariantMap o = v.toMap();
+                const QString name = o.value(QStringLiteral("plugin")).toString();
+                // Only plain names: a clip cannot reach outside the plugins folder.
+                if (name.isEmpty() || name.contains(QLatin1Char('/')) || name.contains(QLatin1Char('\\')) || name.contains(QLatin1Char('.'))) continue;
                 try {
-                    callout_ = plugins::Plugin::loadFolder(folder.toStdWString());
-                    std::mt19937 rng(5);
-                    std::uniform_real_distribution<double> start(0, 2);
-                    for (int i = 0; i < calloutCount_; ++i) {
-                        instances_.push_back({callout_->addInstance(calloutParams(i, rng)), start(rng)});
-                    }
-                    for (const QVariant& v : item->overlays_) {
-                        const QVariantMap o = v.toMap();
-                        if (o.value(QStringLiteral("plugin")).toString() != QStringLiteral("callout")) continue;
-                        const QByteArray params = QJsonDocument(QJsonObject::fromVariantMap(o.value(QStringLiteral("params")).toMap()))
-                                                      .toJson(QJsonDocument::Compact);
-                        const double begin = o.value(QStringLiteral("start")).toDouble();
-                        Instance inst{callout_->addInstance(params.toStdString()), begin};
-                        inst.endSeconds = begin + o.value(QStringLiteral("duration")).toDouble();
-                        inst.inSeconds = o.value(QStringLiteral("in")).toDouble();
-                        instances_.push_back(inst);
-                    }
+                    plugins::Plugin* plugin = pluginFor(name);
+                    const QByteArray params = QJsonDocument(QJsonObject::fromVariantMap(o.value(QStringLiteral("params")).toMap()))
+                                                  .toJson(QJsonDocument::Compact);
+                    const double begin = o.value(QStringLiteral("start")).toDouble();
+                    Instance inst{plugin, plugin->addInstance(params.toStdString()), begin};
+                    inst.endSeconds = begin + o.value(QStringLiteral("duration")).toDouble();
+                    inst.inSeconds = o.value(QStringLiteral("in")).toDouble();
+                    instances_.push_back(inst);
                 } catch (const std::exception& e) {
-                    log.pluginError = e.what();
-                    callout_.reset();
+                    log.pluginError = name.toStdString() + ": " + e.what(); // that clip is left out; the rest still draw
+                    plugins_.erase(name.toStdString());
                 }
             }
         }
         shapeList_.clear();
-        if (callout_ == nullptr) return;
+        if (instances_.empty()) return;
         const double seconds = static_cast<double>(t) / 1e9;
         const auto start = std::chrono::steady_clock::now();
         for (const auto& inst : instances_) {
             if (seconds < inst.startSeconds || seconds >= inst.endSeconds) continue; // a clip off the playhead
-            if (!callout_->render(inst.id, seconds - inst.startSeconds + inst.inSeconds, shapeList_)) {
+            if (!inst.plugin->render(inst.id, seconds - inst.startSeconds + inst.inSeconds, shapeList_)) {
                 ++log.pluginFailures;
-                log.pluginError = callout_->lastError();
+                log.pluginError = inst.plugin->lastError();
             }
         }
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
@@ -272,6 +284,7 @@ private:
     }
 
     struct Instance {
+        plugins::Plugin* plugin;
         int id;
         double startSeconds;
         double endSeconds = std::numeric_limits<double>::infinity(); // the bench's callouts never end
@@ -284,7 +297,7 @@ private:
     std::vector<plugins::Shape> backgroundShapes_;
     QRectF backgroundCanvas_;
     QRectF wholeCanvas_;
-    std::unique_ptr<plugins::Plugin> callout_;
+    std::map<std::string, std::unique_ptr<plugins::Plugin>> plugins_;
     std::vector<Instance> instances_;
     int calloutCount_ = 0;
     int seenOverlays_ = 0;
@@ -482,10 +495,12 @@ void PreviewItem::openSources(bool reuse)
         w.place.startNs = toNsSeconds(c.value(QStringLiteral("start")));
         w.place.inNs = toNsSeconds(c.value(QStringLiteral("in")));
         w.place.durationNs = toNsSeconds(c.value(QStringLiteral("duration")));
-        w.place.transitionIn = c.value(QStringLiteral("transition")).toString().toStdString();
+        w.place.transitionIn = c.value(QStringLiteral("transitionDrawn")).toString().toStdString();
         w.place.transitionInNs = toNsSeconds(c.value(QStringLiteral("transitionDuration")));
         w.place.extendNs = toNsSeconds(c.value(QStringLiteral("extend")));
         w.place.transitionOut = c.value(QStringLiteral("transitionOut")).toString().toStdString();
+        w.place.exitType = c.value(QStringLiteral("exit")).toString().toStdString();
+        w.place.exitNs = toNsSeconds(c.value(QStringLiteral("exitDuration")));
         wanted.push_back(std::move(w));
     }
     std::stable_sort(wanted.begin(), wanted.end(), [](const Wanted& a, const Wanted& b) { return a.place.track < b.place.track; });
@@ -494,7 +509,7 @@ void PreviewItem::openSources(bool reuse)
     std::vector<Placement> oldPlaces = std::move(placements_);
     tracks_.clear();
     placements_.clear();
-    durationNs_ = 0;
+    durationNs_ = soundEndNs_;
     QStringList notes;
     for (Wanted& w : wanted) {
         if (tracks_.size() == kMaxSources) {
@@ -575,7 +590,7 @@ double PreviewItem::duration() const
 
 void PreviewItem::play()
 {
-    if (playing_ || tracks_.empty()) return;
+    if (playing_ || durationNs_ <= 0) return;
     const auto frameNs = static_cast<std::int64_t>(1e9 / frameRate());
     if (basePosNs_ >= durationNs_ - frameNs) basePosNs_ = 0;
     // Start in the middle of the current frame, so whole-refresh steps sample frames away from their edges.
@@ -637,6 +652,16 @@ void PreviewItem::setSounds(const QVariantList& sounds)
         c.fadeInNs = ns(m.value(QStringLiteral("fadeIn")));
         c.fadeOutNs = ns(m.value(QStringLiteral("fadeOut")));
         mixClips_.push_back(std::move(c));
+    }
+    // Sound past the last video clip plays too (over black): the timeline is as long as either.
+    soundEndNs_ = 0;
+    for (const auto& c : mixClips_) soundEndNs_ = std::max(soundEndNs_, c.startNs + c.durationNs);
+    std::int64_t videoEnd = 0;
+    for (const auto& p : placements_) videoEnd = std::max(videoEnd, p.endNs());
+    if (const std::int64_t total = std::max(videoEnd, soundEndNs_); total != durationNs_) {
+        durationNs_ = total;
+        if (!playing_ && basePosNs_ >= durationNs_) basePosNs_ = std::max<std::int64_t>(durationNs_ - 1, 0);
+        emit sourcesChanged();
     }
     // An edit while playing is heard from where the playhead is.
     if (playing_) startSound(playheadNs());

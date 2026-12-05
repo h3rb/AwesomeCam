@@ -39,6 +39,8 @@ struct ExportClip {
     std::int64_t transitionInNs = 0;
     std::int64_t extendNs = 0;
     std::string transitionOut;
+    std::string exitType;        // its own way out over its last exitNs (none when the next clip comes in)
+    std::int64_t exitNs = 0;
 };
 
 struct ExportOptions {

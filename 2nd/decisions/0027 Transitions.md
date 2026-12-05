@@ -24,4 +24,10 @@ The README promises "cool transitions" in a linear editor. A video clip that cut
 
 - No wipes or other masked transitions yet: the compositor has no masks.
 - The outgoing clip's sound is not extended. Only the picture plays on.
-- No transition at a clip's end except into a touching next clip. Fading the last clip out is done by giving a black clip a fade, or by a later "out" transition.
+
+## Update: transitions out (2026-12-05)
+
+- A clip can also have a transition at its end (`clip.set-transition` with `at: "end"`, kept as `transitionOut`). It plays over the clip's last `duration`: its way in, played backwards, and leaving to the left where the way in comes from the right. That is how the last clip fades to black.
+- A touching next clip's transition in replaces it, so a cut never has two transitions.
+- With nothing on the other side, "fade through black" runs as a plain fade over its whole length, so it doesn't sit on black for half the time. The toolbar still shows the type that was set.
+- A split keeps the way in on the left half and the way out on the right half.

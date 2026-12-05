@@ -87,16 +87,25 @@ double seconds(core::Micros us)
 
 ProjectController::Probe probeWithFfmpeg(const QString& path)
 {
-    // Opening the decoder reads the container header; nothing is decoded.
-    media::DecoderOptions opts;
-    opts.hardware = "none";
-    const auto decoder = media::VideoDecoder::open(path.toStdString(), opts);
+    // Opening the decoders reads the container header; nothing is decoded.
     ProjectController::Probe p;
-    p.seconds = static_cast<double>(decoder->info().durationNs) / 1e9;
+    std::unique_ptr<media::AudioReader> sound;
     try {
-        p.audio = media::AudioReader::open(path.toStdString())->streams() > 0;
+        sound = media::AudioReader::open(path.toStdString());
+        p.audio = sound->streams() > 0;
     } catch (const std::exception&) {
         p.audio = false;
+    }
+    media::DecoderOptions opts;
+    opts.hardware = "none";
+    try {
+        const auto decoder = media::VideoDecoder::open(path.toStdString(), opts);
+        p.seconds = static_cast<double>(decoder->info().durationNs) / 1e9;
+    } catch (const std::exception&) {
+        // Sound only (music, a voice-over): fine, if it says how long it is.
+        if (!p.audio || sound->durationNs() <= 0) throw;
+        p.video = false;
+        p.seconds = static_cast<double>(sound->durationNs()) / 1e9;
     }
     return p;
 }
@@ -522,10 +531,20 @@ QVariantList ProjectController::clips() const
                              {QStringLiteral("in"), seconds(c.in)},
                              {QStringLiteral("duration"), seconds(c.duration)}};
             if (const auto tr = transitions.find(c.id); tr != transitions.end()) {
-                clip.insert(QStringLiteral("transition"), QString::fromStdString(tr->second.in.type));
+                // As set (for the toolbar), and as drawn (a fade from nothing is drawn as a plain fade).
+                clip.insert(QStringLiteral("transition"), QString::fromStdString(core::transitionOf(c).type));
+                clip.insert(QStringLiteral("transitionDrawn"), QString::fromStdString(tr->second.in.type));
                 clip.insert(QStringLiteral("transitionDuration"), seconds(tr->second.in.duration));
                 clip.insert(QStringLiteral("extend"), seconds(tr->second.extend));
                 clip.insert(QStringLiteral("transitionOut"), QString::fromStdString(tr->second.outType));
+                clip.insert(QStringLiteral("exit"), QString::fromStdString(tr->second.exit.type));
+                clip.insert(QStringLiteral("exitDuration"), seconds(tr->second.exit.duration));
+            }
+            // What the clip asks for at its end, shown on the toolbar even while a touching next clip's
+            // transition takes its place.
+            if (const core::Transition own = core::transitionOf(c, "transitionOut"); !own.type.empty()) {
+                clip.insert(QStringLiteral("outSetting"), QString::fromStdString(own.type));
+                clip.insert(QStringLiteral("outSettingDuration"), seconds(own.duration));
             }
             out.append(clip);
         }
@@ -658,6 +677,9 @@ QVariantList ProjectController::tracks() const
             const core::Media* m = project_.findMedia(c.media);
             clips.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(c.id)},
                                      {QStringLiteral("name"), c.plugin == "zoom" ? QStringLiteral("Zoom %1×").arg(c.params.value("scale", 2.0), 0, 'g', 3)
+                                                                  : c.plugin == "step" ? tr("Step %1").arg(QString::fromStdString(c.params.value("number", std::string())))
+                                                                  : c.plugin == "highlight" ? tr("Highlight")
+                                                                  : c.plugin == "arrow" ? tr("Arrow")
                                                                   : !c.plugin.empty()
                                                                   ? QStringLiteral("\u201c%1\u201d").arg(QString::fromStdString(c.params.value("text", std::string())))
                                                                   : m != nullptr ? QFileInfo(QString::fromStdString(m->path)).fileName() : QString()},
@@ -799,7 +821,9 @@ bool ProjectController::addFiles(const QStringList& paths)
                                                                  {QStringLiteral("duration"), probe.seconds},
                                                                  {QStringLiteral("video"), probe.video},
                                                                  {QStringLiteral("audio"), probe.audio}});
-        const QVariant track = media.isValid() ? run(QStringLiteral("track.add"), {{QStringLiteral("name"), QFileInfo(path).completeBaseName()}})
+        // Sound-only files go on an audio track.
+        const QVariant track = media.isValid() ? run(QStringLiteral("track.add"), {{QStringLiteral("name"), QFileInfo(path).completeBaseName()},
+                                                                                   {QStringLiteral("kind"), probe.video ? QStringLiteral("video") : QStringLiteral("audio")}})
                                                : QVariant();
         const QVariant clip = track.isValid() ? run(QStringLiteral("clip.add"), {{QStringLiteral("track"), track.toMap().value(QStringLiteral("id"))},
                                                                                  {QStringLiteral("media"), media.toMap().value(QStringLiteral("id"))},
