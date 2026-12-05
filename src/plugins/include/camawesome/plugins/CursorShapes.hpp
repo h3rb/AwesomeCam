@@ -10,7 +10,8 @@
 
 namespace camawesome::plugins {
 
-// The recorded cursor as shapes: click rings under a white arrow with a dark outline. Positions are canvas
+// The recorded cursor as shapes: an optional highlight disc, then click rings, under a white arrow with a
+// dark outline. Positions are canvas
 // units of the recording; `layerX/Y/W/H` is where that recording is drawn on the canvas (render::placeTrack),
 // so a picture-in-picture recording's cursor stays on it.
 inline void appendCursorShapes(std::vector<Shape>& out, const core::CursorState& cursor,
@@ -21,6 +22,19 @@ inline void appendCursorShapes(std::vector<Shape>& out, const core::CursorState&
     const auto mapY = [&](double y) { return static_cast<float>(layerY + y / core::kCanvasHeight * layerH); };
     const float k = static_cast<float>(layerW / core::kCanvasWidth * style.scale);
 
+    if (style.highlight && cursor.visible) {
+        // Centred a little below and right of the tip, so the arrow sits in the middle of it.
+        const float radius = 34 * k;
+        Shape s;
+        s.kind = ShapeKind::Ellipse;
+        s.x = mapX(cursor.x) + 6 * k - radius;
+        s.y = mapY(cursor.y) + 9 * k - radius;
+        s.w = s.h = 2 * radius;
+        s.fill = {1.0f, 0.86f, 0.2f, 0.38f};
+        s.stroke = {1.0f, 0.86f, 0.2f, 0.6f};
+        s.strokeWidth = 2 * k;
+        out.push_back(s);
+    }
     if (style.rings) {
         for (const core::ClickRing& r : rings) {
             const float p = static_cast<float>(r.progress);

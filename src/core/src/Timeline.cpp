@@ -971,10 +971,10 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 });
             });
 
-    bus.add({"clip.set-cursor", "Change how a recording's cursor is drawn: shown, its size (1 as recorded), smoothing (seconds averaged, 0 off) and click rings",
+    bus.add({"clip.set-cursor", "Change how a recording's cursor is drawn: shown, its size (1 as recorded), smoothing (seconds averaged, 0 off), click rings and a highlight behind the pointer",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"show":{"type":"boolean"},
                         "scale":{"type":"number","minimum":0.25,"maximum":8},"smooth":{"type":"number","minimum":0,"maximum":1},
-                        "clickRings":{"type":"boolean"}},
+                        "clickRings":{"type":"boolean"},"highlight":{"type":"boolean"}},
                         "required":["clip"],"additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {
@@ -985,6 +985,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     if (a.contains("scale")) c.params["cursorScale"] = a["scale"];
                     if (a.contains("smooth")) c.params["cursorSmooth"] = a["smooth"];
                     if (a.contains("clickRings")) c.params["clickRings"] = a["clickRings"];
+                    if (a.contains("highlight")) c.params["cursorHighlight"] = a["highlight"];
                     return clipJson(c);
                 });
             });

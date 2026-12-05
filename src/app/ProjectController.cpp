@@ -711,6 +711,7 @@ QVariantList ProjectController::cursors() const
                                    {QStringLiteral("speed"), c.speed},
                                    {QStringLiteral("show"), s.show},
                                    {QStringLiteral("scale"), s.scale},
+                                   {QStringLiteral("highlight"), s.highlight},
                                    {QStringLiteral("smooth"), s.smooth},
                                    {QStringLiteral("clickRings"), s.rings},
                                    {QStringLiteral("hidden"), track.hidden},

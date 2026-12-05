@@ -30,12 +30,14 @@ struct CursorPath {
 };
 
 // How a clip draws its recording's cursor: its params "cursor" (shown, default true), "cursorScale"
-// (default 1), "cursorSmooth" (seconds averaged, default 0) and "clickRings" (default true).
+// (default 1), "cursorSmooth" (seconds averaged, default 0), "clickRings" (default true) and
+// "cursorHighlight" (a soft yellow disc behind the pointer, default false).
 struct CursorStyle {
     bool show = true;
     double scale = 1;
     double smooth = 0;
     bool rings = true;
+    bool highlight = false;
     static CursorStyle fromParams(const Json& p)
     {
         CursorStyle s;
@@ -44,6 +46,7 @@ struct CursorStyle {
         s.scale = std::clamp(p.value("cursorScale", 1.0), 0.25, 8.0);
         s.smooth = std::clamp(p.value("cursorSmooth", 0.0), 0.0, 1.0);
         s.rings = p.value("clickRings", true);
+        s.highlight = p.value("cursorHighlight", false);
         return s;
     }
 };
