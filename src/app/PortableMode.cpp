@@ -4,8 +4,10 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QTemporaryFile>
 #include <cstdio>
 
@@ -40,6 +42,53 @@ QString enablePortableMode()
     if (qEnvironmentVariableIsEmpty("QML_DISK_CACHE_PATH"))
         qputenv("QML_DISK_CACHE_PATH", QDir::toNativeSeparators(data + QStringLiteral("/cache/qml")).toLocal8Bit());
     return data;
+}
+
+QString moveOldAppData()
+{
+    QStringList moved;
+    const QString oldOrg = QString::fromLatin1(kOldOrganization);
+    const QString app = QCoreApplication::applicationName();
+
+    // Settings: copied key by key, so the registry and INI files (portable mode) both work.
+    QSettings now;
+    QSettings old(QSettings::defaultFormat(), QSettings::UserScope, oldOrg, app);
+    if (now.allKeys().isEmpty() && !old.allKeys().isEmpty()) {
+        for (const QString& key : old.allKeys()) now.setValue(key, old.value(key));
+        now.sync();
+        if (now.status() == QSettings::NoError) {
+            old.clear();
+            old.sync();
+            if (old.format() == QSettings::IniFormat) { // portable mode: the file and its company folder go
+                QFile::remove(old.fileName());
+                QFileInfo(old.fileName()).dir().rmdir(QStringLiteral("."));
+            }
+            moved << QStringLiteral("settings");
+        }
+    }
+
+    // The data folder: <user data>/<company>/<app> becomes <user data>/<app>. A portable copy keeps its data
+    // beside it, so there is nothing to move.
+    if (portableRoot().isEmpty()) {
+        const QString target = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+        QDir parent = QFileInfo(target).dir();
+        const QString source = parent.filePath(oldOrg + QLatin1Char('/') + app);
+        if (QFileInfo(source).isDir()) {
+            if (!QFileInfo::exists(target)) {
+                if (QDir().rename(source, target)) moved << QDir::toNativeSeparators(source);
+            } else {
+                // Both exist (the new version ran before): move over what the new folder lacks.
+                QDir from(source);
+                for (const QString& entry : from.entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden)) {
+                    const QString to = QDir(target).filePath(entry);
+                    if (!QFileInfo::exists(to) && QDir().rename(from.filePath(entry), to)) moved << QDir::toNativeSeparators(from.filePath(entry));
+                }
+                from.rmdir(QStringLiteral("."));
+            }
+            parent.rmdir(oldOrg); // only if nothing else of the company's is in it
+        }
+    }
+    return moved.join(QStringLiteral(", "));
 }
 
 } // namespace camawesome::app
