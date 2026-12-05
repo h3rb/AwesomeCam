@@ -1405,9 +1405,9 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.ZoomIn, "Ctrl+=", "="]; onActivated: timeline.zoomIn() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.ZoomOut, "-"]; onActivated: timeline.zoomOut() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: ["Ctrl+0", "0"]; onActivated: timeline.zoomToFit() }
+    Shortcut { sequences: [StandardKey.HelpContents, "F1"]; onActivated: shortcutsDialog.open() }
     Shortcut { sequences: [StandardKey.Undo]; onActivated: project.undo() }
     Shortcut { sequences: [StandardKey.Redo, "Ctrl+Y"]; onActivated: project.redo() }
     Shortcut { sequences: [StandardKey.Save]; onActivated: window.saveProject() }
     Shortcut { sequences: [StandardKey.Open]; onActivated: openDialog.open() }
-    Shortcut { sequences: [StandardKey.HelpContents, "F1"]; onActivated: shortcutsDialog.open() }
 }
