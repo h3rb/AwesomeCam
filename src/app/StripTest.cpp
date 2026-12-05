@@ -118,6 +118,19 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
         check("a selected video clip shows Motion", motion != nullptr && motion->isVisible());
     });
     steps->push_back([=] {
+        auto* editor = rootObject->findChild<QQuickItem*>(QStringLiteral("motionEditor"));
+        if (editor == nullptr || !editor->isVisible()) return;
+        const double k = editor->width() / 1920.0;
+        const QPointF from = editor->mapToScene(QPointF(editor->width() / 2, editor->height() / 2));
+        drag(w, from, from + QPointF(200 * k, 100 * k)); // 200 canvas px right, 100 down
+    });
+    steps->push_back([=] {
+        const QVariantList keys = clipAt(0, 0).value(QStringLiteral("keyframes")).toList();
+        const QVariantMap key = keys.value(0).toMap();
+        check("drag the picture: a keyframe moves it", keys.size() == 1 && std::abs(key.value(QStringLiteral("x")).toDouble() - 200) <= 3 &&
+                                                          std::abs(key.value(QStringLiteral("y")).toDouble() - 100) <= 3);
+    });
+    steps->push_back([=] {
         QMetaObject::invokeMethod(rootObject, "splitClips");
         check("S splits only the selected clip", clipAt(0, 1).value(QStringLiteral("start")).toDouble() == 10.0 &&
                                                        project->tracks().value(1).toMap().value(QStringLiteral("clips")).toList().size() == 1);
@@ -253,7 +266,7 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
             project->undo();
             ++undone;
         }
-        check("undo everything, back to an empty project", undone == 13 && project->tracks().isEmpty());
+        check("undo everything, back to an empty project", undone == 14 && project->tracks().isEmpty());
     });
     // About shows the licenses embedded in the build.
     steps->push_back([=] {
