@@ -3,6 +3,7 @@
 #pragma once
 
 #include "camawesome/core/Cursor.hpp"
+#include "camawesome/core/Look.hpp"
 #include "camawesome/core/Zoom.hpp"
 
 #include <atomic>
@@ -62,6 +63,7 @@ struct ExportOptions {
     bool fill = false;
     double focusX = 0.5;
     double focusY = 0.5;
+    core::Look look; // padding, rounded corners, shadow and background (the project's look)
 };
 
 struct ExportProgress {

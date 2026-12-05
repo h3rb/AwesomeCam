@@ -74,6 +74,7 @@ Tests: `tests/core/CommandBusTest.cpp`.
 | `annotation.set` | `clip`, `params`: the ones to change; the rest stay | the clip |
 | `zoom.add` | `start`, `duration` (3), `scale` (2, 1 to 8), `x`, `y` (960, 540: the point zoomed on, canvas units), `ease` (0.4 s) | the clip, plus `track` |
 | `zoom.set` | `clip`, then any of `scale`, `x`, `y`, `ease` | the clip |
+| `project.set-look` | any of `padding` (each side, 0 to 0.3 of the frame), `radius` (corners, canvas pixels), `shadow`, `background` (`midnight`, `ocean`, `sunset`, `forest`, `graphite`, `paper` or `#rrggbb`) | the look; only the params given change |
 | `project.get` | none | the project document, plus `duration` |
 
 A **callout** is a plugin clip: instead of media it names a plugin (`callout`) and its params, and it lives on an `overlay` track, drawn above every video track. `clip.move`, `clip.trim`, `clip.split` and `clip.delete` work on callouts too. A callout's `in` is the animation time at its start, so the second half of a split carries on mid-animation. `callout.add` without `track` picks the lowest overlay track with room, or adds one on top, so callouts at the same time stack. Callouts and media never share a track. In the app, the selected callout shows two handles on the preview: drag the round one to move the box and the small one to move the arrow's tip. Each drag is one `callout.set`. Selecting a callout moves the playhead into it if it is outside.

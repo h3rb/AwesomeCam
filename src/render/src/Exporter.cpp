@@ -15,6 +15,7 @@
 
 #include "camawesome/plugins/CursorShapes.hpp"
 #include "camawesome/plugins/CaptionShapes.hpp"
+#include "camawesome/plugins/LookShapes.hpp"
 #include "camawesome/plugins/Plugin.hpp"
 
 #include <rhi/qrhi.h>
@@ -242,7 +243,16 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     result.backend = rhi->backendName();
     std::int64_t written = 0;
     // Where the 16:9 canvas sits in the frame (all of it for a 16:9 export), and where captions go.
-    const QRectF stage = stageRect(QSizeF(width, height), options.fill ? Framing::Fill : Framing::Fit, options.focusX, options.focusY);
+    const QRectF outerStage = stageRect(QSizeF(width, height), options.fill ? Framing::Fill : Framing::Fit, options.focusX, options.focusY);
+    // The look sets the picture in from the stage's edges, on a background drawn behind it.
+    const double unit = outerStage.width() / core::kCanvasWidth;
+    const auto inner = options.look.inner();
+    const QRectF stage = options.look.active()
+                             ? QRectF(outerStage.x() + inner[0] * unit, outerStage.y() + inner[1] * unit, inner[2] * unit, inner[3] * unit)
+                             : outerStage;
+    std::vector<plugins::Shape> backgroundShapes;
+    plugins::appendBackgroundShapes(backgroundShapes, options.look);
+    auto backgroundRenderer = std::make_unique<ShapeRenderer>(rhi.get());
     const QRectF captionArea = captionRect(QSizeF(width, height));
     // Nothing of the picture (a slide, a zoom) spills into the bars of a fitted frame.
     if (stage != QRectF(0, 0, width, height)) {
@@ -303,6 +313,9 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             const core::Json captionParams = core::Json::parse(c.paramsJson, nullptr, false);
             if (captionParams.is_object()) plugins::appendCaptionShapes(captionShapes, captionParams.value("text", std::string()));
         }
+        if (options.look.radius > 0) {
+            for (Layer& l : layers) l.radius = static_cast<float>(options.look.radius * unit);
+        }
         // Zoom: the part of the canvas on screen fills the frame, callouts included.
         QRectF canvasRect = stage;
         core::ZoomMap zoom;
@@ -322,8 +335,10 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
         QRhiResourceUpdateBatch* updates = rhi->nextResourceUpdateBatch();
         compositor->prepare(updates, target.get(), layers);
         shapeRenderer->prepare(updates, target.get(), shapes, canvasRect);
+        backgroundRenderer->prepare(updates, target.get(), backgroundShapes, outerStage);
         captionRenderer->prepare(updates, target.get(), captionShapes, captionArea);
         cb->beginPass(target.get(), QColor(0, 0, 0), {1.0f, 0}, updates);
+        backgroundRenderer->draw(cb, size);
         compositor->draw(cb, size);
         shapeRenderer->draw(cb, size);
         captionRenderer->draw(cb, size);

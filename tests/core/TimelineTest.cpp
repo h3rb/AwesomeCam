@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "camawesome/core/Look.hpp"
 #include "camawesome/core/Timeline.hpp"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <string>
@@ -135,6 +137,31 @@ TEST_CASE("a project round-trips through JSON and bad documents are refused", "[
     CHECK_THROWS_AS(Project::fromJson(overlapping), std::invalid_argument);
     CHECK_THROWS_AS(Project::fromJson(Json{{"format", "something-else"}}), std::invalid_argument);
     CHECK_THROWS_AS(Project::fromJson(Json::object()), std::invalid_argument);
+}
+
+TEST_CASE("project.set-look changes only what it is given and is saved with the project", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    bus.execute("project.set-look", {{"padding", 0.06}, {"radius", 22.0}, {"shadow", true}, {"background", "ocean"}});
+    bus.execute("project.set-look", {{"radius", 10.0}});
+    const Look look = lookOf(p.look);
+    CHECK(look.padding == 0.06);
+    CHECK(look.radius == 10.0);
+    CHECK(look.shadow);
+    CHECK(look.active());
+    CHECK(backgroundColors(look.background)[0] == "#0ea5e9");
+    const auto r = look.inner();
+    CHECK(r[2] / r[3] == Catch::Approx(16.0 / 9.0));
+    CHECK(r[0] == Catch::Approx(1920 * 0.06));
+
+    CHECK(Project::fromJson(p.toJson()).look == p.look);
+    CHECK_FALSE(Project().toJson().contains("look")); // nothing saved until a look is set
+    bus.execute("project.set-look", {{"background", "#112233"}});
+    CHECK(backgroundColors(lookOf(p.look).background)[1] == "#112233");
+    CHECK(failure(bus, "project.set-look", {{"background", "plaid"}}).find("no background") != std::string::npos);
+    CHECK(failure(bus, "project.set-look", {{"padding", 0.5}}) != "");
 }
 
 TEST_CASE("callouts are plugin clips on an overlay track, edited like any clip", "[core][timeline]")

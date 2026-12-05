@@ -8,6 +8,7 @@ layout(location = 0) out vec4 fragColor;
 layout(std140, binding = 0) uniform Layer {
     mat4 mvp;
     vec4 params;
+    vec4 shape;
 } layer;
 
 layout(binding = 1) uniform sampler2D texY;
@@ -31,5 +32,13 @@ void main()
         rgb = vec3(y + 1.5748 * c.y, y - 0.187324 * c.x - 0.468124 * c.y, y + 1.8556 * c.x);
     }
     float a = layer.params.x;
+    // Rounded corners: coverage of a rounded rectangle, antialiased over about a pixel.
+    float r = min(layer.shape.x, 0.5 * min(layer.shape.y, layer.shape.z));
+    if (r > 0.0) {
+        vec2 halfSize = 0.5 * layer.shape.yz;
+        vec2 q = abs(uv * layer.shape.yz - halfSize) - (halfSize - vec2(r));
+        float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+        a *= clamp(0.5 - d, 0.0, 1.0);
+    }
     fragColor = vec4(clamp(rgb, 0.0, 1.0) * a, a);
 }

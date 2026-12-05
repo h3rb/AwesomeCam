@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "camawesome/core/Timeline.hpp"
+#include "camawesome/core/Look.hpp"
 
 #include "camawesome/core/Captions.hpp"
 
@@ -260,6 +261,7 @@ Json Project::toJson() const
         for (const auto& c : t.clips) clips.push_back(clipJson(c));
         j["tracks"].push_back({{"id", t.id}, {"kind", t.kind}, {"name", t.name}, {"clips", std::move(clips)}});
     }
+    if (!look.empty()) j["look"] = look;
     return j;
 }
 
@@ -269,6 +271,7 @@ Project Project::fromJson(const Json& j)
         if (j.at("format") != "camawesome-project/0") throw std::invalid_argument("not a camawesome-project/0 document");
         Project p;
         p.nextId = j.at("nextId").get<int>();
+        if (j.contains("look") && j["look"].is_object()) p.look = j["look"];
         for (const auto& m : j.at("media")) {
             p.media.push_back({m.at("id").get<std::string>(), m.at("path").get<std::string>(), toMicros(m.at("duration")),
                                m.value("video", true), m.value("audio", false)});
@@ -739,6 +742,28 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 const auto captions = projectCaptions(p);
                 r.value = {{"srt", toSrt(captions)}, {"count", captions.size()}};
                 return r;
+            });
+
+    bus.add({"project.set-look",
+             "Set the look of the whole video: padding (each side, 0 to 0.3 of the frame) puts the picture on a "
+             "background (a preset: midnight, ocean, sunset, forest, graphite, paper; or #rrggbb), with rounded "
+             "corners (radius, canvas pixels) and a shadow. Only the params given change; padding 0 and radius 0 "
+             "leave the picture full frame",
+             schema(R"({"type":"object","properties":{"padding":{"type":"number","minimum":0,"maximum":0.3},
+                        "radius":{"type":"number","minimum":0,"maximum":200},"shadow":{"type":"boolean"},
+                        "background":{"type":"string"}},
+                        "additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    if (a.contains("background")) {
+                        const std::string bg = a["background"].get<std::string>();
+                        bool known = bg.size() == 7 && bg[0] == '#' && bg.find_first_not_of("0123456789abcdefABCDEF", 1) == std::string::npos;
+                        for (const auto& preset : backgroundPresets()) known = known || bg == preset.name;
+                        if (!known) refuse("no background called \"" + bg + "\" (a preset such as midnight, or #rrggbb)");
+                    }
+                    for (const auto& [name, value] : a.items()) p.look[name] = value;
+                    return p.look;
+                });
             });
 
     bus.add({"project.get", "Get the project", schema(R"({"type":"object","additionalProperties":false})"), false},
