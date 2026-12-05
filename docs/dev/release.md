@@ -6,13 +6,19 @@ The steps for cutting a release, in order, with the command for each check. The 
 
 - [ ] Every PR meant for the release is merged and `main` is green on Windows and Linux.
 - [ ] Gap list for the release is reviewed (vault: the latest `2nd/log/` entry). Anything unfinished is cut or behind a flag.
-- [ ] **Release 1 only: 120 fps capture works on real hardware** (the release-blocking feature). On a 120 Hz or faster display, record 60 s at 120 fps and check the report:
+- [ ] **Release 1 only: 120 fps capture works on real hardware** (the release-blocking feature). On a 120 Hz or faster display, record 60 s at 120 fps and check the report. First find that display's number (the line ends in "120 Hz" or more):
 
   ```powershell
-  build\windows-msvc-release\src\cli\camawesome-cli.exe capture --fps 120 --seconds 60 --out $env:TEMP\fps120.mkv
+  build\windows-msvc-release\src\cli\camawesome-cli.exe capture --list
   ```
 
-  Pass: the reported rate is at least 118 fps, dropped frames under 0.5%, and the file plays back smooth. Delete the test file afterwards. A virtual 120 Hz display is a stand-in, not proof ([capture.md](capture.md)).
+  Then record it with the test pattern, which changes the picture on every refresh. Without `--pattern` (which `--gate` turns on) an idle desktop sends few frames and the rate means nothing, and without `--display` the capture takes display 0, which may be a 60 Hz one:
+
+  ```powershell
+  build\windows-msvc-release\src\cli\camawesome-cli.exe capture --display N --fps 120 --seconds 60 --gate --out $env:TEMP\fps120.mkv
+  ```
+
+  Pass: the `source` line says "expected 120 fps", the `rate` line shows at least 118 fps, the `gate` line says PASS (fewer than 0.5% of frames lost), and the file plays back smooth. Delete the test file afterwards. A virtual 120 Hz display is a stand-in, not proof ([capture.md](capture.md)).
 
 ## 2. Release PR
 
