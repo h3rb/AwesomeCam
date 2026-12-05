@@ -3,7 +3,6 @@
 #include "ExportController.hpp"
 
 #include "camawesome/core/Captions.hpp"
-#include "camawesome/core/Keyframes.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
