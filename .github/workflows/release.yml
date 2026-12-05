@@ -2,11 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Tag vX.Y.Z or vX.Y.Z-beta.N on main -> build, package, draft a GitHub Release.
 # A person reviews and publishes the draft. winget submission follows publication (docs/dev/standards.md).
+# Run it by hand (Actions > Release > Run workflow) for a dry run: the Windows package is built from the chosen
+# branch and kept as the run's "windows" artifact, for the smoke tests in docs/dev/release.md. Nothing is
+# tagged or drafted.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -26,6 +30,14 @@ jobs:
       - id: v
         name: Check tag matches CMake project version
         run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            cmake_ver=$(sed -nE 's/^ *VERSION ([0-9]+\.[0-9]+\.[0-9]+)$/\1/p' CMakeLists.txt | head -1)
+            echo "Dry run of $cmake_ver from $GITHUB_REF_NAME: package only, no release."
+            echo "version=$cmake_ver" >> "$GITHUB_OUTPUT"
+            echo "suffix=" >> "$GITHUB_OUTPUT"
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           tag="${GITHUB_REF_NAME#v}"
           base="${tag%%-*}"
           suffix="${tag#"$base"}"
@@ -56,6 +68,7 @@ jobs:
 
   linux:
     needs: version
+    if: github.event_name == 'push' # Linux is paused; a dry run is Windows only
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -85,6 +98,7 @@ jobs:
 
   draft:
     needs: [version, windows, linux]
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
