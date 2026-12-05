@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <algorithm>
+#include <cstddef>
 #include <string>
+#include <vector>
 
 namespace camawesome::plugins {
 
@@ -35,5 +38,18 @@ struct Shape {
     int align = 0;          // text: -1 left, 0 centre, 1 right
     bool bold = false;
 };
+
+// Overlay clips (callouts, annotations, a plugin's clip) fade out over their last kOverlayFadeOutSeconds
+// instead of vanishing: the host turns down what the plugin drew at that moment. Plugins animate their own
+// way in; the way out is the host's, so every plugin gets it. A clip shorter than twice this does not fade.
+constexpr double kOverlayFadeOutSeconds = 0.3;
+
+// Fades shapes[from...] for a clip with `remaining` seconds left of its `duration`.
+inline void fadeOverlayOut(std::vector<Shape>& shapes, std::size_t from, double remaining, double duration)
+{
+    if (duration < 2 * kOverlayFadeOutSeconds || remaining >= kOverlayFadeOutSeconds) return;
+    const auto k = static_cast<float>(std::clamp(remaining / kOverlayFadeOutSeconds, 0.0, 1.0));
+    for (std::size_t i = from; i < shapes.size(); ++i) shapes[i].opacity *= k;
+}
 
 } // namespace camawesome::plugins
