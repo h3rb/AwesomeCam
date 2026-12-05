@@ -67,6 +67,15 @@ bool waitFor(Pred pred)
     return false;
 }
 
+// A new source shows its first frame by itself (a seek to 0) once its thread starts, which can happen before
+// or after a test's own first seek. Waits for that frame and zeroes the count, so a test counts only its own
+// seeks whichever thread runs first.
+void settle(FrameSource& source, std::atomic<int>& seeks)
+{
+    REQUIRE(waitFor([&] { return source.ready(0); }));
+    seeks = 0;
+}
+
 } // namespace
 
 TEST_CASE("pickFrame takes the latest frame not after t")
@@ -91,6 +100,7 @@ TEST_CASE("a seek shows the exact frame, with pixels")
 {
     std::atomic<int> seeks{0};
     FrameSource source(std::make_unique<FakeDecoder>(&seeks));
+    settle(source, seeks);
     const std::int64_t t = 250 * kFrameNs + 100; // inside frame 250
     source.seek(t);
     REQUIRE(waitFor([&] { return source.ready(t); }));
@@ -105,6 +115,7 @@ TEST_CASE("a short jump ahead decodes forward instead of seeking")
 {
     std::atomic<int> seeks{0};
     FrameSource source(std::make_unique<FakeDecoder>(&seeks));
+    settle(source, seeks);
     const std::int64_t a = 130 * kFrameNs;
     source.seek(a);
     REQUIRE(waitFor([&] { return source.ready(a); }));
@@ -120,6 +131,7 @@ TEST_CASE("a jump back seeks to the keyframe and shows it while decoding on")
 {
     std::atomic<int> seeks{0};
     FrameSource source(std::make_unique<FakeDecoder>(&seeks));
+    settle(source, seeks);
     source.seek(400 * kFrameNs);
     REQUIRE(waitFor([&] { return source.ready(400 * kFrameNs); }));
     const std::int64_t t = 75 * kFrameNs; // keyframe at 60
