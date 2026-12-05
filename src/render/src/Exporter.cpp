@@ -11,6 +11,7 @@
 #include "camawesome/render/Compositor.hpp"
 #include "camawesome/render/Layout.hpp"
 #include "camawesome/render/Stage.hpp"
+#include "camawesome/render/Blur.hpp"
 #include "camawesome/render/ShapeRenderer.hpp"
 
 #include "camawesome/plugins/CursorShapes.hpp"
@@ -144,11 +145,17 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     std::map<std::string, std::unique_ptr<plugins::Plugin>> loadedPlugins;
     std::vector<Overlay> overlays;
     std::vector<std::size_t> captionClips;
+    std::vector<std::size_t> blurClips; // blur annotations
+    std::vector<BlurRegion> blurRegions;
     std::vector<plugins::Shape> captionShapes;
     for (std::size_t i = 0; i < clips.size(); ++i) {
         const auto& c = clips[i];
         if (c.durationNs <= 0 || c.startNs + c.durationNs <= options.fromNs || c.startNs >= endNs) continue;
         if (c.plugin == "zoom") continue; // zooms come in options.zooms
+        if (c.plugin == "blur") { // not a script: drawn by the compositor
+            blurClips.push_back(i);
+            continue;
+        }
         if (c.plugin == "caption") {
             if (options.burnCaptions) captionClips.push_back(i);
             continue;
@@ -316,6 +323,16 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
         if (options.look.radius > 0) {
             for (Layer& l : layers) l.radius = static_cast<float>(options.look.radius * unit);
         }
+        blurRegions.clear();
+        for (std::size_t i : blurClips) {
+            const auto& c = clips[i];
+            if (t < c.startNs || t >= c.startNs + c.durationNs) continue;
+            const core::Json bp = core::Json::parse(c.paramsJson, nullptr, false);
+            if (!bp.is_object()) continue;
+            blurRegions.push_back({QRectF(bp.value("x", 760.0), bp.value("y", 390.0), bp.value("w", 400.0), bp.value("h", 300.0)),
+                                   std::max(2.0, bp.value("block", 24.0))});
+        }
+        addBlurLayers(layers, blurRegions, stage);
         // Zoom: the part of the canvas on screen fills the frame, callouts included.
         QRectF canvasRect = stage;
         core::ZoomMap zoom;

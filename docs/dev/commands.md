@@ -84,6 +84,7 @@ A **callout** is a plugin clip: instead of media it names a plugin (`callout`) a
 - `step`: a numbered circle that pops in. `number` (a string; left out, one more than the step numbers already in the project), `x`, `y` (its centre), `size`, `color`, `textColor`.
 - `highlight`: dims everything but a rectangle and outlines it. `x`, `y`, `w`, `h`, `dim` (0 to 1), `color` (the outline).
 - `arrow`: draws itself from its tail to its tip. `x`, `y` (tail), `targetX`, `targetY` (tip), `width`, `color`.
+- `blur`: pixelates the picture under a rectangle (a face, a password, an email). `x`, `y`, `w`, `h`, `block` (block size, canvas pixels; 24). Not a script: the compositor draws each layer under it again, in blocks, only inside it (`render/Blur.hpp`).
 - `callout`: as `callout.add`.
 
 A param the kind does not take, or of the wrong type, is refused. In the app, Annotate on the toolbar adds one at the playhead (or N, H, A), and the selected one shows handles on the preview: the centre for a step, the top left and the bottom right corner for a highlight, the tail and the tip for an arrow. A step's label is edited in the box on the toolbar. The preview and the export load each plugin by name from the `plugins` folder next to the executable; a name with a slash, backslash or dot is refused.
