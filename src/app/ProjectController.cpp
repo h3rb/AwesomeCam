@@ -98,6 +98,16 @@ int resolveRelativePaths(core::Json& project, const QString& projectFile)
     return moved;
 }
 
+// How long a picture's clip is when it is added; trim it to taste.
+constexpr double kStillSeconds = 5.0;
+
+// clip.add's params, plus a length for a picture (its media is a day long).
+QVariantMap clipParams(const QString& path, QVariantMap params)
+{
+    if (media::isStillImage(path.toStdString())) params.insert(QStringLiteral("duration"), kStillSeconds);
+    return params;
+}
+
 double seconds(core::Micros us)
 {
     return static_cast<double>(us) / 1e6;
@@ -867,9 +877,9 @@ bool ProjectController::addFiles(const QStringList& paths)
         const QVariant track = media.isValid() ? run(QStringLiteral("track.add"), {{QStringLiteral("name"), QFileInfo(path).completeBaseName()},
                                                                                    {QStringLiteral("kind"), probe.video ? QStringLiteral("video") : QStringLiteral("audio")}})
                                                : QVariant();
-        const QVariant clip = track.isValid() ? run(QStringLiteral("clip.add"), {{QStringLiteral("track"), track.toMap().value(QStringLiteral("id"))},
-                                                                                 {QStringLiteral("media"), media.toMap().value(QStringLiteral("id"))},
-                                                                                 {QStringLiteral("start"), 0}})
+        const QVariant clip = track.isValid() ? run(QStringLiteral("clip.add"), clipParams(path, {{QStringLiteral("track"), track.toMap().value(QStringLiteral("id"))},
+                                                                                             {QStringLiteral("media"), media.toMap().value(QStringLiteral("id"))},
+                                                                                             {QStringLiteral("start"), 0}}))
                                               : QVariant();
         if (!clip.isValid()) failures << QStringLiteral("%1: %2").arg(QFileInfo(path).fileName(), error_);
     }
@@ -907,9 +917,9 @@ QString ProjectController::appendFile(const QString& given)
             track = run(QStringLiteral("track.add"), {{QStringLiteral("name"), tr("Screen")}}).toMap().value(QStringLiteral("id")).toString();
         }
         if (!track.isEmpty()) {
-            clipId = run(QStringLiteral("clip.add"), {{QStringLiteral("track"), track},
-                                                      {QStringLiteral("media"), media.toMap().value(QStringLiteral("id"))},
-                                                      {QStringLiteral("start"), end}})
+            clipId = run(QStringLiteral("clip.add"), clipParams(path, {{QStringLiteral("track"), track},
+                                                                  {QStringLiteral("media"), media.toMap().value(QStringLiteral("id"))},
+                                                                  {QStringLiteral("start"), end}}))
                          .toMap()
                          .value(QStringLiteral("id"))
                          .toString();
