@@ -12,6 +12,7 @@
 #include "RecordTray.hpp"
 #include "RecorderController.hpp"
 #include "StripTest.hpp"
+#include "WindowPlacement.hpp"
 #include "camawesome/core/BuildInfo.hpp"
 
 #include <QCommandLineParser>
@@ -204,16 +205,36 @@ int main(int argc, char* argv[])
         }
         engine.rootContext()->setContextProperty(QStringLiteral("notices"), notices);
     }
-    engine.setInitialProperties({
+    // A plain start (files and --hw or --agent at most) opens the window where it was last time and keeps
+    // track of it; tests, benches and grabs get the default or --size, and leave the saved place alone.
+    QStringList modes = parser.optionNames();
+    modes.removeAll(QStringLiteral("hw"));
+    modes.removeAll(QStringLiteral("agent"));
+    const bool rememberWindow = modes.isEmpty();
+    const QRect savedPlace = rememberWindow ? camawesome::app::savedWindowGeometry() : QRect();
+    QVariantMap initial{
         {QStringLiteral("initialFiles"), parser.positionalArguments()},
         {QStringLiteral("hardware"), parser.value(hwOption)},
         {QStringLiteral("agentSocket"), parser.isSet(agentOption)},
         {QStringLiteral("width"), size.value(0).toInt() > 0 ? size.value(0).toInt() : 1280},
         {QStringLiteral("height"), size.value(1).toInt() > 0 ? size.value(1).toInt() : 800},
-    });
+    };
+    if (savedPlace.isValid()) {
+        initial.insert(QStringLiteral("x"), savedPlace.x());
+        initial.insert(QStringLiteral("y"), savedPlace.y());
+        initial.insert(QStringLiteral("width"), savedPlace.width());
+        initial.insert(QStringLiteral("height"), savedPlace.height());
+    }
+    engine.setInitialProperties(initial);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule(QStringLiteral("CamAwesome"), QStringLiteral("Main"));
+    if (rememberWindow && !engine.rootObjects().isEmpty()) {
+        if (auto* main = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
+            if (camawesome::app::savedWindowMaximized()) main->setWindowStates(Qt::WindowMaximized);
+            camawesome::app::trackWindowPlacement(main);
+        }
+    }
 
     auto* preview = engine.rootObjects().isEmpty()
                         ? nullptr
