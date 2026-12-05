@@ -6,6 +6,7 @@
 
 #include "camawesome/core/AutoZoom.hpp"
 #include "camawesome/core/Cursor.hpp"
+#include "camawesome/core/Crop.hpp"
 #include "camawesome/core/Keyframes.hpp"
 #include "camawesome/core/Transitions.hpp"
 #include "camawesome/media/AudioReader.hpp"
@@ -558,6 +559,9 @@ QVariantList ProjectController::clips() const
                              {QStringLiteral("in"), seconds(c.in)},
                              {QStringLiteral("duration"), seconds(c.duration)}};
             if (const QVariantList keys = keyframeList(c); !keys.isEmpty()) clip.insert(QStringLiteral("keyframes"), keys);
+            if (const core::Crop crop = core::cropOf(c.params); !crop.none()) {
+                clip.insert(QStringLiteral("crop"), QVariantList{crop.left, crop.top, crop.right, crop.bottom});
+            }
             if (const auto tr = transitions.find(c.id); tr != transitions.end()) {
                 // As set (for the toolbar), and as drawn (a fade from nothing is drawn as a plain fade).
                 clip.insert(QStringLiteral("transition"), QString::fromStdString(core::transitionOf(c).type));

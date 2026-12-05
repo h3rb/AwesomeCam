@@ -4,6 +4,7 @@
 #include "camawesome/core/Look.hpp"
 
 #include "camawesome/core/Captions.hpp"
+#include "camawesome/core/Crop.hpp"
 #include "camawesome/core/Keyframes.hpp"
 #include "camawesome/core/Zoom.hpp"
 
@@ -778,6 +779,35 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     setKeyframes(c, {Keyframe{c.in, from}, Keyframe{c.in + c.duration, to}});
                     return clipJson(c);
                 });
+            });
+
+    bus.add({"clip.set-crop",
+             "Cut away the edges of a video clip's picture: `left`, `top`, `right` and `bottom` are fractions of its width "
+             "and height (0 to 0.9 each, leaving at least 0.05). What is left stays where it was; all four 0 removes the crop",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},
+                        "left":{"type":"number","minimum":0,"maximum":0.9},"top":{"type":"number","minimum":0,"maximum":0.9},
+                        "right":{"type":"number","minimum":0,"maximum":0.9},"bottom":{"type":"number","minimum":0,"maximum":0.9}},
+                        "required":["clip"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                CommandResult r = changing(p, [&] {
+                    Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
+                    if (!c.plugin.empty()) refuse(c.id + " is a " + c.plugin + ", not a video clip");
+                    Crop crop = cropOf(c.params);
+                    crop.left = a.value("left", crop.left);
+                    crop.top = a.value("top", crop.top);
+                    crop.right = a.value("right", crop.right);
+                    crop.bottom = a.value("bottom", crop.bottom);
+                    if (!crop.valid()) refuse("the crop leaves less than 5% of the picture");
+                    if (!c.params.is_object()) c.params = Json::object();
+                    if (crop.none()) {
+                        c.params.erase("crop");
+                    } else {
+                        c.params["crop"] = Json::array({crop.left, crop.top, crop.right, crop.bottom});
+                    }
+                    return clipJson(c);
+                });
+                r.label = "Crop clip";
+                return r;
             });
 
     bus.add({"clip.delete-keyframe", "Remove a video clip's keyframe at timeline time `at`; with `all`, every keyframe of the clip",

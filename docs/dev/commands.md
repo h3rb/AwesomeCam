@@ -79,6 +79,7 @@ Tests: `tests/core/CommandBusTest.cpp`.
 | `clip.set-keyframe` | `clip` (a video clip), `at` (timeline seconds, inside the clip), any of `x`, `y` (canvas pixels the centre moves), `scale` (0.05 to 10), `opacity` (0 to 1), `rotation` (degrees), `ease` (`smooth`, `linear` or `hold`: how it goes on to the next keyframe) | the clip: a keyframe there is changed, else one is added with what the clip shows there now |
 | `clip.delete-keyframe` | `clip`, `at` (timeline seconds) or `all` | the clip |
 | `clip.motion-preset` | `clip`, `preset` (`zoom-in`, `zoom-out`, `pan-left`, `pan-right`), `amount` (default 0.15) | the clip, with two keyframes over its whole length in place of its old ones |
+| `clip.set-crop` | `clip` (a video clip), any of `left`, `top`, `right`, `bottom` (fractions of its width or height, 0 to 0.9 each, leaving at least 0.05) | the clip; what is left stays where it was, and all four 0 removes the crop |
 | `project.set-look` | any of `padding` (each side, 0 to 0.3 of the frame), `radius` (corners, canvas pixels), `shadow`, `background` (`midnight`, `ocean`, `sunset`, `forest`, `graphite`, `paper` or `#rrggbb`) | the look; only the params given change |
 | `project.get` | none | the project document, plus `duration` |
 
