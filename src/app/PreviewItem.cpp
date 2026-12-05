@@ -51,6 +51,7 @@ std::vector<core::Keyframe> keyframesFrom(const QVariant& v)
         f.motion = {m.value(QStringLiteral("x"), 0.0).toDouble(), m.value(QStringLiteral("y"), 0.0).toDouble(),
                     m.value(QStringLiteral("scale"), 1.0).toDouble(), m.value(QStringLiteral("opacity"), 1.0).toDouble(),
                     m.value(QStringLiteral("rotation"), 0.0).toDouble()};
+        f.ease = core::easeFrom(m.value(QStringLiteral("ease")).toString().toStdString());
         out.push_back(f);
     }
     return out;

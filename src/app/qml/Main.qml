@@ -255,7 +255,7 @@ ApplicationWindow {
         while (keys[i].at < t) ++i
         const a = keys[i - 1], b = keys[i]
         const u = (t - a.at) / Math.max(b.at - a.at, 1e-6)
-        const e = u * u * (3 - 2 * u)
+        const e = a.ease === "hold" ? 0 : a.ease === "linear" ? u : u * u * (3 - 2 * u)
         const mix = (p, q) => p + (q - p) * e
         return { x: mix(a.x, b.x), y: mix(a.y, b.y), scale: mix(a.scale, b.scale), opacity: mix(a.opacity, b.opacity), rotation: mix(a.rotation, b.rotation) }
     }
@@ -985,6 +985,25 @@ ApplicationWindow {
                                     onTriggered: project.run("clip.delete-keyframe", { clip: window.selectedVideo.id, all: true })
                                 }
                             }
+                        }
+                        // How the picture leaves the keyframe at the playhead for the next one.
+                        ComboBox {
+                            id: easeBox
+                            objectName: "keyframeEase"
+                            visible: motionRow.onKey >= 0 && motionRow.onKey < motionRow.keys.length - 1
+                            Layout.preferredWidth: 130
+                            textRole: "text"
+                            valueRole: "value"
+                            model: [{ text: qsTr("Ease: smooth"), value: "smooth" },
+                                    { text: qsTr("Ease: steady"), value: "linear" },
+                                    { text: qsTr("Ease: hold"), value: "hold" }]
+                            readonly property string current: motionRow.onKey >= 0 && motionRow.keys[motionRow.onKey].ease !== undefined
+                                                              ? motionRow.keys[motionRow.onKey].ease : "smooth"
+                            currentIndex: count > 0 ? indexOfValue(current) : -1
+                            onActivated: if (currentValue !== current && !window.setKeyframe({ ease: currentValue }))
+                                             currentIndex = Qt.binding(() => indexOfValue(current))
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("How the picture goes to the next keyframe: eased in and out, at an even speed, or staying put and then jumping")
                         }
                         Repeater {
                             model: [{ param: "x", label: qsTr("X"), from: -1920, to: 1920, step: 10, k: 1, suffix: "" },
