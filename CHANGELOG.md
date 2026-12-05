@@ -6,6 +6,7 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Added
 
+- The window opens where it was last time, maximized or not.
 - The editor asks whether to save changes before New, Open or closing the window, instead of dropping them.
 - A keyboard shortcuts list: press F1 or click Shortcuts.
 - An empty editor offers Record, Add media and Open project, and takes video files dropped on it.
