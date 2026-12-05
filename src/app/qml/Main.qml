@@ -460,6 +460,19 @@ ApplicationWindow {
                             onValueModified: project.run("zoom.set", { clip: window.selectedZoom.id, scale: value / 100 })
                         }
                     }
+                    // Edit by transcript: take the selected caption's words out of the video, closing the gap.
+                    ToolButton {
+                        objectName: "cutCaptionButton"
+                        visible: window.selectedCaption !== null
+                        text: qsTr("Cut out")
+                        onClicked: {
+                            const c = window.selectedCaption
+                            timeline.selectedClip = ""
+                            project.run("timeline.cut", { from: c.start, to: c.start + c.duration })
+                        }
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Remove this caption's time from every track and close the gap (one undo step)")
+                    }
                     TextField {
                         id: captionText
                         objectName: "captionText"
