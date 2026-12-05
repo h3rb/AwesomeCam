@@ -112,7 +112,10 @@ void ExportController::setProject(ProjectController* project)
                  "audio":{"type":"boolean","default":true},
                  "from":{"type":"number","minimum":0,"default":0},
                  "to":{"type":"number","minimum":0},
-                 "captions":{"enum":["burn","file","both","none"],"default":"burn"}},
+                 "captions":{"enum":["burn","file","both","none"],"default":"burn"},
+                 "framing":{"enum":["fit","fill"],"default":"fit"},
+                 "focusX":{"type":"number","minimum":0,"maximum":1,"default":0.5},
+                 "focusY":{"type":"number","minimum":0,"maximum":1,"default":0.5}},
                  "required":["path"],"additionalProperties":false})"),
              false},
             [this](const core::Json& a) {
@@ -127,6 +130,9 @@ void ExportController::setProject(ProjectController* project)
                 if (a.contains("to")) o.toNs = static_cast<std::int64_t>(a["to"].get<double>() * 1e9);
                 const std::string captions = a.value("captions", std::string("burn"));
                 o.burnCaptions = captions == "burn" || captions == "both";
+                o.fill = a.value("framing", std::string("fit")) == "fill";
+                o.focusX = a.value("focusX", 0.5);
+                o.focusY = a.value("focusY", 0.5);
                 QString why;
                 if (!begin(o, captions == "file" || captions == "both", &why)) throw std::runtime_error(why.toStdString());
                 core::CommandResult r;
@@ -160,7 +166,7 @@ QString ExportController::srtPathFor(const QString& videoPath)
     return f.dir().filePath(f.completeBaseName() + QStringLiteral(".srt"));
 }
 
-bool ExportController::start(const QString& path, int width, int height, int fps, const QString& captions)
+bool ExportController::start(const QString& path, int width, int height, int fps, const QString& captions, const QString& framing)
 {
     render::ExportOptions o;
     o.path = QFileInfo(path).absoluteFilePath().toStdString();
@@ -168,6 +174,7 @@ bool ExportController::start(const QString& path, int width, int height, int fps
     o.height = height;
     o.fps = fps;
     o.burnCaptions = captions == QStringLiteral("burn") || captions == QStringLiteral("both");
+    o.fill = framing == QStringLiteral("fill");
     QString why;
     if (!begin(o, captions == QStringLiteral("file") || captions == QStringLiteral("both"), &why)) {
         status_ = why;

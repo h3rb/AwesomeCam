@@ -134,7 +134,7 @@ The saved form is `Project::toJson()` (`"format": "camawesome-project/0"`). `Pro
 
 | Command | Params | Returns |
 |---|---|---|
-| `export.start` | `path` (.mp4 or .mkv), `width` (1920), `height` (1080), `fps` (60), `codec` (`h264` or `hevc`), `audio` (true), `from`, `to` (seconds), `captions` (`burn`, `file`, `both` or `none`; default `burn`) | `{exporting: true, path, frames, captionsFile?}`: returns at once; refused while an export runs. With `file` or `both`, the captions in the exported range go to a .srt next to the video, timed from the start of the export |
+| `export.start` | `path` (.mp4 or .mkv), `width` (1920), `height` (1080), `fps` (60), `codec` (`h264` or `hevc`), `audio` (true), `from`, `to` (seconds), `captions` (`burn`, `file`, `both` or `none`; default `burn`), `framing` (`fit` or `fill`, for a size that is not 16:9), `focusX`, `focusY` (0 to 1, what `fill` keeps in view; 0.5) | `{exporting: true, path, frames, captionsFile?}`: returns at once; refused while an export runs. With `file` or `both`, the captions in the exported range go to a .srt next to the video, timed from the start of the export |
 | `export.status` | none | `{exporting, frames, totalFrames, progress, lastFile, message}` |
 | `export.cancel` | none | null: stops at the next frame, keeping what was written |
 
