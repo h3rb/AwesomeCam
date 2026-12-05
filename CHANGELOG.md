@@ -60,5 +60,7 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 - Data lives in `%APPDATA%\CamAwesome` instead of `%APPDATA%\Entergalactic LC\CamAwesome`; settings, autosaves, plugins and speech models move over on the first start.
 - Callouts and annotations added at a paused playhead show right away.
+- The window title marks unsaved changes in a project that was never saved ("Untitled *").
+- The Windows package no longer carries DLLs the app doesn't use (FFmpeg's avdevice and avfilter, Direct3D shader compilers, software OpenGL); it is about 77 MB smaller.
 - The export mix is limited instead of clipped when it gets too loud.
 - Recordings carry a keyframe every second instead of every two, so the editor can show any frame of them quickly.
