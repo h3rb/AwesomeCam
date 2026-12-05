@@ -812,6 +812,28 @@ ApplicationWindow {
                 Flow {
                     width: parent.width
                     spacing: 4
+                    // What is selected, as the strip names it ("Step 1", "Arrow", the file's name), so a lone box
+                    // such as the step's label says what it belongs to.
+                    Label {
+                        objectName: "selectionName"
+                        readonly property string clipName: {
+                            const id = timeline.selectedClip
+                            for (const t of project.tracks)
+                                for (const c of t.clips)
+                                    if (c.id === id) return c.name
+                            return ""
+                        }
+                        visible: clipName !== ""
+                        height: 32
+                        verticalAlignment: Text.AlignVCenter
+                        leftPadding: 6
+                        rightPadding: 6
+                        width: Math.min(implicitWidth, 260)
+                        elide: Text.ElideMiddle
+                        font.bold: true
+                        text: clipName
+                    }
+                    ToolSeparator {}
                     ToolButton {
                         objectName: "autoZoomButton"
                         text: qsTr("Auto zoom")
@@ -1320,7 +1342,8 @@ ApplicationWindow {
                         width: 18
                         height: 18
                         radius: 9
-                        color: drag.active ? "#fde68a" : "#f59e0b"
+                        // See-through, so what it sits on (a step's number) still shows.
+                        color: drag.active ? "#99fde68a" : "#80f59e0b"
                         border.color: "#1b1b1f"
                         border.width: 2
                         x: canvasX * calloutEditor.k - width / 2
