@@ -106,7 +106,7 @@ ApplicationWindow {
         fileMode: FileDialog.SaveFile
         defaultSuffix: "mp4"
         nameFilters: [qsTr("MP4 video (*.mp4)"), qsTr("Matroska video (*.mkv)")]
-        onAccepted: exporter.startUrl(selectedFile, 1920, 1080, 60)
+        onAccepted: exporter.startUrl(selectedFile, 1920, 1080, 60, exportCaptions.currentValue)
     }
     // The selected clip when it is a callout ({id, plugin, params, start, in, duration}), else null.
     readonly property var selectedCallout: {
@@ -549,6 +549,20 @@ ApplicationWindow {
                         onClicked: exportDialog.open()
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Render the timeline to an MP4 file: 1920×1080, 60 fps, with every clip's sound mixed")
+                    }
+                    ComboBox {
+                        id: exportCaptions
+                        visible: !exporter.exporting
+                        textRole: "text"
+                        valueRole: "value"
+                        model: [
+                            { text: qsTr("Captions: in picture"), value: "burn" },
+                            { text: qsTr("Captions: .srt file"), value: "file" },
+                            { text: qsTr("Captions: both"), value: "both" },
+                            { text: qsTr("Captions: none"), value: "none" }
+                        ]
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("What export does with caption clips: draw them into the video, write a .srt next to it, both, or leave them out")
                     }
                     ProgressBar {
                         visible: exporter.exporting

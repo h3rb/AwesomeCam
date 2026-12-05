@@ -41,13 +41,18 @@ public:
     QString status() const { return status_; }
     QString lastFile() const { return lastFile_; }
 
-    // Starts an export of the whole timeline at 1080p60 (or the given size and rate). Returns false and
-    // sets status when one is already running or the project is empty.
-    Q_INVOKABLE bool start(const QString& path, int width = 1920, int height = 1080, int fps = 60);
-    Q_INVOKABLE bool startUrl(const QUrl& url, int width = 1920, int height = 1080, int fps = 60)
+    // Starts an export of the whole timeline at 1080p60 (or the given size and rate). `captions`: "burn"
+    // (drawn into the picture), "file" (a .srt next to the video), "both" or "none". Returns false and sets
+    // status when one is already running or the project is empty.
+    Q_INVOKABLE bool start(const QString& path, int width = 1920, int height = 1080, int fps = 60,
+                           const QString& captions = QStringLiteral("burn"));
+    Q_INVOKABLE bool startUrl(const QUrl& url, int width = 1920, int height = 1080, int fps = 60,
+                              const QString& captions = QStringLiteral("burn"))
     {
-        return start(url.toLocalFile(), width, height, fps);
+        return start(url.toLocalFile(), width, height, fps, captions);
     }
+    // Where an export's captions file goes: the video's path with .srt.
+    static QString srtPathFor(const QString& videoPath);
     Q_INVOKABLE void cancel() { cancel_ = true; }
 
     // The timeline as the exporter sees it: video clips on video tracks, sound from every clip whose file has it.
@@ -62,7 +67,7 @@ signals:
     void finished(const QString& path, const QString& error);
 
 private:
-    bool begin(const render::ExportOptions& options, QString* why);
+    bool begin(const render::ExportOptions& options, bool captionsFile, QString* why);
     void done(const render::ExportResult& result, const QString& error);
     void join();
 
@@ -74,6 +79,7 @@ private:
     std::int64_t totalFrames_ = 0;
     QString status_;
     QString lastFile_;
+    std::string srt_; // the captions file to write when the export finishes; empty: none
 };
 
 } // namespace camawesome::app
