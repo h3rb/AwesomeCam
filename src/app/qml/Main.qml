@@ -313,14 +313,27 @@ ApplicationWindow {
                 onAccepted: if (missingBanner.item !== null) project.relinkUrl(missingBanner.item.id, selectedFile)
             }
         }
-        TabBar {
-            id: tabs
+        RowLayout {
             width: parent.width
-            currentIndex: window.initialFiles.length > 0 ? 1 : 0
-            TabButton { text: qsTr("Record") }
-            TabButton { text: qsTr("Preview") }
+            spacing: 0
+            TabBar {
+                id: tabs
+                Layout.fillWidth: true
+                currentIndex: window.initialFiles.length > 0 ? 1 : 0
+                TabButton { text: qsTr("Record") }
+                TabButton { text: qsTr("Preview") }
+            }
+            ToolButton {
+                objectName: "aboutButton"
+                text: qsTr("About")
+                onClicked: aboutDialog.open()
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Version, copyright and licenses")
+            }
         }
     }
+
+    AboutDialog { id: aboutDialog }
 
     StackLayout {
         anchors.fill: parent
@@ -485,6 +498,19 @@ ApplicationWindow {
                             valueFromText: (text, locale) => Math.round(Number.fromLocaleString(locale, text.replace(/\s*[x\u00d7]$/, "")) * 100)
                             onValueModified: project.run("zoom.set", { clip: window.selectedZoom.id, scale: value / 100 })
                         }
+                    }
+                    // Edit by transcript: take the selected caption's words out of the video, closing the gap.
+                    ToolButton {
+                        objectName: "cutCaptionButton"
+                        visible: window.selectedCaption !== null
+                        text: qsTr("Cut out")
+                        onClicked: {
+                            const c = window.selectedCaption
+                            timeline.selectedClip = ""
+                            project.run("timeline.cut", { from: c.start, to: c.start + c.duration })
+                        }
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Remove this caption's time from every track and close the gap (one undo step)")
                     }
                     TextField {
                         id: captionText
