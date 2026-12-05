@@ -454,7 +454,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                         const Micros duration = to - c.start;
                         if (duration < kMinClip) refuse("trim would leave less than 1 ms");
                         if (c.in + c.sourceSpan(duration) > m.duration) {
-                            refuse("the media ends at " + std::to_string(toSeconds(c.start + std::llround(static_cast<double>(m.duration - c.in) / c.speed))) + " s");
+                            refuse("the media ends at " + std::to_string(toSeconds(c.start + static_cast<Micros>(std::llround(static_cast<double>(m.duration - c.in) / c.speed)))) + " s");
                         }
                         c.duration = duration;
                     }
@@ -709,7 +709,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     const double speed = a["speed"].get<double>();
                     const Micros source = c.sourceSpan(c.duration);
                     const Micros oldEnd = c.end();
-                    const Micros duration = std::max<Micros>(kMinClip, std::llround(static_cast<double>(source) / speed));
+                    const Micros duration = std::max<Micros>(kMinClip, static_cast<Micros>(std::llround(static_cast<double>(source) / speed)));
                     const Micros change = duration - c.duration;
                     c.speed = speed;
                     c.duration = duration;

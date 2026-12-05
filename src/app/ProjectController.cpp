@@ -253,7 +253,7 @@ void ProjectController::addProjectCommands()
                  for (const core::Click& k : core::parseClicks(f.readAll().toStdString())) // throws for a bad log
                      if (k.t >= c.in && k.t < c.sourceEnd()) clicks.push_back(k);
                  // Recording time to timeline time.
-                 const auto onTimeline = [&c](core::Micros t) { return c.start + std::llround(static_cast<double>(t - c.in) / c.speed); };
+                 const auto onTimeline = [&c](core::Micros t) { return c.start + static_cast<core::Micros>(std::llround(static_cast<double>(t - c.in) / c.speed)); };
                  int added = 0, skipped = 0;
                  core::Json ids = core::Json::array();
                  bus_.beginGroup("Auto zoom");
