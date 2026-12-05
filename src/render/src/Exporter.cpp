@@ -8,6 +8,7 @@
 #include "camawesome/media/FrameSource.hpp"
 #include "camawesome/media/Recording.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
+#include "camawesome/render/Accumulator.hpp"
 #include "camawesome/render/Compositor.hpp"
 #include "camawesome/render/Layout.hpp"
 #include "camawesome/render/Stage.hpp"
@@ -260,13 +261,24 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
         shapeRenderer->setClip(stage.intersected(QRectF(0, 0, width, height)).toAlignedRect());
     }
 
-    for (std::int64_t k = 0; k < totalFrames; ++k) {
+    // Motion blur: each frame is the average of kBlurMoments moments spread over half a frame around it (a
+    // 180-degree shutter), drawn one by one and added up on the GPU. Without it, one moment per frame.
+    const int moments = options.motionBlur ? kBlurMoments : 1;
+    std::unique_ptr<Accumulator> accumulator;
+    if (moments > 1) accumulator = std::make_unique<Accumulator>(rhi.get(), size, QRhiTexture::BGRA8);
+    QRhiRenderTarget* drawTarget = accumulator ? static_cast<QRhiRenderTarget*>(accumulator->scene()) : target.get();
+    const std::int64_t frameLengthNs = 1'000'000'000 / options.fps;
+
+    for (std::int64_t step = 0; step < totalFrames * moments; ++step) {
+        const std::int64_t k = step / moments;
+        const int moment = static_cast<int>(step % moments);
         if (cancel != nullptr && cancel->load()) {
             result.cancelled = true;
             break;
         }
         const std::int64_t frameNs = k * 1'000'000'000 / options.fps;
-        const std::int64_t t = options.fromNs + frameNs;
+        const std::int64_t shutterNs = moments > 1 ? (2 * moment - (moments - 1)) * frameLengthNs / (4 * (moments - 1)) : 0;
+        const std::int64_t t = std::max(options.fromNs, options.fromNs + frameNs + shutterNs);
 
         // Picture.
         layers.clear();
@@ -333,17 +345,22 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
         QRhiCommandBuffer* cb = nullptr;
         if (rhi->beginOffscreenFrame(&cb) != QRhi::FrameOpSuccess) throw std::runtime_error("the GPU refused an export frame");
         QRhiResourceUpdateBatch* updates = rhi->nextResourceUpdateBatch();
-        compositor->prepare(updates, target.get(), layers);
-        shapeRenderer->prepare(updates, target.get(), shapes, canvasRect);
-        backgroundRenderer->prepare(updates, target.get(), backgroundShapes, outerStage);
-        captionRenderer->prepare(updates, target.get(), captionShapes, captionArea);
-        cb->beginPass(target.get(), QColor(0, 0, 0), {1.0f, 0}, updates);
+        compositor->prepare(updates, drawTarget, layers);
+        shapeRenderer->prepare(updates, drawTarget, shapes, canvasRect);
+        backgroundRenderer->prepare(updates, drawTarget, backgroundShapes, outerStage);
+        captionRenderer->prepare(updates, drawTarget, captionShapes, captionArea);
+        cb->beginPass(drawTarget, QColor(0, 0, 0), {1.0f, 0}, updates);
         backgroundRenderer->draw(cb, size);
         compositor->draw(cb, size);
         shapeRenderer->draw(cb, size);
         captionRenderer->draw(cb, size);
         cb->endPass();
+        if (accumulator) {
+            accumulator->add(cb, 1.0f / static_cast<float>(moments), moment == 0);
+            if (moment == moments - 1) accumulator->resolve(cb, target.get());
+        }
         rhi->endOffscreenFrame();
+        if (moment != moments - 1) continue; // more moments of this frame to add
 
         capture::VideoFrame vf;
         vf.timestampNs = frameNs;
@@ -386,6 +403,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     recording->finish(endFileNs);
     recording.reset();
     // The compositor's GPU resources go before the device they live on.
+    accumulator.reset();
     shapeRenderer.reset();
     captionRenderer.reset();
     compositor.reset();
