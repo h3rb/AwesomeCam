@@ -249,6 +249,8 @@ bool ExportController::start(const QString& path, int width, int height, int fps
     o.burnCaptions = captions == QStringLiteral("burn") || captions == QStringLiteral("both");
     o.fill = framing == QStringLiteral("fill");
     o.motionBlur = motionBlur;
+    o.fromNs = static_cast<std::int64_t>(std::max(0.0, fromSeconds_) * 1e9);
+    if (toSeconds_ > fromSeconds_) o.toNs = static_cast<std::int64_t>(toSeconds_ * 1e9);
     QString why;
     if (!begin(o, captions == QStringLiteral("file") || captions == QStringLiteral("both"), &why)) {
         status_ = why;
