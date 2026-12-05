@@ -275,7 +275,10 @@ int main(int argc, char* argv[])
         const QString file = parser.value(editTestOption);
         const bool exitAfter = !parser.isSet(grabOption);
         QTimer::singleShot(800, project, [project, file, exitAfter] {
-            const auto step = [project](const char* what, bool ok) {
+            // The exit code says whether every step passed.
+            bool passed = true;
+            const auto step = [project, &passed](const char* what, bool ok) {
+                passed = passed && ok;
                 std::printf("%-26s %s  clips %lld, %.3f s, undo \"%s\"%s%s\n", what, ok ? "ok    " : "failed", static_cast<long long>(project->clips().size()),
                             project->duration(), project->undoText().toUtf8().constData(), project->error().isEmpty() ? "" : "  error: ",
                             project->error().toUtf8().constData());
@@ -294,8 +297,9 @@ int main(int argc, char* argv[])
             project->newProject();
             step("new project", project->clips().isEmpty());
             step("open the saved project", project->load(file));
+            step("same clips as saved", project->clips().size() == 2);
             std::fflush(stdout);
-            if (exitAfter) QCoreApplication::exit(project->clips().size() == 4 ? 0 : 1);
+            if (exitAfter) QCoreApplication::exit(passed ? 0 : 1);
         });
     }
     if (parser.isSet(benchOption) && !engine.rootObjects().isEmpty()) {
