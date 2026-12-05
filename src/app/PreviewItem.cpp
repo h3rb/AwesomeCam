@@ -151,9 +151,10 @@ public:
                                                    place.extendNs, place.transitionOut, t, place.exitType, place.exitNs)) {
                 render::applyTransition(l, *look, canvas);
             }
+            l.frame = item->tracks_[i]->frameAt(st);
+            render::fitToFrame(l);
             render::applyCrop(l, place.crop);
             render::applyShape(l, place.shape);
-            l.frame = item->tracks_[i]->frameAt(st);
             const bool current = l.frame != nullptr && media::covers(*l.frame, st);
             allCover = allCover && current;
             allResponded = allResponded && l.frame != nullptr &&
@@ -324,7 +325,7 @@ private:
             const QRectF r = placed.rect;
             plugins::appendCursorShapes(cursorShapes_, core::cursorAt(*c.path, rt, c.style.smooth), core::clickRingsAt(*c.path, rt), c.style,
                                         static_cast<float>(r.x()), static_cast<float>(r.y()), static_cast<float>(r.width()),
-                                        static_cast<float>(r.height()));
+                                        static_cast<float>(r.height()), c.path->aspect);
         }
         if (!cursorShapes_.empty()) shapeList_.insert(shapeList_.begin(), cursorShapes_.begin(), cursorShapes_.end());
     }

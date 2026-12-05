@@ -26,6 +26,7 @@ struct CursorSample {
 struct CursorPath {
     std::vector<CursorSample> samples; // every event's position, in time order
     std::vector<Click> clicks;         // left-button presses
+    double aspect = 16.0 / 9.0;        // the captured area's width / height: the recording's shape
     [[nodiscard]] bool empty() const { return samples.empty(); }
 };
 
@@ -64,6 +65,7 @@ inline CursorPath parseCursorPath(const std::string& text)
     const double h = header.value("height", 0.0);
     if (w <= 0 || h <= 0) throw std::invalid_argument("the input log has no captured area");
     CursorPath out;
+    out.aspect = w / h;
     while (std::getline(in, line)) {
         const Json e = Json::parse(line, nullptr, false);
         if (e.is_discarded() || !e.is_object() || !e.contains("x") || !e.contains("y")) continue;

@@ -87,6 +87,17 @@ TEST_CASE("the cursor is drawn as an outlined arrow over its click rings, on its
     CHECK(shapes[0].y == Approx(50 + 180));
     CHECK(shapes[0].y2 - shapes[0].y == Approx(21.0 / 3));
 
+    // A recording that is not 16:9 (here 4:3) is pillarboxed in its layer, and so is its cursor: the right
+    // edge of the recording is at the right edge of the 1440-wide picture centred in the 1920 frame.
+    shapes.clear();
+    CursorPath narrow = parseCursorPath(kLog);
+    narrow.aspect = 4.0 / 3.0;
+    appendCursorShapes(shapes, cursorAt(narrow, 1'000'000), {}, style, 0, 0, 1920, 1080, narrow.aspect);
+    REQUIRE(shapes.size() == 4);
+    CHECK(shapes[0].x == Approx(240 + 1440));
+    CHECK(shapes[0].y2 - shapes[0].y == Approx(21.0)); // the arrow keeps its size
+    CHECK(parseCursorPath(kLog).aspect == Approx(16.0 / 9.0));
+
     // Before the first event, nothing.
     shapes.clear();
     appendCursorShapes(shapes, cursorAt(path, 0), {}, style);
