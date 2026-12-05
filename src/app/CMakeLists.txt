@@ -21,6 +21,14 @@ if(WIN32)
     target_link_libraries(camawesome PRIVATE Dbghelp)
 endif()
 
+# The app icon: in the executable for Explorer, the Start menu and the taskbar, and as a resource for the window
+# (qrc:/icon/...). scripts/make-icon.py draws it.
+qt_add_resources(camawesome "icon" PREFIX "/icon" BASE "icon" FILES icon/camawesome-256.png)
+if(WIN32)
+    configure_file(app.rc.in "${CMAKE_CURRENT_BINARY_DIR}/app.rc" @ONLY)
+    target_sources(camawesome PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/app.rc")
+endif()
+
 # The license, notices and third-party license texts, for the About dialog (qrc:/notices/...).
 qt_add_resources(camawesome "notices"
     PREFIX "/notices"

@@ -22,6 +22,7 @@
 #include <QScreen>
 #include <QApplication>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QJSValue>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -55,6 +56,7 @@ int main(int argc, char* argv[])
 
     // Fusion follows the palette set in Main.qml on every platform; the native styles ignore parts of it.
     QQuickStyle::setStyle(QStringLiteral("Fusion"));
+    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/icon/camawesome-256.png")));
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("CamAwesome. Pass up to four video files to preview them as timeline tracks."));

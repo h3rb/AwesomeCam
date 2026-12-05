@@ -46,6 +46,9 @@ if(WIN32)
     set(CPACK_NSIS_HELP_LINK "${PROJECT_HOMEPAGE_URL}/issues")
     set(CPACK_NSIS_CONTACT "${CAMAWESOME_TEAM}")
     set(CPACK_NSIS_COMPRESSOR "/SOLID lzma")
+    # The setup and uninstall programs carry the app icon too (scripts/make-icon.py draws it).
+    set(CPACK_NSIS_MUI_ICON "${PROJECT_SOURCE_DIR}/src/app/icon/camawesome.ico")
+    set(CPACK_NSIS_MUI_UNIICON "${PROJECT_SOURCE_DIR}/src/app/icon/camawesome.ico")
 
     # Portable ZIP: portable.txt and the top-level CamAwesome.exe launcher (cmake/PortableZip.cmake).
     if(TARGET camawesome-launcher)
