@@ -273,6 +273,11 @@ TEST_CASE("project.set-look changes only what it is given and is saved with the 
     CHECK(backgroundColors(lookOf(p.look).background)[1] == "#112233");
     CHECK(failure(bus, "project.set-look", {{"background", "plaid"}}).find("no background") != std::string::npos);
     CHECK(failure(bus, "project.set-look", {{"padding", 0.5}}) != "");
+    bus.execute("project.set-look", {{"captionPosition", "top"}, {"captionColor", "#FFD60A"}});
+    CHECK(lookOf(p.look).captions.top);
+    CHECK(lookOf(p.look).padding == 0.06); // the rest of the look stays
+    CHECK(failure(bus, "project.set-look", {{"captionColor", "yellow"}}).find("#rrggbb") != std::string::npos);
+    CHECK(failure(bus, "project.set-look", {{"captionPosition", "middle"}}) != "");
 }
 
 TEST_CASE("a word cut from a transcript caption takes its time out and closes the caption up", "[core][timeline]")
