@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ExportController.hpp"
 
+#include "PortableMode.hpp"
+
 #include "camawesome/core/Captions.hpp"
 #include "camawesome/plugins/Plugin.hpp"
 
@@ -45,7 +47,10 @@ QString ExportController::pluginsDir()
 
 QString ExportController::userPluginsDir()
 {
-    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)).filePath(QStringLiteral("plugins"));
+    // With the settings: in the portable data folder, or the user's app data.
+    const QString portable = portableRoot();
+    return QDir(portable.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) : portable + QStringLiteral("/data"))
+        .filePath(QStringLiteral("plugins"));
 }
 
 std::vector<render::ExportClip> ExportController::clipsOf(const core::Project& project)
