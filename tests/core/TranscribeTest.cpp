@@ -6,6 +6,19 @@
 
 using namespace camawesome;
 
+TEST_CASE("a segment's words come along, trimmed and inside their caption", "[transcribe]")
+{
+    transcribe::Segment s{1'000'000, 3'000'000, " Hello there.", {}};
+    s.words = {{900'000, 1'500'000, " Hello"}, {1'500'000, 2'000'000, " [noise]"}, {2'000'000, 3'500'000, " there."}};
+    const auto captions = transcribe::toCaptions({s}, 10'000'000);
+    REQUIRE(captions.size() == 1);
+    REQUIRE(captions[0].words.size() == 2);
+    CHECK(captions[0].words[0].text == "Hello");
+    CHECK(captions[0].words[0].start == 11'000'000); // clamped to the caption
+    CHECK(captions[0].words[1].text == "there.");
+    CHECK(captions[0].words[1].end == 13'000'000);
+}
+
 TEST_CASE("speech segments become captions that never overlap", "[transcribe]")
 {
     const std::vector<transcribe::Segment> segments = {

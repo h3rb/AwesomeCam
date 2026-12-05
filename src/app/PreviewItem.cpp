@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "PreviewItem.hpp"
 
+#include "ExportController.hpp"
 #include "ProjectController.hpp"
 
 #include "camawesome/media/AudioOutput.hpp"
@@ -11,6 +12,7 @@
 #include "camawesome/plugins/CursorShapes.hpp"
 #include "camawesome/plugins/CaptionShapes.hpp"
 #include "camawesome/plugins/LookShapes.hpp"
+#include "camawesome/render/Blur.hpp"
 #include "camawesome/plugins/Plugin.hpp"
 #include "camawesome/render/Compositor.hpp"
 #include "camawesome/render/ShapeRenderer.hpp"
@@ -37,6 +39,22 @@
 namespace camawesome::app {
 
 namespace {
+
+// [{at (s in the file), x, y, scale, opacity, rotation}] from ProjectController, as core keyframes.
+std::vector<core::Keyframe> keyframesFrom(const QVariant& v)
+{
+    std::vector<core::Keyframe> out;
+    for (const QVariant& k : v.toList()) {
+        const QVariantMap m = k.toMap();
+        core::Keyframe f;
+        f.at = static_cast<core::Micros>(std::llround(m.value(QStringLiteral("at")).toDouble() * 1e6));
+        f.motion = {m.value(QStringLiteral("x"), 0.0).toDouble(), m.value(QStringLiteral("y"), 0.0).toDouble(),
+                    m.value(QStringLiteral("scale"), 1.0).toDouble(), m.value(QStringLiteral("opacity"), 1.0).toDouble(),
+                    m.value(QStringLiteral("rotation"), 0.0).toDouble()};
+        out.push_back(f);
+    }
+    return out;
+}
 
 std::int64_t toNs(PreviewItem::Clock::duration d)
 {
@@ -127,6 +145,7 @@ public:
             const std::int64_t st = item->sourceTime(i, t);
             const auto& place = item->placements_[i];
             render::Layer l = render::placeTrack(static_cast<std::size_t>(place.track), canvas, origin);
+            if (!place.keyframes.empty()) render::applyMotion(l, core::motionAt(place.keyframes, st / 1000), canvas.width() / core::kCanvasWidth);
             if (const auto look = core::clipLookAt(place.startNs, place.durationNs, place.transitionIn, place.transitionInNs,
                                                    place.extendNs, place.transitionOut, t, place.exitType, place.exitNs)) {
                 render::applyTransition(l, *look, canvas);
@@ -154,6 +173,22 @@ public:
         }
         if (frameLook.radius > 0) {
             for (auto& l : layers_) l.radius = static_cast<float>(frameLook.radius * unit);
+        }
+        {
+            // Blur annotations: the picture under each, pixelated.
+            std::vector<render::BlurRegion> blurs;
+            const double seconds = static_cast<double>(t) / 1e9;
+            for (const QVariant& v : item->overlays_) {
+                const QVariantMap o = v.toMap();
+                if (o.value(QStringLiteral("plugin")).toString() != QStringLiteral("blur")) continue;
+                const double begin = o.value(QStringLiteral("start")).toDouble();
+                if (seconds < begin || seconds >= begin + o.value(QStringLiteral("duration")).toDouble()) continue;
+                const QVariantMap bp = o.value(QStringLiteral("params")).toMap();
+                blurs.push_back({QRectF(bp.value(QStringLiteral("x"), 760).toDouble(), bp.value(QStringLiteral("y"), 390).toDouble(),
+                                        bp.value(QStringLiteral("w"), 400).toDouble(), bp.value(QStringLiteral("h"), 300).toDouble()),
+                                 std::max(2.0, bp.value(QStringLiteral("block"), 24).toDouble())});
+            }
+            render::addBlurLayers(layers_, blurs, QRectF(origin, canvas));
         }
         runPlugins(item, t, log);
         addCursors(item, t);
@@ -214,7 +249,12 @@ private:
             const QDir folder(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("plugins")));
             auto pluginFor = [&](const QString& name) -> plugins::Plugin* {
                 auto& slot = plugins_[name.toStdString()];
-                if (!slot) slot = plugins::Plugin::loadFolder(folder.filePath(name).toStdWString());
+                if (!slot) {
+                    // A built-in first, else one the user added (plugins.install).
+                    const QString own = folder.filePath(name);
+                    slot = plugins::Plugin::loadFolder(
+                        (QDir(own).exists() ? own : QDir(ExportController::userPluginsDir()).filePath(name)).toStdWString());
+                }
                 return slot.get();
             };
             try {
@@ -231,6 +271,7 @@ private:
                 const QVariantMap o = v.toMap();
                 const QString name = o.value(QStringLiteral("plugin")).toString();
                 // Only plain names: a clip cannot reach outside the plugins folder.
+                if (name == QStringLiteral("blur")) continue; // drawn by the compositor, not a script
                 if (name.isEmpty() || name.contains(QLatin1Char('/')) || name.contains(QLatin1Char('\\')) || name.contains(QLatin1Char('.'))) continue;
                 try {
                     plugins::Plugin* plugin = pluginFor(name);
@@ -275,7 +316,9 @@ private:
         for (const auto& c : item->cursorClips_) {
             if (!c.style.show || t < c.startNs || t >= c.startNs + c.durationNs) continue;
             const core::Micros rt = (c.inNs + (t - c.startNs)) / 1000;
-            const QRectF r = render::placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), QSizeF(core::kCanvasWidth, core::kCanvasHeight)).rect;
+            render::Layer placed = render::placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), QSizeF(core::kCanvasWidth, core::kCanvasHeight));
+            if (!c.keyframes.empty()) render::applyMotion(placed, core::motionAt(c.keyframes, rt), 1.0);
+            const QRectF r = placed.rect;
             plugins::appendCursorShapes(cursorShapes_, core::cursorAt(*c.path, rt, c.style.smooth), core::clickRingsAt(*c.path, rt), c.style,
                                         static_cast<float>(r.x()), static_cast<float>(r.y()), static_cast<float>(r.width()),
                                         static_cast<float>(r.height()));
@@ -413,6 +456,7 @@ void PreviewItem::setCursors(const QVariantList& cursors)
         c.style.scale = m.value(QStringLiteral("scale"), 1.0).toDouble();
         c.style.smooth = m.value(QStringLiteral("smooth"), 0.0).toDouble();
         c.style.rings = m.value(QStringLiteral("clickRings"), true).toBool();
+        c.keyframes = keyframesFrom(m.value(QStringLiteral("keyframes")));
         cursorClips_.push_back(std::move(c));
     }
     emit cursorsChanged();
@@ -501,6 +545,7 @@ void PreviewItem::openSources(bool reuse)
         w.place.transitionOut = c.value(QStringLiteral("transitionOut")).toString().toStdString();
         w.place.exitType = c.value(QStringLiteral("exit")).toString().toStdString();
         w.place.exitNs = toNsSeconds(c.value(QStringLiteral("exitDuration")));
+        w.place.keyframes = keyframesFrom(c.value(QStringLiteral("keyframes")));
         wanted.push_back(std::move(w));
     }
     std::stable_sort(wanted.begin(), wanted.end(), [](const Wanted& a, const Wanted& b) { return a.place.track < b.place.track; });
@@ -651,6 +696,7 @@ void PreviewItem::setSounds(const QVariantList& sounds)
         c.volume = m.value(QStringLiteral("volume"), 1.0).toDouble();
         c.fadeInNs = ns(m.value(QStringLiteral("fadeIn")));
         c.fadeOutNs = ns(m.value(QStringLiteral("fadeOut")));
+        c.denoise = m.value(QStringLiteral("denoise"), 0.0).toDouble();
         mixClips_.push_back(std::move(c));
     }
     // Sound past the last video clip plays too (over black): the timeline is as long as either.

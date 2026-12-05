@@ -31,6 +31,7 @@ struct Segment {
     core::Micros start = 0;
     core::Micros end = 0;
     std::string text;
+    std::vector<core::CaptionWord> words{}; // each word's own time, when the recogniser gives them
 };
 
 [[nodiscard]] bool available();
@@ -84,6 +85,17 @@ inline std::vector<core::Caption> toCaptions(const std::vector<Segment>& segment
         if (!out.empty() && c.start < out.back().end) c.start = out.back().end;
         if (c.end - c.start < 100'000) continue; // under 0.1 s once clamped: nothing to read
         c.text = std::move(text);
+        // Words, shifted and kept inside the caption; ones that are only punctuation or brackets dropped.
+        for (core::CaptionWord w : s.words) {
+            while (!w.text.empty() && !notSpace(static_cast<unsigned char>(w.text.front()))) w.text.erase(w.text.begin());
+            while (!w.text.empty() && !notSpace(static_cast<unsigned char>(w.text.back()))) w.text.pop_back();
+            if (w.text.empty() || w.text.front() == '[') continue;
+            w.start = std::clamp(w.start + offset, c.start, c.end);
+            w.end = std::clamp(w.end + offset, w.start, c.end);
+            if (!c.words.empty() && w.start < c.words.back().end) w.start = c.words.back().end;
+            if (w.end < w.start) w.end = w.start;
+            c.words.push_back(std::move(w));
+        }
         out.push_back(std::move(c));
     }
     return out;

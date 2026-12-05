@@ -3,6 +3,7 @@
 #pragma once
 
 #include "camawesome/core/Cursor.hpp"
+#include "camawesome/core/Keyframes.hpp"
 #include "camawesome/core/Look.hpp"
 #include "camawesome/core/Zoom.hpp"
 
@@ -30,9 +31,12 @@ struct ExportClip {
     double volume = 1.0;
     std::int64_t fadeInNs = 0;
     std::int64_t fadeOutNs = 0;
+    double denoise = 0; // noise removal, 0 off to 1
     // A recording's cursor: its input log (empty: none), drawn over the clip as the style says.
     std::string cursorLog;
     core::CursorStyle cursor;
+    // Keyframes (core/Keyframes.hpp), timed in the file: how the picture moves.
+    std::vector<core::Keyframe> keyframes{};
     // Transitions (core/Transitions.hpp): the one at its start, and how long it shows past its end for the
     // next clip's, with that one's type.
     std::string transitionIn;
@@ -42,6 +46,9 @@ struct ExportClip {
     std::string exitType;        // its own way out over its last exitNs (none when the next clip comes in)
     std::int64_t exitNs = 0;
 };
+
+// Moments averaged per frame for motion blur.
+inline constexpr int kBlurMoments = 8;
 
 struct ExportOptions {
     std::string path;           // .mp4 or .mkv
@@ -55,6 +62,7 @@ struct ExportOptions {
     std::int64_t fromNs = 0;    // the part of the timeline to export
     std::int64_t toNs = -1;     // -1: to the end of the last clip
     std::string pluginsDir;     // folder holding the built-in plugins (callout/ ...); needed for plugin clips
+    std::string userPluginsDir; // the user's own plugins (plugins.install), used for names the built-ins lack
     bool burnCaptions = true;   // draw caption clips into the picture
     std::vector<core::ZoomRegion> zooms; // the zoom track (core::zoomRegions): what part of the picture is shown
     // A frame that is not 16:9 (1080 x 1920 for phones, 1080 x 1080 for feeds): false shows the whole picture
@@ -64,6 +72,9 @@ struct ExportOptions {
     double focusX = 0.5;
     double focusY = 0.5;
     core::Look look; // padding, rounded corners, shadow and background (the project's look)
+    // Blur what moves (zooms, slides, the cursor, callouts) the way a camera would: each frame averages
+    // kBlurMoments moments over half a frame. Slower to export.
+    bool motionBlur = false;
 };
 
 struct ExportProgress {

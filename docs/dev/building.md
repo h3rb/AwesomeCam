@@ -101,3 +101,11 @@ scripts\package-windows.ps1 -Channel github
 ```
 
 Fetches FFmpeg if needed, builds with it, and produces the setup `.exe`, portable `.zip` and `SHA256SUMS-windows.txt` in `build/windows-msvc-release/dist/`. It also copies the ZIP to `build/portable-latest/` and leaves it unzipped in `build/portable-test-latest/` to try out; that folder's `data/` (portable settings) is kept across rebuilds, and `-NoTestCopy` skips both. The ZIP needs no install: [packaging/README.md § Portable ZIP](../../packaging/README.md#portable-zip). Linux: `cpack -B dist` in the Linux build directory gives `.tar.gz` and `.deb`. Release process: [standards.md § Releases](standards.md#releases).
+
+## Crash reports
+
+On Windows the app installs a crash handler at start-up (`src/app/CrashReports.cpp`). An unhandled exception, an uncaught C++ exception or `abort()` writes a minidump (threads, stacks and the memory they point at, not the whole heap) to `%APPDATA%\Entergalactic LC\CamAwesome\crashes`, or `data\crashes` in a portable copy. The newest 10 are kept. Nothing is uploaded: the next start shows a banner with **Show report** and **Dismiss**, and the user decides whether to attach the file to a bug report.
+
+To try it: `camawesome.exe --crash-test` crashes at once; the next start shows the banner. Open a `.dmp` in Visual Studio or WinDbg with the matching build's PDBs.
+
+Why not Crashpad: it needs a server to send reports to and a separate handler process, and Release 1 has neither. The minidumps are the same format Crashpad sends, so moving to it later changes where reports go, not what they hold.

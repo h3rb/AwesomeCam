@@ -5,6 +5,7 @@
 #include "camawesome/core/Timeline.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <sstream>
 #include <stdexcept>
@@ -17,11 +18,54 @@ namespace camawesome::core {
 // frame over everything and never zoomed. They read from and write to SubRip (.srt), the format every video
 // site takes.
 
+// One spoken word of a caption, timed on the timeline. Captions from a transcript have them; captions typed
+// or read from .srt do not.
+struct CaptionWord {
+    Micros start = 0;
+    Micros end = 0;
+    std::string text;
+};
+
 struct Caption {
     Micros start = 0;
     Micros end = 0;
     std::string text; // lines separated by \n
+    std::vector<CaptionWord> words{}; // in order; empty when the timing of each word is not known
 };
+
+// A caption clip's words, timed on the timeline. They are kept in params.words as [start, end, text], in
+// seconds from the clip's start, so they move with it.
+inline std::vector<CaptionWord> captionWords(const Clip& c)
+{
+    std::vector<CaptionWord> out;
+    if (!c.params.is_object() || !c.params.contains("words") || !c.params["words"].is_array()) return out;
+    for (const Json& w : c.params["words"]) {
+        if (!w.is_array() || w.size() != 3 || !w[0].is_number() || !w[1].is_number() || !w[2].is_string()) continue;
+        out.push_back({c.start + static_cast<Micros>(std::llround(w[0].get<double>() * 1e6)),
+                       c.start + static_cast<Micros>(std::llround(w[1].get<double>() * 1e6)), w[2].get<std::string>()});
+    }
+    return out;
+}
+
+// Puts `words` (timed on the timeline) on a caption clip and, with `retext`, makes its text the words in
+// order. With no words, the clip keeps its text and loses its word timings.
+inline void setCaptionWords(Clip& c, const std::vector<CaptionWord>& words, bool retext = true)
+{
+    if (!c.params.is_object()) c.params = Json::object();
+    if (words.empty()) {
+        c.params.erase("words");
+        return;
+    }
+    Json list = Json::array();
+    std::string text;
+    for (const CaptionWord& w : words) {
+        list.push_back(Json::array({static_cast<double>(w.start - c.start) / 1e6, static_cast<double>(w.end - c.start) / 1e6, w.text}));
+        if (!text.empty()) text += ' ';
+        text += w.text;
+    }
+    c.params["words"] = std::move(list);
+    if (retext) c.params["text"] = text;
+}
 
 // The captions of a project, in time order.
 inline std::vector<Caption> projectCaptions(const Project& p)
@@ -31,7 +75,7 @@ inline std::vector<Caption> projectCaptions(const Project& p)
         if (t.kind != "caption") continue;
         for (const auto& c : t.clips) {
             if (c.plugin != "caption") continue;
-            out.push_back({c.start, c.end(), c.params.value("text", std::string())});
+            out.push_back({c.start, c.end(), c.params.value("text", std::string()), captionWords(c)});
         }
     }
     std::sort(out.begin(), out.end(), [](const Caption& a, const Caption& b) { return a.start < b.start; });
