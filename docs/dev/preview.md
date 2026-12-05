@@ -38,8 +38,20 @@ The bench plays for the given number of seconds, then makes 40 random jumps, 40 
 
 Test clips: four 30 s 1080p60 H.264 files with a GOP of 60 or 120, made from FFmpeg's lavfi sources (`testsrc2`, `mandelbrot`, `life`, `gradients`) with `h264_nvenc`. They live in `build/preview-clips` and are not committed.
 
+## Sound
+
+Playback plays the timeline's sound with the picture. `media::AudioMixer` mixes every media clip, with its volume and fades, through the same limiter as the export. The export uses this same mixer, so what you hear is what gets exported. The mix plays on the default output device through WASAPI shared mode, with a 40 ms buffer.
+
+- A new mixer and output start on every play and on every jump while playing. They stop on pause.
+- The picture's clock starts once the first sample can be heard (the output's latency), so the two line up.
+- The files under the playhead open before playback starts. A clip further on opens when the mix reaches it.
+- Mute is the speaker button next to Play, or M. Muted playback keeps the device open and plays silence.
+- For tests, `CAMAWESOME_PREVIEW_AUDIO_FILE=<file.wav>` writes the sound to a 32-bit float WAV instead of playing it, at real-time pace.
+- Other platforms have no output yet: playback is silent and `audioStatus` says why.
+
 ## Limits
 
 - Frames go through system memory: about 745 MB/s of uploads for four 1080p60 tracks. Decoding into D3D11 textures and sampling them directly (zero copy) needs NV12 plane views that QRhi does not expose. That is the next step if 4K timelines need it.
 - 10-bit and 4:2:2/4:4:4 sources are converted to 8-bit 4:2:0 on the CPU.
-- No audio playback yet.
+- Only clips that fall inside the video's length are heard. Sound past the last video clip is cut off when playback stops.
+- Opening a file partway through playback happens on the audio thread, so a slow disk can drop a few milliseconds there.

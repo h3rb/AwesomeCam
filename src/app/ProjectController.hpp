@@ -30,6 +30,9 @@ class ProjectController : public QObject {
     QML_ELEMENT
     // For PreviewItem.clips: [{id, path, track, start, in, duration}], seconds.
     Q_PROPERTY(QVariantList clips READ clips NOTIFY changed)
+    // For PreviewItem.sounds: every media clip, heard or not yet known to have sound,
+    // [{path, start, in, duration, volume, fadeIn, fadeOut}], seconds.
+    Q_PROPERTY(QVariantList sounds READ sounds NOTIFY changed)
     // For the timeline strip: [{id, name, kind, clips: [{id, name, start, duration}]}].
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY changed)
     // For PreviewItem.overlays: plugin clips (callouts) on overlay tracks, [{id, plugin, params, start, in, duration}].
@@ -80,6 +83,7 @@ public:
     void setProber(Prober prober) { prober_ = std::move(prober); }
 
     QVariantList clips() const;
+    QVariantList sounds() const;
     QVariantList tracks() const;
     QVariantList overlays() const;
     QVariantList zooms() const;
