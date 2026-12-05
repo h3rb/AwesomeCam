@@ -258,6 +258,27 @@ const Media* Project::findMedia(const std::string& id) const
     return nullptr;
 }
 
+namespace {
+
+void sortMarkers(Project& p)
+{
+    std::stable_sort(p.markers.begin(), p.markers.end(), [](const Marker& a, const Marker& b) { return a.at < b.at; });
+}
+
+Marker& markerById(Project& p, const std::string& id)
+{
+    for (auto& k : p.markers)
+        if (k.id == id) return k;
+    refuse("no marker " + id);
+}
+
+Json markerJson(const Marker& k)
+{
+    return {{"id", k.id}, {"at", toSeconds(k.at)}, {"label", k.label}};
+}
+
+} // namespace
+
 Json Project::toJson() const
 {
     Json j = {{"format", "camawesome-project/0"}, {"nextId", nextId}, {"media", Json::array()}, {"tracks", Json::array()}};
@@ -273,6 +294,10 @@ Json Project::toJson() const
         j["tracks"].push_back(std::move(tj));
     }
     if (!look.empty()) j["look"] = look;
+    if (!markers.empty()) {
+        j["markers"] = Json::array();
+        for (const auto& k : markers) j["markers"].push_back({{"id", k.id}, {"at", toSeconds(k.at)}, {"label", k.label}});
+    }
     return j;
 }
 
@@ -283,6 +308,10 @@ Project Project::fromJson(const Json& j)
         Project p;
         p.nextId = j.at("nextId").get<int>();
         if (j.contains("look") && j["look"].is_object()) p.look = j["look"];
+        for (const auto& k : j.value("markers", Json::array())) {
+            p.markers.push_back({k.at("id").get<std::string>(), toMicros(k.at("at")), k.value("label", std::string())});
+        }
+        sortMarkers(p);
         for (const auto& m : j.at("media")) {
             p.media.push_back({m.at("id").get<std::string>(), m.at("path").get<std::string>(), toMicros(m.at("duration")),
                                m.value("video", true), m.value("audio", false)});
@@ -635,6 +664,11 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                             }
                         }
                         track.clips = std::move(kept);
+                    }
+                    // Markers in the cut land where it was; later ones move with the clips.
+                    for (Marker& k : p.markers) {
+                        if (k.at >= to) k.at -= gap;
+                        else if (k.at > from) k.at = from;
                     }
                     return Json{{"removed", toSeconds(gap)}, {"clipsCut", cut}};
                 });
@@ -1061,6 +1095,46 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     }
                     for (const auto& [name, value] : a.items()) p.look[name] = value;
                     return p.look;
+                });
+            });
+
+    bus.add({"marker.add", "Add a marker: a named point in time to jump to, exported as a chapter",
+             schema(R"({"type":"object","properties":{"at":{"type":"number","minimum":0},"label":{"type":"string","default":""}},
+                        "required":["at"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    Marker k{newId(p, 'k'), toMicros(a["at"]), a["label"].get<std::string>()};
+                    p.markers.push_back(k);
+                    sortMarkers(p);
+                    return markerJson(k);
+                });
+            });
+
+    bus.add({"marker.set", "Rename or move a marker",
+             schema(R"({"type":"object","properties":{"marker":{"type":"string"},"at":{"type":"number","minimum":0},
+                        "label":{"type":"string"}},"required":["marker"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                CommandResult r = changing(p, [&] {
+                    const std::string id = a["marker"].get<std::string>();
+                    Marker& k = markerById(p, id);
+                    if (a.contains("at")) k.at = toMicros(a["at"]);
+                    if (a.contains("label")) k.label = a["label"].get<std::string>();
+                    const Marker copy = k;
+                    sortMarkers(p);
+                    return markerJson(copy);
+                });
+                r.label = a.contains("at") ? "Move marker" : "Rename marker";
+                return r;
+            });
+
+    bus.add({"marker.delete", "Delete a marker",
+             schema(R"({"type":"object","properties":{"marker":{"type":"string"}},"required":["marker"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    const std::string id = a["marker"].get<std::string>();
+                    const Marker& k = markerById(p, id);
+                    p.markers.erase(p.markers.begin() + (&k - p.markers.data()));
+                    return Json();
                 });
             });
 

@@ -56,11 +56,19 @@ struct Track {
     std::vector<Clip> clips;
 };
 
+// A named point in time on the timeline ("Intro", "Demo"), to jump to and to export as chapters.
+struct Marker {
+    std::string id;
+    Micros at = 0;
+    std::string label;
+};
+
 struct Project {
     std::vector<Media> media;
     std::vector<Track> tracks;
     int nextId = 1; // ids are "m1", "t2", "c3": unique in the project, never reused
     Json look = Json::object(); // padding, radius, shadow, background (core/Look.hpp); empty: full frame
+    std::vector<Marker> markers; // in time order
 
     [[nodiscard]] Micros duration() const; // end of the last clip
     [[nodiscard]] const Media* findMedia(const std::string& id) const;
