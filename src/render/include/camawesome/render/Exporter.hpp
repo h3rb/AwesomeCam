@@ -46,6 +46,7 @@ struct ExportClip {
     // Keyframes (core/Keyframes.hpp), timed in the file: how the picture moves.
     std::vector<core::Keyframe> keyframes{};
     core::Crop crop{}; // edges cut away (core/Crop.hpp)
+    std::string shape = "rect"; // rect, rounded or circle (core::shapeOf)
     // Transitions (core/Transitions.hpp): the one at its start, and how long it shows past its end for the
     // next clip's, with that one's type.
     std::string transitionIn;

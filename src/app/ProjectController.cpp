@@ -627,6 +627,7 @@ QVariantList ProjectController::clips() const
             if (const core::Crop crop = core::cropOf(c.params); !crop.none()) {
                 clip.insert(QStringLiteral("crop"), QVariantList{crop.left, crop.top, crop.right, crop.bottom});
             }
+            if (const std::string shape = core::shapeOf(c.params); shape != "rect") clip.insert(QStringLiteral("shape"), QString::fromStdString(shape));
             if (const auto tr = transitions.find(c.id); tr != transitions.end()) {
                 // As set (for the toolbar), and as drawn (a fade from nothing is drawn as a plain fade).
                 clip.insert(QStringLiteral("transition"), QString::fromStdString(core::transitionOf(c).type));

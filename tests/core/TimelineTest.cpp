@@ -263,6 +263,27 @@ TEST_CASE("a crop cuts the picture's edges away and leaves the rest in place", "
     CHECK(cropOf(Json{{"crop", "all"}}).none());
 }
 
+TEST_CASE("a clip's shape: as it is, rounded, or a circle", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "webcam.mkv"}, {"duration", 20.0}, {"video", true}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {})["id"].get<std::string>();
+    const std::string c = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 0.0}, {"duration", 10.0}})["id"].get<std::string>();
+    CHECK(shapeOf(p.tracks[0].clips[0].params) == "rect");
+    bus.execute("clip.set-shape", {{"clip", c}, {"shape", "circle"}});
+    CHECK(bus.undoLabel() == "Change clip shape");
+    CHECK(shapeOf(p.tracks[0].clips[0].params) == "circle");
+    CHECK(Project::fromJson(p.toJson()).tracks[0].clips[0].params["shape"] == "circle");
+    bus.execute("clip.set-shape", {{"clip", c}, {"shape", "rect"}});
+    CHECK_FALSE(p.tracks[0].clips[0].params.contains("shape")); // the default is not saved
+    bus.undo();
+    CHECK(shapeOf(p.tracks[0].clips[0].params) == "circle");
+    CHECK(!failure(bus, "clip.set-shape", {{"clip", c}, {"shape", "star"}}).empty());
+    CHECK(shapeOf(Json{{"shape", "star"}}) == "rect");
+}
+
 TEST_CASE("a keyframe's ease says how the picture goes to the next one", "[core][timeline]")
 {
     Project p;
