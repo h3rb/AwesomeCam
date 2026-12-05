@@ -84,6 +84,7 @@ struct Plugin::Impl {
     std::vector<JSValue> instances;
     std::string name;
     std::string version;
+    int api = 1;
     std::string error;
     PluginLimits limits;
     Stats stats;
@@ -250,6 +251,22 @@ std::unique_ptr<Plugin> Plugin::fromSource(const std::string& manifestJson, cons
     if (JS_IsException(manifest)) throw std::runtime_error("manifest.json: " + d.exceptionText(0));
     d.name = d.str(manifest, "name");
     d.version = d.str(manifest, "version", "0");
+    JSValue api = JS_GetPropertyStr(d.ctx, manifest, "api");
+    double apiNumber = 1;
+    const bool apiGiven = !JS_IsUndefined(api);
+    const bool apiIsNumber = JS_IsNumber(api) && JS_ToFloat64(d.ctx, &apiNumber, api) == 0;
+    JS_FreeValue(d.ctx, api);
+    if (apiGiven && (!apiIsNumber || apiNumber < 1 || apiNumber > 1000 || apiNumber != std::floor(apiNumber))) {
+        JS_FreeValue(d.ctx, manifest);
+        throw std::runtime_error("manifest.json: \"api\" must be a whole number, such as 1");
+    }
+    d.api = static_cast<int>(apiNumber);
+    if (d.api > kPluginApi) {
+        const std::string who = d.name.empty() ? std::string("this plugin") : d.name;
+        JS_FreeValue(d.ctx, manifest);
+        throw std::runtime_error(who + " needs plugin API " + std::to_string(d.api) + "; this version of CamAwesome runs API " +
+                                 std::to_string(kPluginApi) + ". Update CamAwesome to use it.");
+    }
     JSValue permissions = JS_GetPropertyStr(d.ctx, manifest, "permissions");
     std::int64_t permissionCount = 0;
     if (JS_IsArray(permissions)) JS_GetLength(d.ctx, permissions, &permissionCount);
@@ -290,6 +307,7 @@ std::unique_ptr<Plugin> Plugin::fromSource(const std::string& manifestJson, cons
 
 const std::string& Plugin::name() const { return impl_->name; }
 const std::string& Plugin::version() const { return impl_->version; }
+int Plugin::api() const { return impl_->api; }
 const std::string& Plugin::lastError() const { return impl_->error; }
 Plugin::Stats Plugin::stats() const { return impl_->stats; }
 
