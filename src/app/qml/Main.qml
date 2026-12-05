@@ -212,12 +212,17 @@ ApplicationWindow {
             preview.seek(c.start + Math.min(1, c.duration / 2))
     }
     // Adds a step number, highlight or arrow at the playhead, 3 s long, and selects it so its handles show.
+    // Where a callout or annotation added "at the playhead" starts: a little before it, so the frame on screen
+    // shows it fully drawn instead of at the first instant of its pop-in animation, when it is still invisible.
+    function overlayStart() {
+        return Math.max(0, preview.position - 0.4)
+    }
     function addAnnotation(kind) {
-        const r = project.run("annotation.add", { kind: kind, start: preview.position, duration: 3 })
+        const r = project.run("annotation.add", { kind: kind, start: window.overlayStart(), duration: 3 })
         if (r !== undefined && r !== null) timeline.selectedClip = r.id
     }
     function addCallout() {
-        const r = project.run("callout.add", { start: preview.position, duration: 3, text: qsTr("Note") })
+        const r = project.run("callout.add", { start: window.overlayStart(), duration: 3, text: qsTr("Note") })
         if (r !== undefined && r !== null) {
             timeline.selectedClip = r.id
             calloutText.forceActiveFocus()
