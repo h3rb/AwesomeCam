@@ -70,11 +70,22 @@ Tests: `tests/core/CommandBusTest.cpp`.
 | `clip.set-audio` | `clip`, any of `volume` (0 to 4, 1 as recorded), `fadeIn`, `fadeOut` (seconds; together no longer than the clip) | the clip |
 | `callout.add` | `start`, `duration` (3), `text` ("Note"), `x`, `y`, `targetX`, `targetY` (canvas pixels, 1920×1080), `color`, `textColor`, `size`, `track` (optional) | the clip, plus `track` |
 | `callout.set` | `clip`, then any of the `callout.add` params except `start`, `duration`, `track` | the clip |
+| `annotation.add` | `kind` (`step`, `highlight`, `arrow` or `callout`), `start`, `duration` (3), `track` (optional), `params` (see below) | the clip, plus `track` |
+| `annotation.set` | `clip`, `params`: the ones to change; the rest stay | the clip |
 | `zoom.add` | `start`, `duration` (3), `scale` (2, 1 to 8), `x`, `y` (960, 540: the point zoomed on, canvas units), `ease` (0.4 s) | the clip, plus `track` |
 | `zoom.set` | `clip`, then any of `scale`, `x`, `y`, `ease` | the clip |
 | `project.get` | none | the project document, plus `duration` |
 
 A **callout** is a plugin clip: instead of media it names a plugin (`callout`) and its params, and it lives on an `overlay` track, drawn above every video track. `clip.move`, `clip.trim`, `clip.split` and `clip.delete` work on callouts too. A callout's `in` is the animation time at its start, so the second half of a split carries on mid-animation. `callout.add` without `track` picks the lowest overlay track with room, or adds one on top, so callouts at the same time stack. Callouts and media never share a track. In the app, the selected callout shows two handles on the preview: drag the round one to move the box and the small one to move the arrow's tip. Each drag is one `callout.set`. Selecting a callout moves the playhead into it if it is outside.
+
+**Annotations** are more built-in plugins on overlay tracks, added and edited like callouts. Their params, in canvas pixels (anything left out takes the plugin's default from its `manifest.json`):
+
+- `step`: a numbered circle that pops in. `number` (a string; left out, one more than the step numbers already in the project), `x`, `y` (its centre), `size`, `color`, `textColor`.
+- `highlight`: dims everything but a rectangle and outlines it. `x`, `y`, `w`, `h`, `dim` (0 to 1), `color` (the outline).
+- `arrow`: draws itself from its tail to its tip. `x`, `y` (tail), `targetX`, `targetY` (tip), `width`, `color`.
+- `callout`: as `callout.add`.
+
+A param the kind does not take, or of the wrong type, is refused. In the app, Annotate on the toolbar adds one at the playhead (or N, H, A), and the selected one shows handles on the preview: the centre for a step, the top left and the bottom right corner for a highlight, the tail and the tip for an arrow. A step's label is edited in the box on the toolbar. The preview and the export load each plugin by name from the `plugins` folder next to the executable; a name with a slash, backslash or dot is refused.
 
 A **zoom** is a clip on the zoom track (made on first use, one per project, since zooms never overlap). For its length the picture shows part of the canvas, `scale` times larger around `x`, `y`, easing in from the whole picture and back out over `ease` seconds; callouts zoom with it. `clip.move`, `clip.trim`, `clip.split` and `clip.delete` work on zooms. In the app, Zoom (Z) adds one at the playhead; a selected zoom shows the whole picture with its frame drawn on it, to drag, and a Scale box on the toolbar. **Auto zoom** (`zoom.auto`, or the Auto zoom button on a selected recording with its clicks saved) groups left clicks that come within 2.5 s of each other and fit in one zoomed view, and zooms on the middle of each group from 0.7 s before its first click to 1.5 s after its last. Why: [decision 0023](../../2nd/decisions/0023%20Zoom%20clips.md).
 

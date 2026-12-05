@@ -135,3 +135,39 @@ TEST_CASE("bad return values fail the call, not the app")
     CHECK_THAT(failure(*make("function render() { throw new Error('boom'); }")), ContainsSubstring("boom"));
     CHECK_THROWS(make("var x = 1;")); // no render()
 }
+
+TEST_CASE("the built-in step number, highlight and arrow draw their shapes")
+{
+    const auto folder = std::filesystem::path(CAMAWESOME_BUILTIN_PLUGINS);
+    std::vector<Shape> shapes;
+
+    auto step = Plugin::loadFolder(folder / "step");
+    REQUIRE(step->render(step->addInstance(R"({"number": "3"})"), 1.0, shapes));
+    REQUIRE(shapes.size() == 3);
+    CHECK(shapes[2].kind == ShapeKind::Text);
+    CHECK(shapes[2].text == "3");
+    shapes.clear();
+    REQUIRE(step->render(step->addInstance(), -0.5, shapes));
+    CHECK(shapes.empty());
+
+    // The highlight leaves its rectangle clear: four dimming bands around it and an outline.
+    auto highlight = Plugin::loadFolder(folder / "highlight");
+    REQUIRE(highlight->render(highlight->addInstance(R"({"x": 100, "y": 100, "w": 200, "h": 100})"), 1.0, shapes));
+    REQUIRE(shapes.size() == 5);
+    CHECK(shapes[0].h == 100.0f);
+    CHECK(shapes[4].stroke.a == 1.0f);
+    CHECK(shapes[4].w == 200.0f);
+    shapes.clear();
+
+    // The arrow grows to its tip.
+    auto arrow = Plugin::loadFolder(folder / "arrow");
+    const int a = arrow->addInstance(R"({"x": 100, "y": 100, "targetX": 500, "targetY": 100})");
+    REQUIRE(arrow->render(a, 1.0, shapes));
+    REQUIRE(shapes.size() == 2);
+    CHECK(shapes[0].kind == ShapeKind::Line);
+    CHECK(shapes[1].kind == ShapeKind::Triangle);
+    CHECK(shapes[1].x == 500.0f);
+    shapes.clear();
+    REQUIRE(arrow->render(a, 0.1, shapes));
+    CHECK(shapes.back().x < 500.0f);
+}

@@ -1,0 +1,14 @@
+{
+  "name": "Highlight",
+  "version": "0.1.0",
+  "description": "Spotlights a rectangle: the rest of the picture dims and the area gets an outline.",
+  "permissions": [],
+  "params": {
+    "x": { "type": "number", "default": 660, "description": "Left edge, canvas pixels" },
+    "y": { "type": "number", "default": 340 },
+    "w": { "type": "number", "default": 600, "description": "Width" },
+    "h": { "type": "number", "default": 400, "description": "Height" },
+    "dim": { "type": "number", "default": 0.55, "description": "How dark the rest gets, 0 to 1" },
+    "color": { "type": "color", "default": "#ffcc33", "description": "Outline" }
+  }
+}
