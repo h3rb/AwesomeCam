@@ -105,6 +105,17 @@ TEST_CASE("a plugin that asks for permissions is refused")
                       ContainsSubstring("files"));
 }
 
+TEST_CASE("a plugin names the API it was written for, and a newer one is refused")
+{
+    const std::string script = "function render() { return []; }";
+    CHECK(Plugin::fromSource(R"({"name": "Old"})", script)->api() == 1);
+    CHECK(Plugin::fromSource(R"({"name": "Now", "api": 1})", script)->api() == kPluginApi);
+    CHECK_THROWS_WITH(Plugin::fromSource(R"({"name": "Future", "api": 99})", script),
+                      ContainsSubstring("needs plugin API 99"));
+    CHECK_THROWS_WITH(Plugin::fromSource(R"({"name": "Odd", "api": "one"})", script), ContainsSubstring("whole number"));
+    CHECK_THROWS_WITH(Plugin::fromSource(R"({"name": "Half", "api": 1.5})", script), ContainsSubstring("whole number"));
+}
+
 TEST_CASE("an endless loop is stopped at the time budget")
 {
     PluginLimits limits;
