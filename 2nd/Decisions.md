@@ -31,3 +31,4 @@ Numbered, never renumbered. Superseded decisions stay, marked as such.
 | [[decisions/0025 Captions\|0025]] | Captions | Accepted |
 | [[decisions/0026 On-device transcription\|0026]] | On-device transcription | Accepted |
 | [[decisions/0027 Transitions\|0027]] | Transitions | Accepted |
+| [[decisions/0028 Export framing and the look|0028]] | Export framing and the look | Accepted |
