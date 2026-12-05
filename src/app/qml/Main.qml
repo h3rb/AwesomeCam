@@ -78,13 +78,77 @@ ApplicationWindow {
         nameFilters: [qsTr("CamAwesome projects (*.camawesome)"), qsTr("All files (*)")]
         onAccepted: project.loadUrl(selectedFile)
     }
+    // Unsaved changes are asked about before New, Open and closing the window: a clean exit drops the
+    // autosave journal, so without this they would be gone.
+    property var afterSave: null // what to do once the Save dialog has saved, or null
+    property bool closeAnyway: false
+    // Runs `action` now if nothing is unsaved, else after the user saves or chooses not to.
+    function whenSaved(action) {
+        if (!project.modified) {
+            action()
+            return
+        }
+        savePrompt.action = action
+        savePrompt.open()
+    }
+    function askNew() {
+        window.whenSaved(() => { timeline.selectedClip = ""; project.newProject() })
+    }
+    function askOpen() {
+        window.whenSaved(() => openDialog.open())
+    }
+    onClosing: (close) => {
+        if (window.closeAnyway || !project.modified) return
+        close.accepted = false
+        window.whenSaved(() => { window.closeAnyway = true; window.close() })
+    }
+    Dialog {
+        id: savePrompt
+        objectName: "savePrompt"
+        property var action: null
+        title: qsTr("Save changes?")
+        modal: true
+        anchors.centerIn: parent
+        Overlay.modal: Rectangle { color: "#99000000" }
+        standardButtons: Dialog.Save | Dialog.Discard | Dialog.Cancel
+        Component.onCompleted: standardButton(Dialog.Discard).text = qsTr("Don't save")
+        Label {
+            text: project.filePath !== ""
+                  ? qsTr("Save the changes to %1 first?").arg(project.filePath.split("/").pop())
+                  : qsTr("This project hasn't been saved. Save it first?")
+        }
+        function proceed() {
+            const a = savePrompt.action
+            savePrompt.action = null
+            if (a !== null) a()
+        }
+        onAccepted: {
+            if (project.filePath === "") {
+                window.afterSave = savePrompt.action
+                savePrompt.action = null
+                saveDialog.open()
+            } else if (project.save(project.filePath)) {
+                proceed()
+            }
+        }
+        onDiscarded: {
+            close()
+            proceed()
+        }
+        onRejected: action = null
+    }
     FileDialog {
         id: saveDialog
         title: qsTr("Save project")
         fileMode: FileDialog.SaveFile
         defaultSuffix: "camawesome"
         nameFilters: [qsTr("CamAwesome projects (*.camawesome)")]
-        onAccepted: project.saveUrl(selectedFile)
+        onAccepted: {
+            const then = window.afterSave
+            window.afterSave = null
+            if (project.saveUrl(selectedFile) && then !== null) then()
+        }
+        onRejected: window.afterSave = null
     }
     FileDialog {
         id: srtOpenDialog
@@ -407,8 +471,8 @@ ApplicationWindow {
                 Flow {
                     width: parent.width
                     spacing: 4
-                    ToolButton { text: qsTr("New"); onClicked: { timeline.selectedClip = ""; project.newProject() } }
-                    ToolButton { text: qsTr("Open…"); onClicked: openDialog.open() }
+                    ToolButton { text: qsTr("New"); onClicked: window.askNew() }
+                    ToolButton { text: qsTr("Open…"); onClicked: window.askOpen() }
                     ToolButton { text: qsTr("Save"); onClicked: window.saveProject() }
                     ToolButton { text: qsTr("Save as…"); onClicked: saveDialog.open() }
                     ToolSeparator {}
@@ -1400,5 +1464,5 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.Undo]; onActivated: project.undo() }
     Shortcut { sequences: [StandardKey.Redo, "Ctrl+Y"]; onActivated: project.redo() }
     Shortcut { sequences: [StandardKey.Save]; onActivated: window.saveProject() }
-    Shortcut { sequences: [StandardKey.Open]; onActivated: openDialog.open() }
+    Shortcut { sequences: [StandardKey.Open]; onActivated: window.askOpen() }
 }

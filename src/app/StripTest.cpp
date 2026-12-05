@@ -268,6 +268,21 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
         check("About shows the LGPL text", text.contains(QStringLiteral("GNU LESSER GENERAL PUBLIC LICENSE")));
         if (about != nullptr) QMetaObject::invokeMethod(about, "close");
     });
+    // New with unsaved changes asks first; Cancel keeps the project.
+    steps->push_back([=] {
+        project->run(QStringLiteral("callout.add"), {{QStringLiteral("start"), 1.0}, {QStringLiteral("duration"), 3.0}, {QStringLiteral("text"), QStringLiteral("Unsaved")}});
+        QMetaObject::invokeMethod(rootObject, "askNew");
+    });
+    steps->push_back([=] {
+        QObject* prompt = rootObject->findChild<QObject*>(QStringLiteral("savePrompt"));
+        const bool asked = prompt != nullptr && prompt->property("visible").toBool();
+        if (prompt != nullptr) QMetaObject::invokeMethod(prompt, "reject");
+        check("New with unsaved changes asks", asked);
+    });
+    steps->push_back([=] {
+        check("Cancel keeps the project", project->modified() && !project->tracks().isEmpty());
+        project->undo();
+    });
     steps->push_back([=] {
         std::printf("%s\n", *failures == 0 ? "strip test passed" : "strip test FAILED");
         std::fflush(stdout);
