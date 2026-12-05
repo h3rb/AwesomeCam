@@ -10,6 +10,7 @@ layout(std140, binding = 0) uniform Layer {
     vec4 params;
     vec4 shape;
     vec4 mask;
+    vec4 source;
 } layer;
 
 layout(binding = 1) uniform sampler2D texY;
@@ -28,6 +29,7 @@ void main()
         vec2 cells = max(layer.shape.yz / layer.shape.w, vec2(1.0));
         st = (floor(uv * cells) + 0.5) / cells;
     }
+    st = layer.source.xy + st * layer.source.zw;
     float y = texture(texY, st).r;
     vec2 c = layer.params.y > 0.5 ? texture(texU, st).rg : vec2(texture(texU, st).r, texture(texV, st).r);
     if (layer.params.z > 0.5) {

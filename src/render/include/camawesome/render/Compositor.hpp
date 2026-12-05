@@ -31,6 +31,8 @@ struct Layer {
     // coordinates; empty: everywhere). A blur region is the same frame drawn again with both set.
     float pixelate = 0;
     QRectF mask;
+    // The part of the frame shown, in the frame's 0..1 coordinates (a crop); the whole frame by default.
+    QRectF source{0, 0, 1, 1};
 };
 
 // Draws decoded frames as layers with the GPU: uploads each new frame's planes once, converts YUV to RGB

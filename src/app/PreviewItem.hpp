@@ -3,6 +3,7 @@
 #pragma once
 
 #include "camawesome/core/Cursor.hpp"
+#include "camawesome/core/Crop.hpp"
 #include "camawesome/core/Keyframes.hpp"
 #include "camawesome/core/Zoom.hpp"
 
@@ -183,6 +184,7 @@ private:
         std::string exitType;
         std::int64_t exitNs = 0;
         std::vector<core::Keyframe> keyframes{}; // timed in the file
+        core::Crop crop{};
         [[nodiscard]] std::int64_t endNs() const { return startNs + durationNs; }
     };
     void openSources(bool reuse);

@@ -1222,6 +1222,62 @@ ApplicationWindow {
                                 }
                             }
                         }
+                        ToolButton {
+                            objectName: "cropButton"
+                            readonly property var crop: window.selectedVideo !== null && window.selectedVideo.crop !== undefined
+                                                        ? window.selectedVideo.crop : null
+                            text: crop !== null ? qsTr("Crop ✓") : qsTr("Crop…")
+                            onClicked: cropDialog.open()
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Cut away the edges of this clip's picture; what is left stays where it was (one undo step)")
+                            Dialog {
+                                id: cropDialog
+                                objectName: "cropDialog"
+                                parent: Overlay.overlay
+                                anchors.centerIn: parent
+                                title: qsTr("Crop")
+                                modal: true
+                                Overlay.modal: Rectangle { color: "#99000000" }
+                                standardButtons: Dialog.Ok | Dialog.Cancel | Dialog.Reset
+                                onAboutToShow: {
+                                    const c = window.selectedVideo === null || window.selectedVideo.crop === undefined
+                                              ? [0, 0, 0, 0] : window.selectedVideo.crop
+                                    for (let i = 0; i < 4; ++i) cropEdges.itemAt(i).value = Math.round(c[i] * 100)
+                                }
+                                onReset: { for (let i = 0; i < 4; ++i) cropEdges.itemAt(i).value = 0 }
+                                onAccepted: {
+                                    if (window.selectedVideo === null) return
+                                    project.run("clip.set-crop", { clip: window.selectedVideo.id,
+                                                                   left: cropEdges.itemAt(0).value / 100, top: cropEdges.itemAt(1).value / 100,
+                                                                   right: cropEdges.itemAt(2).value / 100, bottom: cropEdges.itemAt(3).value / 100 })
+                                }
+                                ColumnLayout {
+                                    Label { text: qsTr("How much to cut from each edge, as a share of the picture") }
+                                    Repeater {
+                                        id: cropEdges
+                                        model: [qsTr("Left"), qsTr("Top"), qsTr("Right"), qsTr("Bottom")]
+                                        delegate: RowLayout {
+                                            required property string modelData
+                                            required property int index
+                                            property alias value: edgeBox.value
+                                            Label {
+                                                text: parent.modelData
+                                                Layout.preferredWidth: 60
+                                            }
+                                            SpinBox {
+                                                id: edgeBox
+                                                objectName: "crop_" + parent.index
+                                                from: 0
+                                                to: 90
+                                                editable: true
+                                                textFromValue: (v) => v + "%"
+                                                valueFromText: (t) => parseInt(t)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         // How the picture leaves the keyframe at the playhead for the next one.
                         ComboBox {
                             id: easeBox

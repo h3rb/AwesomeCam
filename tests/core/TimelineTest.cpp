@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "camawesome/core/Captions.hpp"
+#include "camawesome/core/Crop.hpp"
 #include "camawesome/core/Look.hpp"
 #include "camawesome/core/Timeline.hpp"
 #include "camawesome/core/Keyframes.hpp"
@@ -218,6 +219,48 @@ TEST_CASE("a motion preset spans the whole clip and replaces its keyframes", "[c
     CHECK(!failure(bus, "clip.motion-preset", {{"clip", c}, {"preset", "spin"}}).empty());
     bus.undo();
     CHECK(keyframesOf(p.tracks[0].clips[0])[1].motion.scale == Catch::Approx(1.15));
+}
+
+TEST_CASE("a crop cuts the picture's edges away and leaves the rest in place", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 20.0}, {"video", true}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {})["id"].get<std::string>();
+    const std::string c = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 0.0}, {"duration", 10.0}})["id"].get<std::string>();
+    CHECK(cropOf(p.tracks[0].clips[0].params).none());
+
+    bus.execute("clip.set-crop", {{"clip", c}, {"left", 0.25}, {"bottom", 0.1}});
+    CHECK(bus.undoLabel() == "Crop clip");
+    Crop crop = cropOf(p.tracks[0].clips[0].params);
+    CHECK(crop.left == 0.25);
+    CHECK(crop.bottom == 0.1);
+    const auto kept = crop.kept();
+    CHECK(kept[0] == 0.25);
+    CHECK(kept[2] == Catch::Approx(0.75));
+    CHECK(kept[3] == Catch::Approx(0.9));
+
+    // Only the edges given change; a split keeps the crop on both halves; saving keeps it.
+    bus.execute("clip.set-crop", {{"clip", c}, {"right", 0.25}});
+    CHECK(cropOf(p.tracks[0].clips[0].params).left == 0.25);
+    CHECK(cropOf(p.tracks[0].clips[0].params).right == 0.25);
+    bus.execute("clip.split", {{"clip", c}, {"at", 4.0}});
+    CHECK(cropOf(p.tracks[0].clips[1].params).right == 0.25);
+    const Json saved = p.toJson();
+    CHECK(Project::fromJson(saved).toJson() == saved);
+    bus.undo();
+
+    // Too little left is refused; all edges back to 0 removes it.
+    CHECK(!failure(bus, "clip.set-crop", {{"clip", c}, {"left", 0.6}, {"right", 0.38}}).empty());
+    bus.execute("clip.set-crop", {{"clip", c}, {"left", 0.0}, {"right", 0.0}, {"bottom", 0.0}});
+    CHECK_FALSE(p.tracks[0].clips[0].params.contains("crop"));
+    bus.undo();
+    CHECK(cropOf(p.tracks[0].clips[0].params).right == 0.25);
+
+    // Params that are not a usable crop read as none.
+    CHECK(cropOf(Json{{"crop", {0.5, 0.0, 0.5, 0.0}}}).none());
+    CHECK(cropOf(Json{{"crop", "all"}}).none());
 }
 
 TEST_CASE("a keyframe's ease says how the picture goes to the next one", "[core][timeline]")
