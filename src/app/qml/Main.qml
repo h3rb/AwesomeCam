@@ -423,6 +423,44 @@ ApplicationWindow {
                             MenuItem { text: qsTr("Arrow (A)"); onTriggered: window.addAnnotation("arrow") }
                         }
                     }
+                    // The user's own plugins (plugins.install): add one at the playhead for 3 s, or add a plugin folder.
+                    ToolButton {
+                        objectName: "pluginsButton"
+                        text: qsTr("Plugins \u25BE")
+                        enabled: project.tracks.length > 0
+                        onClicked: pluginsMenu.open()
+                        ToolTip.visible: hovered && !pluginsMenu.visible
+                        ToolTip.text: qsTr("Your own plugins: add one at the playhead, or add a plugin folder")
+                        Menu {
+                            id: pluginsMenu
+                            y: parent.height
+                            property var userPlugins: []
+                            onAboutToShow: {
+                                const all = project.run("plugins.list")
+                                userPlugins = all !== undefined && all !== null ? all.filter(x => !x.builtin) : []
+                            }
+                            Instantiator {
+                                model: pluginsMenu.userPlugins
+                                delegate: MenuItem {
+                                    required property var modelData
+                                    text: modelData.title
+                                    onTriggered: {
+                                        const r = project.run("overlay.add", { plugin: modelData.name, start: preview.position, duration: 3 })
+                                        if (r !== undefined && r !== null) timeline.selectedClip = r.id
+                                    }
+                                }
+                                onObjectAdded: (index, object) => pluginsMenu.insertItem(index, object)
+                                onObjectRemoved: (index, object) => pluginsMenu.removeItem(object)
+                            }
+                            MenuSeparator { visible: pluginsMenu.userPlugins.length > 0 }
+                            MenuItem { text: qsTr("Add plugin folder…"); onTriggered: pluginFolderDialog.open() }
+                        }
+                        FolderDialog {
+                            id: pluginFolderDialog
+                            title: qsTr("Choose a plugin folder (with manifest.json and main.js)")
+                            onAccepted: project.run("plugins.install", { folder: window.localPath(selectedFolder) })
+                        }
+                    }
                     ToolButton {
                         text: qsTr("Zoom")
                         enabled: project.tracks.length > 0

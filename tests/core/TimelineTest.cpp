@@ -367,3 +367,16 @@ TEST_CASE("annotations: step numbers count up, params are checked against the ki
     CHECK(failure(bus, "annotation.set", {{"clip", one["id"]}, {"params", {{"x", "left"}}}}).find("must be a number") != std::string::npos);
     CHECK(failure(bus, "annotation.set", {{"clip", p.tracks[0].clips[0].id}, {"params", Json::object()}}).find("not an annotation") != std::string::npos);
 }
+
+TEST_CASE("overlay.add places a clip of any plugin by a plain name", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const Json c = bus.execute("overlay.add", {{"plugin", "my-badge"}, {"start", 2.0}, {"params", {{"label", "New"}}}});
+    CHECK(c["plugin"] == "my-badge");
+    CHECK(c["params"]["label"] == "New");
+    CHECK(p.tracks[0].kind == "overlay");
+    CHECK(failure(bus, "overlay.add", {{"plugin", "../evil"}, {"start", 0.0}}).find("only letters") != std::string::npos);
+    CHECK(failure(bus, "overlay.add", {{"plugin", "zoom"}, {"start", 0.0}}).find("own commands") != std::string::npos);
+}
