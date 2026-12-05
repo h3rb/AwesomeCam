@@ -220,6 +220,36 @@ TEST_CASE("a motion preset spans the whole clip and replaces its keyframes", "[c
     CHECK(keyframesOf(p.tracks[0].clips[0])[1].motion.scale == Catch::Approx(1.15));
 }
 
+TEST_CASE("a keyframe's ease says how the picture goes to the next one", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 20.0}, {"video", true}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {})["id"].get<std::string>();
+    const std::string c = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 0.0}, {"duration", 10.0}})["id"].get<std::string>();
+    bus.execute("clip.set-keyframe", {{"clip", c}, {"at", 0.0}, {"x", 0.0}});
+    bus.execute("clip.set-keyframe", {{"clip", c}, {"at", 4.0}, {"x", 400.0}});
+
+    // A quarter of the way: smooth is behind an even pace, linear is on it, hold has not moved.
+    CHECK(motionAt(keyframesOf(p.tracks[0].clips[0]), 1'000'000).x == Catch::Approx(400 * 0.15625));
+    bus.execute("clip.set-keyframe", {{"clip", c}, {"at", 0.0}, {"ease", "linear"}});
+    auto keys = keyframesOf(p.tracks[0].clips[0]);
+    CHECK(keys[0].ease == Ease::Linear);
+    CHECK(keys[0].motion.x == 0.0); // the rest of the keyframe stays
+    CHECK(motionAt(keys, 1'000'000).x == Catch::Approx(100.0));
+    bus.execute("clip.set-keyframe", {{"clip", c}, {"at", 0.0}, {"ease", "hold"}});
+    keys = keyframesOf(p.tracks[0].clips[0]);
+    CHECK(motionAt(keys, 3'999'000).x == 0.0);
+    CHECK(motionAt(keys, 4'000'000).x == 400.0);
+
+    // Saved only when it is not the default, and read back.
+    CHECK(p.tracks[0].clips[0].params["keyframes"][0]["ease"] == "hold");
+    CHECK(!p.tracks[0].clips[0].params["keyframes"][1].contains("ease"));
+    CHECK(Project::fromJson(p.toJson()).toJson() == p.toJson());
+    CHECK(!failure(bus, "clip.set-keyframe", {{"clip", c}, {"at", 0.0}, {"ease", "bounce"}}).empty());
+}
+
 TEST_CASE("project.set-look changes only what it is given and is saved with the project", "[core][timeline]")
 {
     Project p;

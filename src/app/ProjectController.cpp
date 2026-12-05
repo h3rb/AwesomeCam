@@ -32,7 +32,7 @@ namespace camawesome::app {
 
 namespace {
 
-// A clip's keyframes for QML and the preview: [{at (s in the file), x, y, scale, opacity, rotation}].
+// A clip's keyframes for QML and the preview: [{at (s in the file), x, y, scale, opacity, rotation, ease}].
 QVariantList keyframeList(const core::Clip& c)
 {
     QVariantList out;
@@ -42,7 +42,8 @@ QVariantList keyframeList(const core::Clip& c)
                                {QStringLiteral("y"), k.motion.y},
                                {QStringLiteral("scale"), k.motion.scale},
                                {QStringLiteral("opacity"), k.motion.opacity},
-                               {QStringLiteral("rotation"), k.motion.rotation}});
+                               {QStringLiteral("rotation"), k.motion.rotation},
+                               {QStringLiteral("ease"), QString::fromLatin1(core::easeName(k.ease))}});
     }
     return out;
 }
