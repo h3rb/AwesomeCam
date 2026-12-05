@@ -51,6 +51,8 @@ struct Track {
     // part of the canvas shown, for the whole picture)
     std::string kind = "video";
     std::string name;
+    bool hidden = false; // its pictures, callouts, captions or zooms are left out of the preview and the export
+    bool muted = false;  // its clips' sound is left out
     std::vector<Clip> clips;
 };
 
