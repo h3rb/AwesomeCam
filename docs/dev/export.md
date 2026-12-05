@@ -37,6 +37,10 @@ The timeline is a 16:9 canvas. An export of another shape (1080 x 1920 for phone
 
 In the app, the box beside Export… picks Landscape 16:9, Vertical 9:16 (cropped or whole) or Square 1:1 (cropped or whole), and the next one 30, 60 or 120 fps. 120 fps keeps every frame of a 120 fps recording; with slower sources frames repeat.
 
+## Motion blur
+
+With `motionBlur` (the Motion blur box next to the export's frame rate), each frame is the average of 8 moments spread over half a frame around it, as a camera with a 180° shutter would see it: zooms, slides, keyframed motion, the cursor and callouts smear in the direction they move, and still things stay sharp. The moments are drawn one after another into a scene texture and added into a half-float buffer with a blend constant of 1/8 (`render::Accumulator`), then the sum is copied to the frame the encoder takes. Video frames are decoded as usual, so a moment inside one video frame shows that frame. It costs about 8 times the drawing per frame, which matters at 4K and 120 fps; decoding and encoding are unchanged. The preview does not blur.
+
 ## The look
 
 `project.set-look` (saved in the project as `look`, `core/Look.hpp`) sets the whole picture in from the edges by `padding`, on a background: a gradient preset or one colour, drawn as shapes (`plugins/LookShapes.hpp`) by a shape renderer that runs before the compositor. Every layer gets rounded corners of `radius` (the compositor's layer shader masks them, antialiased), and `shadow` adds soft dark rounded rectangles under the picture. Everything on the canvas (tracks, cursors, callouts, zooms) goes inside the inset picture, in the preview and the export alike. In the app, the Look box on the toolbar picks full frame or a preset (padding 6%, radius 22, shadow).
