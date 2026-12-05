@@ -89,6 +89,7 @@ std::vector<render::ExportClip> ExportController::clipsOf(const core::Project& p
             e.durationNs = c.duration * kNsPerUs;
             e.speed = c.speed;
             e.volume = c.volume;
+            e.duck = c.duck;
             e.fadeInNs = c.fadeIn * kNsPerUs;
             e.fadeOutNs = c.fadeOut * kNsPerUs;
             e.denoise = c.denoise;

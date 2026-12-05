@@ -74,6 +74,42 @@ TEST_CASE("the mixer places each clip's sound on the timeline", "[media][mixer]"
     CHECK(m.positionNs() == 2'000'000'000);
 }
 
+TEST_CASE("a ducked clip is turned down while the others are heard", "[media][mixer]")
+{
+    // Steady files: music at 0.1, a voice at 0.2.
+    class Steady final : public AudioReader {
+    public:
+        Steady(float level, int channels) : level_(level), channels_(channels) {}
+        [[nodiscard]] int streams() const override { return 1; }
+        void seek(std::int64_t) override {}
+        void read(float* out, int frames) override { std::fill(out, out + frames * channels_, level_); }
+
+    private:
+        float level_;
+        int channels_;
+    };
+    const AudioMixer::Opener steady = [](const std::string& path, int, int channels) -> std::unique_ptr<AudioReader> {
+        return std::make_unique<Steady>(path == "voice" ? 0.2f : 0.1f, channels);
+    };
+    // Music over the whole 8 s, the voice from 2 s to 4 s.
+    AudioMixer m({{"music", 0, 0, 8'000'000'000}, {"voice", 2'000'000'000, 0, 2'000'000'000}}, kRate, 2, steady);
+    m.setDucked({true, false});
+    m.seek(0);
+    const auto out = mixed(m, 8000);
+    const auto at = [&](double s) { return out[2 * static_cast<std::size_t>(s * kRate)]; };
+    CHECK(at(1.0) == Catch::Approx(0.1));                          // music alone, untouched
+    CHECK(at(3.5) == Catch::Approx(0.2 + 0.1 * AudioMixer::kDuckGain).margin(1e-3)); // under the voice
+    CHECK(at(4.2) == Catch::Approx(0.1 * AudioMixer::kDuckGain).margin(1e-3));       // held through a short gap
+    CHECK(at(4.6) > at(4.4));                                      // then back up, gradually
+    CHECK(at(4.6) < 0.1f);
+    CHECK(at(7.9) == Catch::Approx(0.1).margin(1e-3));
+
+    // Not ducked: the music stays where it is.
+    AudioMixer plain({{"music", 0, 0, 8'000'000'000}, {"voice", 2'000'000'000, 0, 2'000'000'000}}, kRate, 2, steady);
+    plain.seek(3'000'000'000);
+    CHECK(mixed(plain, 10)[0] == Catch::Approx(0.3));
+}
+
 TEST_CASE("the mixer applies volume and fades, and sums clips", "[media][mixer]")
 {
     MixClip faded{"a", 0, 0, 1'000'000'000, 0.5, 100'000'000, 0};

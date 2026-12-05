@@ -18,6 +18,8 @@ struct AudioMixer::Source {
     std::unique_ptr<AudioReader> reader;
     std::int64_t next = -1; // the timeline sample the reader gives next; -1: it has to seek
     bool failed = false;    // the file could not be opened, or has no sound
+    std::size_t index = 0;  // in the constructor's list
+    bool duck = false;      // turned down while the others are heard (setDucked)
     std::vector<float> noise; // the clip's noise profile, measured once
     std::unique_ptr<Denoiser> denoiser;
     // Speed other than 1: the file's frames read so far and not yet passed, from frame bufStart (counted
@@ -44,9 +46,12 @@ AudioMixer::AudioMixer(std::vector<MixClip> clips, int sampleRate, int channels,
     , open_(open ? std::move(open) : Opener([](const std::string& path, int r, int c) { return AudioReader::open(path, r, c); }))
     , limiter_(rate_, channels_)
 {
+    std::size_t index = 0;
     for (MixClip& c : clips) {
+        const std::size_t i = index++;
         if (c.durationNs <= 0) continue;
         Source s;
+        s.index = i;
         s.start = toSamples(c.startNs, rate_);
         s.end = s.start + toSamples(c.durationNs, rate_);
         s.clip = std::move(c);
@@ -59,6 +64,11 @@ AudioMixer::~AudioMixer() = default;
 std::int64_t AudioMixer::positionNs() const
 {
     return pos_ * 1'000'000'000 / rate_;
+}
+
+void AudioMixer::setDucked(const std::vector<bool>& clips)
+{
+    for (Source& s : sources_) s.duck = s.index < clips.size() && clips[s.index];
 }
 
 void AudioMixer::open(Source& s)
@@ -156,6 +166,8 @@ void AudioMixer::seek(std::int64_t ns)
 {
     pos_ = toSamples(std::max<std::int64_t>(ns, 0), rate_);
     limiter_ = Limiter(rate_, channels_);
+    duckGain_ = 1;
+    duckHold_ = 0;
     for (Source& s : sources_) {
         s.next = -1;
         if (pos_ >= s.start && pos_ < s.end) open(s);
@@ -169,6 +181,8 @@ void AudioMixer::mix(float* out, int frames)
     std::fill(out, out + static_cast<std::size_t>(frames) * ch, 0.0f);
     const std::int64_t s0 = pos_;
     const std::int64_t s1 = pos_ + frames;
+    const bool ducking = std::any_of(sources_.begin(), sources_.end(), [](const Source& s) { return s.duck; });
+    if (ducking) ducked_.assign(static_cast<std::size_t>(frames) * ch, 0.0f);
     for (Source& s : sources_) {
         const std::int64_t a = std::max(s0, s.start);
         const std::int64_t b = std::min(s1, s.end);
@@ -199,7 +213,27 @@ void AudioMixer::mix(float* out, int frames)
             if (fadeIn > 0 && sinceStart < fadeIn) g *= sinceStart / fadeIn;
             if (fadeOut > 0 && toEnd < fadeOut) g *= toEnd / fadeOut;
             const auto from = static_cast<std::size_t>(k - a) * ch;
-            for (std::size_t c = 0; c < ch; ++c) out[off + from + c] += static_cast<float>(part_[from + c] * g);
+            float* dst = s.duck ? ducked_.data() : out;
+            for (std::size_t c = 0; c < ch; ++c) dst[off + from + c] += static_cast<float>(part_[from + c] * g);
+        }
+    }
+    if (ducking) {
+        // Follow the level of what is not ducked: down quickly when it is heard, held through the gaps
+        // between words, then back up slowly.
+        const double attack = 1 - std::exp(-1.0 / (kDuckAttackSeconds * rate_));
+        const double release = 1 - std::exp(-1.0 / (kDuckReleaseSeconds * rate_));
+        const auto hold = static_cast<std::int64_t>(kDuckHoldSeconds * rate_);
+        for (std::size_t k = 0; k < static_cast<std::size_t>(frames); ++k) {
+            float level = 0;
+            for (std::size_t c = 0; c < ch; ++c) level = std::max(level, std::abs(out[k * ch + c]));
+            if (level > kDuckThreshold) {
+                duckHold_ = hold;
+            } else if (duckHold_ > 0) {
+                --duckHold_;
+            }
+            const double target = duckHold_ > 0 ? kDuckGain : 1.0;
+            duckGain_ += (target - duckGain_) * (target < duckGain_ ? attack : release);
+            for (std::size_t c = 0; c < ch; ++c) out[k * ch + c] += static_cast<float>(ducked_[k * ch + c] * duckGain_);
         }
     }
     limiter_.process(out, static_cast<std::size_t>(frames));
