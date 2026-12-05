@@ -326,10 +326,12 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             const auto& c = clips[o.clip];
             if (t < c.startNs || t >= c.startNs + c.durationNs) continue;
             const double animation = static_cast<double>(t - c.startNs + c.inNs) / 1e9;
+            const std::size_t first = shapes.size();
             if (!o.plugin->render(o.instance, animation, shapes)) {
                 throw std::runtime_error(c.plugin + " failed at " + std::to_string(static_cast<double>(t) / 1e9) + " s: " +
                                          o.plugin->lastError());
             }
+            plugins::fadeOverlayOut(shapes, first, static_cast<double>(c.startNs + c.durationNs - t) / 1e9, static_cast<double>(c.durationNs) / 1e9);
         }
         captionShapes.clear();
         for (std::size_t i : captionClips) {

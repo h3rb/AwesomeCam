@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "camawesome/plugins/Plugin.hpp"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
@@ -145,6 +146,20 @@ TEST_CASE("bad return values fail the call, not the app")
     CHECK_THAT(failure(*make(R"(function render() { return [{ type: "rect", fill: "blue" }]; })")), ContainsSubstring("colour"));
     CHECK_THAT(failure(*make("function render() { throw new Error('boom'); }")), ContainsSubstring("boom"));
     CHECK_THROWS(make("var x = 1;")); // no render()
+}
+
+TEST_CASE("overlay clips fade out over their last moments")
+{
+    std::vector<Shape> shapes(3);
+    shapes[0].opacity = 0.5f;
+    fadeOverlayOut(shapes, 1, 1.0, 3.0); // a second left: untouched
+    CHECK(shapes[1].opacity == 1.0f);
+    fadeOverlayOut(shapes, 1, kOverlayFadeOutSeconds / 2, 3.0);
+    CHECK(shapes[0].opacity == 0.5f); // drawn by another clip
+    CHECK(shapes[1].opacity == Catch::Approx(0.5f));
+    CHECK(shapes[2].opacity == Catch::Approx(0.5f));
+    fadeOverlayOut(shapes, 1, 0.01, 0.4); // too short a clip to fade
+    CHECK(shapes[2].opacity == Catch::Approx(0.5f));
 }
 
 TEST_CASE("the built-in step number, highlight and arrow draw their shapes")

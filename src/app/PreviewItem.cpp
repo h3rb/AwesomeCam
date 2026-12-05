@@ -295,10 +295,12 @@ private:
         const auto start = std::chrono::steady_clock::now();
         for (const auto& inst : instances_) {
             if (seconds < inst.startSeconds || seconds >= inst.endSeconds) continue; // a clip off the playhead
+            const std::size_t first = shapeList_.size();
             if (!inst.plugin->render(inst.id, seconds - inst.startSeconds + inst.inSeconds, shapeList_)) {
                 ++log.pluginFailures;
                 log.pluginError = inst.plugin->lastError();
             }
+            plugins::fadeOverlayOut(shapeList_, first, inst.endSeconds - seconds, inst.endSeconds - inst.startSeconds);
         }
         const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
         if (item->playing_) {
