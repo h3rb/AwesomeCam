@@ -1157,7 +1157,7 @@ ApplicationWindow {
                         enabled: project.duration > 0
                         onClicked: exportOptions.open()
                         ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Render the timeline to a video file, with every clip's sound mixed: %1, %2%3")
+                        ToolTip.text: qsTr("Render the timeline to a video file, with every clip's sound mixed: %1, %2%3 (Ctrl+E)")
                                       .arg(exportShape.currentText).arg(exportFps.currentText)
                                       .arg(exportBlur.checked ? qsTr(", motion blur") : "")
                     }
@@ -1442,7 +1442,7 @@ ApplicationWindow {
                             onClicked: tabs.currentIndex = 0
                         }
                         Button { text: qsTr("Add media…"); onClicked: addDialog.open() }
-                        Button { text: qsTr("Open project…"); onClicked: openDialog.open() }
+                        Button { text: qsTr("Open project…"); onClicked: window.askOpen() }
                     }
                     Label {
                         Layout.alignment: Qt.AlignHCenter
@@ -1576,4 +1576,5 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.New]; onActivated: window.askNew() }
     Shortcut { sequences: [StandardKey.SaveAs, "Ctrl+Shift+S"]; onActivated: saveDialog.open() }
     Shortcut { sequences: ["Ctrl+I"]; onActivated: addDialog.open() }
+    Shortcut { enabled: project.duration > 0 && !exporter.exporting; sequences: ["Ctrl+E"]; onActivated: exportOptions.open() }
 }
