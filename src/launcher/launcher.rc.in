@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <winver.h>
 
+// The app icon, for Explorer and the Start menu (scripts/make-icon.py draws it).
+IDI_ICON1 ICON "@PROJECT_SOURCE_DIR@/src/app/icon/camawesome.ico"
+
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION     @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
  PRODUCTVERSION  @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
