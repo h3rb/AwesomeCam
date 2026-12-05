@@ -174,6 +174,7 @@ private:
         std::int64_t startNs = 0;
         std::int64_t inNs = 0;
         std::int64_t durationNs = 0; // 0: to the end of the file
+        double speed = 1.0;          // how fast the file plays
         // Transitions (core/Transitions.hpp): the one at its start, and how long it shows past its end.
         std::string transitionIn;
         std::int64_t transitionInNs = 0;
@@ -218,6 +219,7 @@ private:
         std::int64_t startNs = 0;
         std::int64_t inNs = 0;
         std::int64_t durationNs = 0;
+        double speed = 1.0;
         core::CursorStyle style;
         std::vector<core::Keyframe> keyframes{}; // the clip's, so the cursor moves with its picture
     };

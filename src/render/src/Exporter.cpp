@@ -56,7 +56,7 @@ struct VideoState {
 // The frame of `clip` to show at timeline time t, or nullptr.
 std::shared_ptr<const media::DecodedFrame> frameAt(const ExportClip& clip, VideoState& s, std::int64_t t)
 {
-    const std::int64_t st = clip.inNs + (t - clip.startNs);
+    const std::int64_t st = clip.sourceNs(t);
     if (!s.decoder) {
         s.decoder = media::VideoDecoder::open(clip.path);
         s.decoder->seek(st);
@@ -244,7 +244,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     std::vector<media::MixClip> mixClips;
     for (std::size_t i : audioClips) {
         const auto& c = clips[i];
-        mixClips.push_back({c.path, c.startNs, c.inNs, c.durationNs, c.volume, c.fadeInNs, c.fadeOutNs, c.denoise});
+        mixClips.push_back({c.path, c.startNs, c.inNs, c.durationNs, c.volume, c.fadeInNs, c.fadeOutNs, c.denoise, c.speed});
     }
     media::AudioMixer mixer(std::move(mixClips), kRate, kChannels);
     mixer.seek(options.fromNs);
@@ -304,7 +304,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             const auto look = core::clipLookAt(c.startNs, c.durationNs, c.transitionIn, c.transitionInNs, c.extendNs, c.transitionOut, t, c.exitType, c.exitNs);
             if (!look) continue;
             Layer l = placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), stage.size(), stage.topLeft());
-            if (!c.keyframes.empty()) applyMotion(l, core::motionAt(c.keyframes, (c.inNs + (t - c.startNs)) / 1000), stage.width() / core::kCanvasWidth);
+            if (!c.keyframes.empty()) applyMotion(l, core::motionAt(c.keyframes, c.sourceNs(t) / 1000), stage.width() / core::kCanvasWidth);
             applyTransition(l, *look, stage.size());
             l.frame = frameAt(c, s, t);
             if (l.frame != nullptr) layers.push_back(std::move(l));
@@ -314,7 +314,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
         for (const auto& [i, path] : clipCursors) {
             const auto& c = clips[i];
             if (t < c.startNs || t >= c.startNs + c.durationNs) continue;
-            const core::Micros rt = (c.inNs + (t - c.startNs)) / 1000;
+            const core::Micros rt = c.sourceNs(t) / 1000;
             Layer placed = placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), QSizeF(core::kCanvasWidth, core::kCanvasHeight));
             if (!c.keyframes.empty()) applyMotion(placed, core::motionAt(c.keyframes, rt), 1.0);
             const QRectF r = placed.rect;
