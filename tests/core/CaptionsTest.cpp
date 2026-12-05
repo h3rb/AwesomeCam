@@ -101,3 +101,17 @@ TEST_CASE("a caption is drawn as wrapped, centred lines on a box", "[core][capti
     appendCaptionShapes(shapes, "  ");
     CHECK(shapes.empty());
 }
+
+TEST_CASE("captions for part of the timeline are cut to it and timed from its start", "[core][captions]")
+{
+    const std::vector<Caption> all = {{0, 1'000'000, "a"}, {2'000'000, 4'000'000, "b"}, {5'000'000, 6'000'000, "c"}};
+    const auto part = captionsInRange(all, 3'000'000, 5'500'000);
+    REQUIRE(part.size() == 2);
+    CHECK(part[0].text == "b");
+    CHECK(part[0].start == 0);
+    CHECK(part[0].end == 1'000'000);
+    CHECK(part[1].start == 2'000'000);
+    CHECK(part[1].end == 2'500'000);
+    CHECK(captionsInRange(all, 0).size() == 3);
+    CHECK(captionsInRange(all, 6'000'000).empty());
+}
