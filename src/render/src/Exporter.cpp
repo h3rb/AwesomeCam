@@ -157,6 +157,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             auto& plugin = loadedPlugins[c.plugin];
             if (!plugin) {
                 if (options.pluginsDir.empty()) throw std::runtime_error("no plugins folder for " + c.plugin);
+                if (c.plugin.find_first_of("/\\.:") != std::string::npos) throw std::runtime_error("not a plugin name: " + c.plugin);
                 plugin = plugins::Plugin::loadFolder(std::filesystem::path(std::u8string(options.pluginsDir.begin(), options.pluginsDir.end())) / c.plugin);
             }
             overlays.push_back({i, plugin.get(), plugin->addInstance(c.paramsJson)});
@@ -278,7 +279,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
                 s.done = true;
                 continue;
             }
-            const auto look = core::clipLookAt(c.startNs, c.durationNs, c.transitionIn, c.transitionInNs, c.extendNs, c.transitionOut, t);
+            const auto look = core::clipLookAt(c.startNs, c.durationNs, c.transitionIn, c.transitionInNs, c.extendNs, c.transitionOut, t, c.exitType, c.exitNs);
             if (!look) continue;
             Layer l = placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), stage.size(), stage.topLeft());
             applyTransition(l, *look, stage.size());

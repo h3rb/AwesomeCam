@@ -166,6 +166,51 @@ Json calloutParams(const Json& a)
     return params;
 }
 
+// The annotations: built-in overlay plugins the annotation commands add, with the params each takes (the
+// plugin's own manifest supplies defaults for the rest). Callouts have their own commands too.
+struct AnnotationKind {
+    const char* plugin;
+    std::vector<std::pair<const char*, const char*>> params; // name, JSON type
+};
+const std::vector<AnnotationKind>& annotationKinds()
+{
+    static const std::vector<AnnotationKind> kinds = {
+        {"callout", {{"text", "string"}, {"x", "number"}, {"y", "number"}, {"targetX", "number"}, {"targetY", "number"},
+                     {"color", "string"}, {"textColor", "string"}, {"size", "number"}}},
+        {"step", {{"number", "string"}, {"x", "number"}, {"y", "number"}, {"size", "number"}, {"color", "string"}, {"textColor", "string"}}},
+        {"highlight", {{"x", "number"}, {"y", "number"}, {"w", "number"}, {"h", "number"}, {"dim", "number"}, {"color", "string"}}},
+        {"arrow", {{"x", "number"}, {"y", "number"}, {"targetX", "number"}, {"targetY", "number"}, {"width", "number"}, {"color", "string"}}},
+    };
+    return kinds;
+}
+
+const AnnotationKind& annotationKind(const std::string& plugin)
+{
+    for (const auto& k : annotationKinds())
+        if (plugin == k.plugin) return k;
+    refuse("no annotation called \"" + plugin + "\" (try step, highlight, arrow or callout)");
+}
+
+// `given` checked against what `kind` takes: unknown names and wrong types are refused, numbers kept in reason.
+Json annotationParams(const AnnotationKind& kind, const Json& given)
+{
+    Json out = Json::object();
+    if (!given.is_object()) return out;
+    for (const auto& [name, value] : given.items()) {
+        const char* type = nullptr;
+        for (const auto& [n, t] : kind.params)
+            if (name == n) type = t;
+        if (type == nullptr) refuse(std::string("a ") + kind.plugin + " has no \"" + name + "\"");
+        const bool number = std::string(type) == "number";
+        if (number ? !value.is_number() : !value.is_string()) refuse(name + " must be a " + type);
+        if (number && (value.get<double>() < -100000 || value.get<double>() > 100000)) refuse(name + " is out of range");
+        if (name == "dim" && (value.get<double>() < 0 || value.get<double>() > 1)) refuse("dim goes from 0 to 1");
+        if ((name == "size" || name == "w" || name == "h" || name == "width") && value.get<double>() <= 0) refuse(name + " must be above 0");
+        out[name] = value;
+    }
+    return out;
+}
+
 // Runs `change` on the project; on success the step's undo puts the whole project back as it was.
 // Snapshots are simple and always right; per-command inverses can replace them if projects grow large.
 template <typename F>
@@ -424,6 +469,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     second.duration = first.end() - at;
                     second.fadeIn = 0;
                     if (second.params.is_object()) second.params.erase("transition"); // it stays at the clip's start
+                    if (first.params.is_object()) first.params.erase("transitionOut"); // and this one at its end
                     first.duration = at - first.start;
                     first.fadeOut = 0;
                     Json out = {{"left", first.id}, {"right", second.id}};
@@ -477,6 +523,50 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 });
             });
 
+    bus.add({"annotation.add",
+             "Add an annotation on an overlay track: a step number (a numbered circle), a highlight (dims all but a rectangle), "
+             "an arrow, or a callout. params are in 1920x1080 canvas pixels; leave any out for the plugin's default",
+             schema(R"({"type":"object","properties":{"kind":{"type":"string","enum":["step","highlight","arrow","callout"]},
+                        "start":{"type":"number","minimum":0},"duration":{"type":"number","minimum":0.001,"default":3},
+                        "track":{"type":"string"},"params":{"type":"object"}},"required":["kind","start"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    const std::string kindName = a["kind"].get<std::string>();
+                    const AnnotationKind& kind = annotationKind(kindName);
+                    Clip c;
+                    c.plugin = kind.plugin;
+                    c.params = annotationParams(kind, a.value("params", Json::object()));
+                    if (c.plugin == "callout" && !c.params.contains("text")) c.params["text"] = "Note";
+                    if (c.plugin == "step" && !c.params.contains("number")) {
+                        // The next number: one more than the step numbers already in the project.
+                        int steps = 0;
+                        for (const auto& t : p.tracks)
+                            for (const auto& other : t.clips) steps += other.plugin == "step" ? 1 : 0;
+                        c.params["number"] = std::to_string(steps + 1);
+                    }
+                    c.start = toMicros(a["start"]);
+                    c.duration = toMicros(a.value("duration", Json(3.0)));
+                    Track& t = a.contains("track") ? trackById(p, a["track"].get<std::string>()) : overlayTrack(p, c.start, c.end());
+                    c.id = newId(p, 'c');
+                    Json out = clipJson(c);
+                    out["track"] = t.id;
+                    place(t, std::move(c));
+                    return out;
+                });
+            });
+
+    bus.add({"annotation.set", "Change an annotation's params (any step number, highlight, arrow or callout); the rest stay as they are",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},"params":{"type":"object"}},
+                        "required":["clip","params"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
+                    if (c.plugin.empty() || c.plugin == "zoom" || c.plugin == "caption") refuse(c.id + " is not an annotation");
+                    c.params.update(annotationParams(annotationKind(c.plugin), a["params"]));
+                    return clipJson(c);
+                });
+            });
+
     bus.add({"clip.set-audio", "Change a clip's volume (1 as recorded, 0 silent, up to 4) or its fade in and fade out (seconds)",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"volume":{"type":"number","minimum":0,"maximum":4},
                         "fadeIn":{"type":"number","minimum":0},"fadeOut":{"type":"number","minimum":0}},
@@ -516,7 +606,8 @@ void addTimelineCommands(CommandBus& bus, Project& p)
     bus.add({"clip.set-transition", "Set the transition at a video clip's start: from the clip before it when they touch, else from what is below (none removes it)",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},
                         "type":{"enum":["none","dissolve","fade","slide","push","zoom"]},
-                        "duration":{"type":"number","minimum":0.1,"maximum":5,"default":0.5}},
+                        "duration":{"type":"number","minimum":0.1,"maximum":5,"default":0.5},
+                        "at":{"enum":["start","end"],"default":"start"}},
                         "required":["clip","type"],"additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {
@@ -525,12 +616,13 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     if (ref.track->kind != "video" || !c.plugin.empty()) refuse(c.id + " is not a video clip: only video clips have transitions");
                     if (!c.params.is_object()) c.params = Json::object();
                     const std::string type = a["type"].get<std::string>();
+                    const char* key = a.value("at", std::string("start")) == "end" ? "transitionOut" : "transition";
                     if (type == "none") {
-                        c.params.erase("transition");
+                        c.params.erase(key);
                     } else {
                         const double seconds = a.value("duration", 0.5);
                         if (toMicros(Json(seconds)) > c.duration) refuse("the transition is longer than " + c.id);
-                        c.params["transition"] = {{"type", type}, {"duration", seconds}};
+                        c.params[key] = {{"type", type}, {"duration", seconds}};
                     }
                     return clipJson(c);
                 });

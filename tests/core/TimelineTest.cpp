@@ -348,3 +348,49 @@ TEST_CASE("a recording's cursor settings are saved in its clip and kept by a spl
     const auto callout = bus.execute("callout.add", {{"start", 1.0}})["id"].get<std::string>();
     CHECK(failure(bus, "clip.set-cursor", {{"clip", callout}, {"show", false}}).find("no cursor") != std::string::npos);
 }
+
+namespace {
+Json paramsOf(const Project& p, const Json& id)
+{
+    for (const auto& t : p.tracks)
+        for (const auto& c : t.clips)
+            if (c.id == id.get<std::string>()) return c.params;
+    return {};
+}
+} // namespace
+
+TEST_CASE("annotations: step numbers count up, params are checked against the kind", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 10.0}})["id"].get<std::string>();
+    const auto video = bus.execute("track.add", {{"name", "Screen"}})["id"].get<std::string>();
+    bus.execute("clip.add", {{"track", video}, {"media", m}, {"start", 0.0}});
+
+    const Json one = bus.execute("annotation.add", {{"kind", "step"}, {"start", 1.0}, {"params", {{"x", 200.0}, {"y", 150.0}}}});
+    const Json two = bus.execute("annotation.add", {{"kind", "step"}, {"start", 4.0}});
+    CHECK(one["plugin"] == "step");
+    CHECK(one["params"]["number"] == "1");
+    CHECK(two["params"]["number"] == "2");
+    CHECK(p.tracks[1].kind == "overlay");
+    CHECK(p.tracks[1].clips[0].duration == 3'000'000);
+
+    const Json h = bus.execute("annotation.add", {{"kind", "highlight"}, {"start", 0.0}, {"duration", 2.0},
+                                                  {"params", {{"x", 100.0}, {"y", 100.0}, {"w", 400.0}, {"h", 300.0}, {"dim", 0.7}}}});
+    CHECK(h["track"] != one["track"]); // overlaps the first step in time, so it stacks on a new overlay track
+    bus.execute("annotation.set", {{"clip", h["id"]}, {"params", {{"w", 500.0}}}});
+    CHECK(paramsOf(p, h["id"])["w"] == 500.0);
+    CHECK(paramsOf(p, h["id"])["h"] == 300.0);
+
+    // Callouts take annotation.set too.
+    const Json c = bus.execute("annotation.add", {{"kind", "callout"}, {"start", 8.0}});
+    CHECK(c["params"]["text"] == "Note");
+    bus.execute("annotation.set", {{"clip", c["id"]}, {"params", {{"text", "Here"}}}});
+    CHECK(paramsOf(p, c["id"])["text"] == "Here");
+
+    CHECK(failure(bus, "annotation.add", {{"kind", "arrow"}, {"start", 0.0}, {"params", {{"text", "x"}}}}).find("no \"text\"") != std::string::npos);
+    CHECK(failure(bus, "annotation.add", {{"kind", "highlight"}, {"start", 0.0}, {"params", {{"dim", 2.0}}}}).find("0 to 1") != std::string::npos);
+    CHECK(failure(bus, "annotation.set", {{"clip", one["id"]}, {"params", {{"x", "left"}}}}).find("must be a number") != std::string::npos);
+    CHECK(failure(bus, "annotation.set", {{"clip", p.tracks[0].clips[0].id}, {"params", Json::object()}}).find("not an annotation") != std::string::npos);
+}

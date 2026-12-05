@@ -111,14 +111,16 @@ ApplicationWindow {
             exporter.startUrl(selectedFile, shape.width, shape.height, parseInt(exportFps.currentText), exportCaptions.currentValue, shape.framing)
         }
     }
-    // The selected clip when it is a callout ({id, plugin, params, start, in, duration}), else null.
-    readonly property var selectedCallout: {
+    // The selected clip when it is an annotation: a callout, step number, highlight or arrow
+    // ({id, plugin, params, start, in, duration}), else null.
+    readonly property var selectedAnnotation: {
         const id = timeline.selectedClip
         if (id === "") return null
         for (const o of project.overlays)
             if (o.id === id) return o
         return null
     }
+    readonly property var selectedCallout: selectedAnnotation !== null && selectedAnnotation.plugin === "callout" ? selectedAnnotation : null
     // The selected clip when it is a zoom ({id, start, duration, scale, x, y, ease}), else null.
     readonly property var selectedZoom: {
         const id = timeline.selectedClip
@@ -158,8 +160,8 @@ ApplicationWindow {
             if (c.id === id) return c
         return null
     }
-    function setTransition(type, seconds) {
-        const r = project.run("clip.set-transition", { clip: window.selectedVideo.id, type: type, duration: seconds })
+    function setTransition(type, seconds, at) {
+        const r = project.run("clip.set-transition", { clip: window.selectedVideo.id, type: type, duration: seconds, at: at || "start" })
         return r !== undefined && r !== null
     }
     function addZoom() {
@@ -182,10 +184,15 @@ ApplicationWindow {
         return r !== undefined && r !== null
     }
     // A callout selected while the playhead is outside it: show it (after its pop-in) so it can be placed.
-    onSelectedCalloutChanged: {
-        const c = selectedCallout
+    onSelectedAnnotationChanged: {
+        const c = selectedAnnotation
         if (c !== null && (preview.position < c.start || preview.position >= c.start + c.duration))
             preview.seek(c.start + Math.min(1, c.duration / 2))
+    }
+    // Adds a step number, highlight or arrow at the playhead, 3 s long, and selects it so its handles show.
+    function addAnnotation(kind) {
+        const r = project.run("annotation.add", { kind: kind, start: preview.position, duration: 3 })
+        if (r !== undefined && r !== null) timeline.selectedClip = r.id
     }
     function addCallout() {
         const r = project.run("callout.add", { start: preview.position, duration: 3, text: qsTr("Note") })
@@ -405,6 +412,21 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Add a callout at the playhead, 3 s long, on the Callouts track (C)")
                     }
                     ToolButton {
+                        id: annotateButton
+                        text: qsTr("Annotate \u25BE")
+                        enabled: project.tracks.length > 0
+                        onClicked: annotateMenu.open()
+                        ToolTip.visible: hovered && !annotateMenu.visible
+                        ToolTip.text: qsTr("Add a step number, highlight or arrow at the playhead, 3 s long")
+                        Menu {
+                            id: annotateMenu
+                            y: parent.height
+                            MenuItem { text: qsTr("Step number (N)"); onTriggered: window.addAnnotation("step") }
+                            MenuItem { text: qsTr("Highlight (H)"); onTriggered: window.addAnnotation("highlight") }
+                            MenuItem { text: qsTr("Arrow (A)"); onTriggered: window.addAnnotation("arrow") }
+                        }
+                    }
+                    ToolButton {
                         text: qsTr("Zoom")
                         enabled: project.tracks.length > 0
                         onClicked: window.addZoom()
@@ -477,6 +499,22 @@ ApplicationWindow {
                                 project.run("caption.set", { clip: window.selectedCaption.id, text: text })
                         }
                     }
+                    // The selected step number's label: usually a number, a letter works too. One undo step per edit.
+                    TextField {
+                        id: stepText
+                        objectName: "stepText"
+                        visible: window.selectedAnnotation !== null && window.selectedAnnotation.plugin === "step"
+                        Layout.preferredWidth: 60
+                        placeholderText: qsTr("Step")
+                        selectByMouse: true
+                        maximumLength: 4
+                        text: visible ? (window.selectedAnnotation.params.number || "") : ""
+                        onEditingFinished: {
+                            const a = window.selectedAnnotation
+                            if (a !== null && a.plugin === "step" && text !== "" && text !== (a.params.number || ""))
+                                project.run("annotation.set", { clip: a.id, params: { number: text } })
+                        }
+                    }
                     TextField {
                         id: calloutText
                         visible: window.selectedCallout !== null
@@ -490,49 +528,60 @@ ApplicationWindow {
                                 project.run("callout.set", { clip: window.selectedCallout.id, text: text })
                         }
                     }
-                    // The selected video clip's transition in: from the clip before it when they touch. One undo step per change.
+                    // The selected video clip's transitions, in (from the clip before it when they touch, else from what
+                    // is below) and out (to what is below, unless the next clip comes in). One undo step per change.
                     RowLayout {
                         visible: window.selectedVideo !== null
                         spacing: 4
-                        Label { text: qsTr("Transition") }
-                        ComboBox {
-                            id: transitionType
-                            objectName: "transitionType"
-                            textRole: "text"
-                            valueRole: "value"
-                            Layout.preferredWidth: 150
-                            model: [
-                                { text: qsTr("None"), value: "none" },
-                                { text: qsTr("Dissolve"), value: "dissolve" },
-                                { text: qsTr("Fade through black"), value: "fade" },
-                                { text: qsTr("Slide in"), value: "slide" },
-                                { text: qsTr("Push"), value: "push" },
-                                { text: qsTr("Zoom"), value: "zoom" }
-                            ]
-                            readonly property string current: window.selectedVideo !== null && window.selectedVideo.transition !== undefined
-                                                              ? window.selectedVideo.transition : "none"
-                            currentIndex: indexOfValue(current)
-                            onActivated: if (currentValue !== current && !window.setTransition(currentValue, transitionLength.value / 10))
-                                             currentIndex = Qt.binding(() => indexOfValue(current))
-                            ToolTip.visible: hovered
-                            ToolTip.text: qsTr("How the selected clip comes in: from the clip before it when they touch, else from what is below it")
-                        }
-                        SpinBox {
-                            id: transitionLength
-                            objectName: "transitionLength"
-                            visible: transitionType.current !== "none"
-                            readonly property real current: window.selectedVideo !== null && window.selectedVideo.transitionDuration !== undefined
-                                                            ? window.selectedVideo.transitionDuration : 0.5
-                            // Tenths of a second.
-                            from: 1
-                            to: 50
-                            editable: true
-                            Layout.preferredWidth: 96
-                            value: Math.round(current * 10)
-                            textFromValue: (v, locale) => Number(v / 10).toLocaleString(locale, "f", 1) + " s"
-                            valueFromText: (text, locale) => Math.round(Number.fromLocaleString(locale, text.replace(/\s*s$/, "")) * 10)
-                            onValueModified: if (!window.setTransition(transitionType.current, value / 10))
-                                                 value = Qt.binding(() => Math.round(transitionLength.current * 10))
+                        Repeater {
+                            model: [{ at: "start", label: qsTr("In"), type: "transition", length: "transitionDuration" },
+                                    { at: "end", label: qsTr("Out"), type: "outSetting", length: "outSettingDuration" }]
+                            delegate: RowLayout {
+                                id: transitionRow
+                                required property var modelData
+                                spacing: 4
+                                Label { text: transitionRow.modelData.label }
+                                ComboBox {
+                                    id: transitionType
+                                    objectName: "transitionType_" + transitionRow.modelData.at
+                                    textRole: "text"
+                                    valueRole: "value"
+                                    Layout.preferredWidth: 150
+                                    model: [
+                                        { text: qsTr("None"), value: "none" },
+                                        { text: qsTr("Dissolve"), value: "dissolve" },
+                                        { text: qsTr("Fade through black"), value: "fade" },
+                                        { text: qsTr("Slide"), value: "slide" },
+                                        { text: qsTr("Push"), value: "push" },
+                                        { text: qsTr("Zoom"), value: "zoom" }
+                                    ]
+                                    readonly property string current: window.selectedVideo !== null && window.selectedVideo[transitionRow.modelData.type] !== undefined
+                                                                      ? window.selectedVideo[transitionRow.modelData.type] : "none"
+                                    currentIndex: indexOfValue(current)
+                                    onActivated: if (currentValue !== current && !window.setTransition(currentValue, transitionLength.value / 10, transitionRow.modelData.at))
+                                                     currentIndex = Qt.binding(() => indexOfValue(current))
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: transitionRow.modelData.at === "start"
+                                                  ? qsTr("How the clip comes in: from the clip before it when they touch, else from what is below it")
+                                                  : qsTr("How the clip goes out to what is below it (black on the first track), unless the next clip has a transition in")
+                                }
+                                SpinBox {
+                                    id: transitionLength
+                                    visible: transitionType.current !== "none"
+                                    readonly property real current: window.selectedVideo !== null && window.selectedVideo[transitionRow.modelData.length] !== undefined
+                                                                    ? window.selectedVideo[transitionRow.modelData.length] : 0.5
+                                    // Tenths of a second.
+                                    from: 1
+                                    to: 50
+                                    editable: true
+                                    Layout.preferredWidth: 96
+                                    value: Math.round(current * 10)
+                                    textFromValue: (v, locale) => Number(v / 10).toLocaleString(locale, "f", 1) + " s"
+                                    valueFromText: (text, locale) => Math.round(Number.fromLocaleString(locale, text.replace(/\s*s$/, "")) * 10)
+                                    onValueModified: if (!window.setTransition(transitionType.current, value / 10, transitionRow.modelData.at))
+                                                         value = Qt.binding(() => Math.round(transitionLength.current * 10))
+                                }
+                            }
                         }
                     }
                     // The selected clip's sound: each release of the slider and each fade change is one undo step.
@@ -671,6 +720,7 @@ ApplicationWindow {
                     ComboBox {
                         id: exportCaptions
                         visible: !exporter.exporting
+                        Layout.preferredWidth: 190
                         textRole: "text"
                         valueRole: "value"
                         model: [
@@ -748,7 +798,15 @@ ApplicationWindow {
                 Item {
                     id: calloutEditor
                     objectName: "calloutEditor"
-                    readonly property var callout: window.selectedCallout
+                    readonly property var callout: window.selectedAnnotation
+                    readonly property string kind: callout !== null ? callout.plugin : ""
+                    // Each plugin's own defaults (plugins/<name>/manifest.json) for the params a clip leaves out.
+                    readonly property var defaults: ({
+                        callout: { x: 760, y: 300, targetX: 960, targetY: 540 },
+                        step: { x: 960, y: 540 },
+                        highlight: { x: 660, y: 340, w: 600, h: 400 },
+                        arrow: { x: 700, y: 300, targetX: 960, targetY: 540 }
+                    })
                     readonly property real canvasWidth: Math.min(preview.width, preview.height * 16 / 9)
                     readonly property real k: canvasWidth / 1920
                     visible: callout !== null
@@ -756,18 +814,31 @@ ApplicationWindow {
                     y: (preview.height - canvasWidth * 9 / 16) / 2
                     width: canvasWidth
                     height: canvasWidth * 9 / 16
-                    // The plugin's defaults (plugins/callout/manifest.json) for params a callout leaves out.
-                    function param(name, fallback) {
+                    function param(name) {
                         const v = callout !== null ? callout.params[name] : undefined
-                        return v === undefined ? fallback : v
+                        if (v !== undefined) return v
+                        const d = defaults[kind]
+                        return d !== undefined && d[name] !== undefined ? d[name] : 0
+                    }
+                    // Where `item` was dropped, in canvas pixels.
+                    function dropped(item) {
+                        return { x: Math.round(Math.max(0, Math.min(1920, (item.x + item.width / 2) / k))),
+                                 y: Math.round(Math.max(0, Math.min(1080, (item.y + item.height / 2) / k))) }
                     }
                     function place(xName, yName, item) {
-                        const cx = Math.round(Math.max(0, Math.min(1920, (item.x + item.width / 2) / k)))
-                        const cy = Math.round(Math.max(0, Math.min(1080, (item.y + item.height / 2) / k)))
-                        const params = { clip: callout.id }
-                        params[xName] = cx
-                        params[yName] = cy
-                        Qt.callLater(() => project.run("callout.set", params))
+                        const at = dropped(item)
+                        const params = {}
+                        params[xName] = at.x
+                        params[yName] = at.y
+                        const id = callout.id
+                        Qt.callLater(() => project.run("annotation.set", { clip: id, params: params }))
+                    }
+                    // The highlight's corner: its size, never below 20 px.
+                    function resize(item) {
+                        const at = dropped(item)
+                        const id = callout.id
+                        const params = { w: Math.max(20, at.x - param("x")), h: Math.max(20, at.y - param("y")) }
+                        Qt.callLater(() => project.run("annotation.set", { clip: id, params: params }))
                     }
 
                     component Handle: Rectangle {
@@ -801,6 +872,7 @@ ApplicationWindow {
                     // A line from the box to the tip while either is dragged.
                     Canvas {
                         id: guide
+                        visible: tipHandle.visible
                         anchors.fill: parent
                         onPaint: {
                             const ctx = getContext("2d")
@@ -827,8 +899,8 @@ ApplicationWindow {
                     Handle {
                         id: boxHandle
                         objectName: "calloutBoxHandle"
-                        canvasX: calloutEditor.param("x", 760)
-                        canvasY: calloutEditor.param("y", 300)
+                        canvasX: calloutEditor.param("x")
+                        canvasY: calloutEditor.param("y")
                         onDropped: calloutEditor.place("x", "y", boxHandle)
                     }
                     Handle {
@@ -837,9 +909,21 @@ ApplicationWindow {
                         width: 14
                         height: 14
                         radius: 7
-                        canvasX: calloutEditor.param("targetX", 960)
-                        canvasY: calloutEditor.param("targetY", 540)
+                        visible: calloutEditor.kind === "callout" || calloutEditor.kind === "arrow"
+                        canvasX: calloutEditor.param("targetX")
+                        canvasY: calloutEditor.param("targetY")
                         onDropped: calloutEditor.place("targetX", "targetY", tipHandle)
+                    }
+                    Handle {
+                        id: cornerHandle
+                        objectName: "highlightCornerHandle"
+                        width: 14
+                        height: 14
+                        radius: 3
+                        visible: calloutEditor.kind === "highlight"
+                        canvasX: calloutEditor.param("x") + calloutEditor.param("w")
+                        canvasY: calloutEditor.param("y") + calloutEditor.param("h")
+                        onDropped: calloutEditor.resize(cornerHandle)
                     }
                 }
 
@@ -979,9 +1063,12 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Right"; onActivated: preview.stepFrames(1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Left"; onActivated: preview.stepFrames(-1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "S"; onActivated: window.splitClips() }
-    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus; sequence: "C"; onActivated: window.addCallout() }
-    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus; sequence: "Z"; onActivated: window.addZoom() }
-    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus; sequence: "T"; onActivated: window.addCaption() }
+    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "C"; onActivated: window.addCallout() }
+    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "N"; onActivated: window.addAnnotation("step") }
+    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "H"; onActivated: window.addAnnotation("highlight") }
+    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "A"; onActivated: window.addAnnotation("arrow") }
+    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "Z"; onActivated: window.addZoom() }
+    Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "T"; onActivated: window.addCaption() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.Delete, "Backspace"]; onActivated: window.deleteSelected() }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Escape"; onActivated: timeline.selectedClip = "" }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.ZoomIn, "Ctrl+=", "="]; onActivated: timeline.zoomIn() }
