@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # render: the GPU compositor (Qt RHI: Direct3D 11/12 on Windows, Vulkan or OpenGL on Linux). Shared by the
 # editor's preview and, later, the headless render worker.
-qt_add_library(camawesome_render STATIC src/Compositor.cpp src/ShapeRenderer.cpp)
+qt_add_library(camawesome_render STATIC src/Accumulator.cpp src/Compositor.cpp src/ShapeRenderer.cpp)
 add_library(CamAwesome::render ALIAS camawesome_render)
 
 target_include_directories(camawesome_render PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
@@ -13,7 +13,7 @@ camawesome_set_warnings(camawesome_render)
 # GLSL compiled at build time to SPIR-V, HLSL, MSL and GLSL variants packed in .qsb files.
 qt_add_shaders(camawesome_render "camawesome_render_shaders"
     PREFIX "/camawesome/render"
-    FILES shaders/layer.vert shaders/layer.frag shaders/shape.vert shaders/shape.frag shaders/text.vert shaders/text.frag)
+    FILES shaders/blit.vert shaders/blit.frag shaders/layer.vert shaders/layer.frag shaders/shape.vert shaders/shape.frag shaders/text.vert shaders/text.frag)
 
 # Export: the compositor on a headless device, feeding the hardware encoder (Windows only so far).
 target_sources(camawesome_render PRIVATE src/Exporter.cpp)
