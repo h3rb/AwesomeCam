@@ -61,6 +61,9 @@ public:
     static std::vector<render::ExportClip> clipsOf(const core::Project& project);
     // The built-in plugins next to the executable (callout/ ...).
     static QString pluginsDir();
+    // The user's own plugins (plugins.install copies them here): plugins/ in the app's data folder, or in the
+    // portable data folder.
+    static QString userPluginsDir();
 
 signals:
     void projectChanged();

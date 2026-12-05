@@ -72,6 +72,7 @@ Tests: `tests/core/CommandBusTest.cpp`.
 | `callout.add` | `start`, `duration` (3), `text` ("Note"), `x`, `y`, `targetX`, `targetY` (canvas pixels, 1920×1080), `color`, `textColor`, `size`, `track` (optional) | the clip, plus `track` |
 | `callout.set` | `clip`, then any of the `callout.add` params except `start`, `duration`, `track` | the clip |
 | `annotation.add` | `kind` (`step`, `highlight`, `arrow` or `callout`), `start`, `duration` (3), `track` (optional), `params` (see below) | the clip, plus `track` |
+| `overlay.add` | `plugin` (a plain name: letters, digits, `-`, `_`), `start`, `duration` (3), `track` (optional), `params` (passed to the plugin as they are) | the clip, plus `track`. Any plugin: a built-in one or one added with `plugins.install` |
 | `annotation.set` | `clip`, `params`: the ones to change; the rest stay | the clip |
 | `zoom.add` | `start`, `duration` (3), `scale` (2, 1 to 8), `x`, `y` (960, 540: the point zoomed on, canvas units), `ease` (0.4 s) | the clip, plus `track` |
 | `zoom.set` | `clip`, then any of `scale`, `x`, `y`, `ease` | the clip |
@@ -151,6 +152,8 @@ The saved form is `Project::toJson()` (`"format": "camawesome-project/0"`). `Pro
 | `export.start` | `path` (.mp4 or .mkv), `width` (1920), `height` (1080), `fps` (60), `codec` (`h264` or `hevc`), `audio` (true), `from`, `to` (seconds), `captions` (`burn`, `file`, `both` or `none`; default `burn`), `framing` (`fit` or `fill`, for a size that is not 16:9), `focusX`, `focusY` (0 to 1, what `fill` keeps in view; 0.5) | `{exporting: true, path, frames, captionsFile?}`: returns at once; refused while an export runs. With `file` or `both`, the captions in the exported range go to a .srt next to the video, timed from the start of the export |
 | `export.status` | none | `{exporting, frames, totalFrames, progress, lastFile, message}` |
 | `export.cancel` | none | null: stops at the next frame, keeping what was written |
+| `plugins.list` | none | `[{name, title, description, builtin}]`: the built-in plugins next to the executable, then the user's own |
+| `plugins.install` | `folder` (holding `manifest.json` and `main.js`) | `{name, title, folder}`: loads it once in the sandbox to check it, then copies those two files to `plugins/<folder name>` in the app's data folder. A built-in name is refused. The preview and the export look for a plugin next to the executable first, then there. In the app: Plugins ▾ on the toolbar |
 
 ## Preview commands
 

@@ -55,6 +55,7 @@ struct ExportOptions {
     std::int64_t fromNs = 0;    // the part of the timeline to export
     std::int64_t toNs = -1;     // -1: to the end of the last clip
     std::string pluginsDir;     // folder holding the built-in plugins (callout/ ...); needed for plugin clips
+    std::string userPluginsDir; // the user's own plugins (plugins.install), used for names the built-ins lack
     bool burnCaptions = true;   // draw caption clips into the picture
     std::vector<core::ZoomRegion> zooms; // the zoom track (core::zoomRegions): what part of the picture is shown
     // A frame that is not 16:9 (1080 x 1920 for phones, 1080 x 1080 for feeds): false shows the whole picture
