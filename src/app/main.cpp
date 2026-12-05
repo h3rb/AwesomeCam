@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "CrashReports.hpp"
 #include "GlobalShortcut.hpp"
 #include "PortableMode.hpp"
 #include "PreviewBench.hpp"
@@ -49,6 +50,8 @@ int main(int argc, char* argv[])
         QString::fromUtf8(info.version.data(), static_cast<qsizetype>(info.version.size())));
     // Before any QSettings or QML engine exists: both read the locations it sets.
     const bool portable = !camawesome::app::enablePortableMode().isEmpty();
+    // After the name and portable mode, which choose the folder; before anything that could crash.
+    camawesome::app::CrashReports::install();
 
     // Fusion follows the palette set in Main.qml on every platform; the native styles ignore parts of it.
     QQuickStyle::setStyle(QStringLiteral("Fusion"));
@@ -127,7 +130,11 @@ int main(int argc, char* argv[])
     parser.addOption(journalCrashOption);
     parser.addOption(journalRecoverOption);
     parser.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Video files, one per track."));
+    const QCommandLineOption crashTestOption(QStringLiteral("crash-test"),
+                                             QStringLiteral("Smoke test: crash at once, so a crash report is written to the crashes folder."));
+    parser.addOption(crashTestOption);
     parser.process(app);
+    if (parser.isSet(crashTestOption)) camawesome::app::CrashReports::crashForTest();
 
     if (parser.isSet(exportOption)) {
         // Headless: build the timeline, render it on this thread, print progress, exit.
@@ -173,9 +180,11 @@ int main(int argc, char* argv[])
     }
 
     const QStringList size = parser.value(sizeOption).split(QLatin1Char('x'));
+    camawesome::app::CrashReports crashReports; // outlives the engine that refers to it
     QQmlApplicationEngine engine;
     engine.rootContext()->setContextProperty(QStringLiteral("appVersion"), QGuiApplication::applicationVersion());
     engine.rootContext()->setContextProperty(QStringLiteral("portableMode"), portable);
+    engine.rootContext()->setContextProperty(QStringLiteral("crashReports"), &crashReports);
     engine.rootContext()->setContextProperty(QStringLiteral("qtVersion"), QString::fromLatin1(qVersion()));
     {
         // The license and notices built in (qrc:/notices), by path, for the About dialog.
