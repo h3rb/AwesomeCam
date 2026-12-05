@@ -440,6 +440,63 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 });
             });
 
+    bus.add({"timeline.cut",
+             "Cut a stretch of time out of the whole timeline and close the gap: on every track (video, sound, callouts, "
+             "zooms, captions) what lies between from and to is removed and everything after moves earlier. Cutting "
+             "out a caption's time is how to edit by transcript",
+             schema(R"({"type":"object","properties":{"from":{"type":"number","minimum":0},"to":{"type":"number","minimum":0}},
+                        "required":["from","to"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    const Micros from = toMicros(a["from"]);
+                    const Micros to = toMicros(a["to"]);
+                    if (to - from < kMinClip) refuse("to must be after from");
+                    const Micros gap = to - from;
+                    int cut = 0;
+                    for (auto& track : p.tracks) {
+                        std::vector<Clip> kept;
+                        for (Clip& c : track.clips) {
+                            if (c.end() <= from) {
+                                kept.push_back(std::move(c));
+                                continue;
+                            }
+                            if (c.start >= to) {
+                                c.start -= gap;
+                                kept.push_back(std::move(c));
+                                continue;
+                            }
+                            ++cut;
+                            const bool hasLeft = from - c.start >= kMinClip;
+                            const bool hasRight = c.end() - to >= kMinClip;
+                            if (hasRight) {
+                                Clip right = c;
+                                if (hasLeft) right.id = newId(p, 'c');
+                                right.in = c.in + (to - c.start);
+                                right.start = from;
+                                right.duration = c.end() - to;
+                                right.fadeIn = 0;
+                                if (right.params.is_object()) right.params.erase("transition");
+                                if (hasLeft) {
+                                    Clip left = std::move(c);
+                                    left.duration = from - left.start;
+                                    left.fadeOut = 0;
+                                    if (left.params.is_object()) left.params.erase("transitionOut");
+                                    kept.push_back(std::move(left));
+                                }
+                                kept.push_back(std::move(right));
+                            } else if (hasLeft) {
+                                c.duration = from - c.start;
+                                c.fadeOut = 0;
+                                if (c.params.is_object()) c.params.erase("transitionOut");
+                                kept.push_back(std::move(c));
+                            }
+                        }
+                        track.clips = std::move(kept);
+                    }
+                    return Json{{"removed", toSeconds(gap)}, {"clipsCut", cut}};
+                });
+            });
+
     bus.add({"callout.add", "Add a callout (a speech bubble with an arrow) on an overlay track",
              schema((std::string(R"({"type":"object","properties":{"start":{"type":"number","minimum":0},
                         "duration":{"type":"number","minimum":0.001,"default":3},"track":{"type":"string"},)") +
