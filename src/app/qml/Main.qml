@@ -176,7 +176,11 @@ ApplicationWindow {
         Overlay.modal: Rectangle { color: "#99000000" }
         standardButtons: Dialog.Ok | Dialog.Cancel
         Component.onCompleted: standardButton(Dialog.Ok).text = qsTr("Choose file…")
-        onAccepted: exportDialog.open()
+        onAccepted: {
+            exporter.fromSeconds = exportRange.checked ? Math.max(window.rangeIn, 0) : 0
+            exporter.toSeconds = exportRange.checked && window.rangeOut >= 0 ? window.rangeOut : -1
+            exportDialog.open()
+        }
 
         Settings {
             category: "export"
@@ -248,6 +252,19 @@ ApplicationWindow {
                     { text: qsTr("Left out"), value: "none" }
                 ]
             }
+
+            Label { text: qsTr("Part") }
+            CheckBox {
+                id: exportRange
+                objectName: "exportRange"
+                enabled: window.hasRange
+                checked: window.hasRange
+                text: window.hasRange ? qsTr("Only the marked part, %1 to %2").arg(window.timecode(Math.max(window.rangeIn, 0)))
+                                                .arg(window.timecode(window.rangeOut >= 0 ? window.rangeOut : project.duration))
+                                      : qsTr("Whole timeline (mark a part with I and O)")
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("I marks where the part starts and O where it ends, at the playhead; Alt+X clears them")
+            }
         }
     }
     FileDialog {
@@ -310,6 +327,18 @@ ApplicationWindow {
         for (const c of project.clips)
             if (c.id === id) return c
         return null
+    }
+    // The marked part of the timeline (I and O), in seconds; -1: not set. Export can render just that part.
+    property real rangeIn: -1
+    property real rangeOut: -1
+    readonly property bool hasRange: (rangeIn >= 0 || rangeOut >= 0) && (rangeOut < 0 || rangeOut > Math.max(rangeIn, 0))
+    function markIn() {
+        rangeIn = preview.position
+        if (rangeOut >= 0 && rangeOut <= rangeIn) rangeOut = -1
+    }
+    function markOut() {
+        rangeOut = preview.position
+        if (rangeIn >= rangeOut) rangeIn = -1
     }
     // The motion keyframes give at `t` seconds into the clip's file: eased between keyframes, held outside
     // (as core::motionAt does).
@@ -1656,6 +1685,8 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 project: project
                 position: preview.position
+                rangeIn: window.rangeIn
+                rangeOut: window.rangeOut
                 onSeekRequested: seconds => preview.seek(seconds)
             }
 
@@ -1718,6 +1749,9 @@ ApplicationWindow {
 
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Space"; onActivated: preview.playing ? preview.pause() : preview.play() }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "M"; onActivated: preview.muted = !preview.muted }
+    Shortcut { enabled: tabs.currentIndex === 1; sequence: "I"; onActivated: window.markIn() }
+    Shortcut { enabled: tabs.currentIndex === 1; sequence: "O"; onActivated: window.markOut() }
+    Shortcut { enabled: tabs.currentIndex === 1; sequence: "Alt+X"; onActivated: { window.rangeIn = -1; window.rangeOut = -1 } }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Right"; onActivated: preview.stepFrames(1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Left"; onActivated: preview.stepFrames(-1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Home"; onActivated: preview.seek(0) }
