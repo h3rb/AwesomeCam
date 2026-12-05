@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Entergalactic LC
 # SPDX-License-Identifier: GPL-3.0-or-later
 # media: encoders, muxing and decoding (FFmpeg, LGPL shared build). Qt-free.
-add_library(camawesome_media STATIC src/AudioSync.cpp src/AudioMixer.cpp src/FileAudioOutput.cpp src/FrameSource.cpp)
+add_library(camawesome_media STATIC src/AudioSync.cpp src/AudioMixer.cpp src/Denoiser.cpp src/FileAudioOutput.cpp src/FrameSource.cpp)
 add_library(CamAwesome::media ALIAS camawesome_media)
 
 target_include_directories(camawesome_media PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")

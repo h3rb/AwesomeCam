@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "camawesome/media/AudioMixer.hpp"
 
+#include "camawesome/media/Denoiser.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <exception>
@@ -16,9 +18,14 @@ struct AudioMixer::Source {
     std::unique_ptr<AudioReader> reader;
     std::int64_t next = -1; // the timeline sample the reader gives next; -1: it has to seek
     bool failed = false;    // the file could not be opened, or has no sound
+    std::vector<float> noise; // the clip's noise profile, measured once
+    std::unique_ptr<Denoiser> denoiser;
 };
 
 namespace {
+
+// How much of a clip the noise profile is measured from: enough to find its pauses.
+constexpr double kProfileSeconds = 10.0;
 
 std::int64_t toSamples(std::int64_t ns, int rate)
 {
@@ -61,6 +68,32 @@ void AudioMixer::open(Source& s)
     }
     if (s.failed) s.reader.reset();
     s.next = -1;
+    if (s.reader && s.clip.denoise > 0 && !s.denoiser) {
+        if (s.noise.empty()) {
+            const std::int64_t frames = std::min(s.end - s.start, static_cast<std::int64_t>(kProfileSeconds * rate_));
+            std::vector<float> sample(static_cast<std::size_t>(frames) * static_cast<std::size_t>(channels_));
+            s.reader->seek(s.clip.inNs);
+            s.reader->read(sample.data(), static_cast<int>(frames));
+            s.noise = Denoiser::profile(sample.data(), static_cast<std::size_t>(frames), channels_);
+        }
+        if (!s.noise.empty()) s.denoiser = std::make_unique<Denoiser>(channels_, s.noise, s.clip.denoise);
+    }
+}
+
+void AudioMixer::seekSource(Source& s, std::int64_t a)
+{
+    const std::int64_t at = s.clip.inNs + (a - s.start) * 1'000'000'000 / rate_;
+    if (!s.denoiser) {
+        s.reader->seek(at);
+        return;
+    }
+    // The denoiser's output is late by kLatency, so the reader runs that far ahead: prime it with the
+    // sound from `at` on, and what it gives next starts at `at`.
+    std::vector<float> lead(static_cast<std::size_t>(Denoiser::kLatency) * static_cast<std::size_t>(channels_));
+    s.reader->seek(at);
+    s.reader->read(lead.data(), Denoiser::kLatency);
+    s.denoiser->reset();
+    s.denoiser->prime(lead.data(), static_cast<std::size_t>(Denoiser::kLatency));
 }
 
 void AudioMixer::seek(std::int64_t ns)
@@ -84,14 +117,18 @@ void AudioMixer::mix(float* out, int frames)
         const std::int64_t a = std::max(s0, s.start);
         const std::int64_t b = std::min(s1, s.end);
         if (a >= b) {
-            if (s0 >= s.end) s.reader.reset(); // done with it
+            if (s0 >= s.end) { // done with it
+                s.reader.reset();
+                s.denoiser.reset();
+            }
             continue;
         }
         open(s);
         if (!s.reader) continue;
-        if (s.next != a) s.reader->seek(s.clip.inNs + (a - s.start) * 1'000'000'000 / rate_);
+        if (s.next != a) seekSource(s, a);
         part_.resize(static_cast<std::size_t>(b - a) * ch);
         s.reader->read(part_.data(), static_cast<int>(b - a));
+        if (s.denoiser) s.denoiser->process(part_.data(), part_.data(), static_cast<std::size_t>(b - a));
         s.next = b;
         const std::size_t off = static_cast<std::size_t>(a - s0) * ch;
         const double fadeIn = static_cast<double>(toSamples(s.clip.fadeInNs, rate_));

@@ -22,9 +22,11 @@ struct MixClip {
     double volume = 1.0;         // gain, times linear fades from silence at the start and to silence at the end
     std::int64_t fadeInNs = 0;
     std::int64_t fadeOutNs = 0;
+    double denoise = 0;          // noise removal strength, 0 (off) to 1 (Denoiser)
 };
 
-// Mixes the timeline's sound: every clip's audio at its place, with its volume and fades, summed, run
+// Mixes the timeline's sound: every clip's audio at its place, with its noise removed if asked, its volume
+// and fades, summed, run
 // through the limiter and kept in [-1, 1]. Reads forward from where it was last put with seek(); used by
 // the export (which reads every sample once) and by preview playback (which seeks on every play and jump).
 class AudioMixer {
@@ -51,6 +53,7 @@ public:
 private:
     struct Source;
     void open(Source& s);
+    void seekSource(Source& s, std::int64_t timelineSample);
 
     int rate_;
     int channels_;

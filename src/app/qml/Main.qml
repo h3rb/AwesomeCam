@@ -660,6 +660,23 @@ ApplicationWindow {
                                 }
                             }
                         }
+                        // Steady background noise (fans, hum, hiss) taken out, measured from the clip's own pauses.
+                        ComboBox {
+                            id: denoiseBox
+                            objectName: "denoiseBox"
+                            Layout.preferredWidth: 140
+                            textRole: "text"
+                            model: [
+                                { text: qsTr("Noise: kept"), value: 0 },
+                                { text: qsTr("Noise: reduced"), value: 0.5 },
+                                { text: qsTr("Noise: removed"), value: 1 }
+                            ]
+                            readonly property real current: window.selectedSound !== null && window.selectedSound.denoise !== undefined ? window.selectedSound.denoise : 0
+                            currentIndex: current <= 0 ? 0 : current < 0.75 ? 1 : 2
+                            onActivated: index => window.setSound({ denoise: model[index].value })
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Take steady background noise (fans, hum, hiss) out of the selected clip's sound, in the preview and in exports")
+                        }
                     }
                     ToolSeparator {}
                     ToolButton {
