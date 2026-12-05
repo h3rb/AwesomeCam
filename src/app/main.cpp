@@ -11,6 +11,7 @@
 #include "RecordTray.hpp"
 #include "RecorderController.hpp"
 #include "StripTest.hpp"
+#include "Thumbnails.hpp"
 #include "camawesome/core/BuildInfo.hpp"
 
 #include <QCommandLineParser>
@@ -182,6 +183,7 @@ int main(int argc, char* argv[])
     const QStringList size = parser.value(sizeOption).split(QLatin1Char('x'));
     camawesome::app::CrashReports crashReports; // outlives the engine that refers to it
     QQmlApplicationEngine engine;
+    engine.addImageProvider(QStringLiteral("thumbnails"), new camawesome::app::Thumbnails); // the engine owns it
     engine.rootContext()->setContextProperty(QStringLiteral("appVersion"), QGuiApplication::applicationVersion());
     engine.rootContext()->setContextProperty(QStringLiteral("portableMode"), portable);
     engine.rootContext()->setContextProperty(QStringLiteral("crashReports"), &crashReports);
