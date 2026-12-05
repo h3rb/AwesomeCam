@@ -255,6 +255,16 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
         }
         check("undo everything, back to an empty project", undone == 13 && project->tracks().isEmpty());
     });
+    // The shortcuts list opens and lists every shortcut.
+    steps->push_back([=] {
+        QObject* list = rootObject->findChild<QObject*>(QStringLiteral("shortcutsDialog"));
+        if (list != nullptr) QMetaObject::invokeMethod(list, "open");
+    });
+    steps->push_back([=] {
+        QObject* list = rootObject->findChild<QObject*>(QStringLiteral("shortcutsDialog"));
+        check("Shortcuts lists the keys", list != nullptr && list->property("visible").toBool() && list->property("count").toInt() >= 20);
+        if (list != nullptr) QMetaObject::invokeMethod(list, "close");
+    });
     // About shows the licenses embedded in the build.
     steps->push_back([=] {
         QObject* about = rootObject->findChild<QObject*>(QStringLiteral("aboutDialog"));
