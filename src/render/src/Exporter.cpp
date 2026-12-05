@@ -306,9 +306,10 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             Layer l = placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), stage.size(), stage.topLeft());
             if (!c.keyframes.empty()) applyMotion(l, core::motionAt(c.keyframes, (c.inNs + (t - c.startNs)) / 1000), stage.width() / core::kCanvasWidth);
             applyTransition(l, *look, stage.size());
+            l.frame = frameAt(c, s, t);
+            fitToFrame(l);
             applyCrop(l, c.crop);
             applyShape(l, c.shape);
-            l.frame = frameAt(c, s, t);
             if (l.frame != nullptr) layers.push_back(std::move(l));
         }
         shapes.clear();
@@ -322,7 +323,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             const QRectF r = placed.rect;
             plugins::appendCursorShapes(shapes, core::cursorAt(*path, rt, c.cursor.smooth), core::clickRingsAt(*path, rt), c.cursor,
                                         static_cast<float>(r.x()), static_cast<float>(r.y()), static_cast<float>(r.width()),
-                                        static_cast<float>(r.height()));
+                                        static_cast<float>(r.height()), path->aspect);
         }
         for (const auto& o : overlays) {
             const auto& c = clips[o.clip];
