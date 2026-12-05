@@ -4,6 +4,7 @@
 
 #include "PreviewItem.hpp"
 #include "ProjectController.hpp"
+#include "Thumbnails.hpp"
 
 #include <QCoreApplication>
 #include <QGuiApplication>
@@ -108,6 +109,13 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
     using Step = std::function<void()>;
     auto steps = std::make_shared<std::vector<Step>>();
     steps->push_back([=] { check("two files, one per track", project->tracks().size() == 2); });
+    steps->push_back([=] {
+        // The timeline's pictures of a clip (image://thumbnails), 72 px high at the file's shape.
+        const QVariantMap c = clipAt(0, 0);
+        Thumbnails thumbnails;
+        const QImage picture = thumbnails.frameAt(c.value(QStringLiteral("path")).toString(), 1000, 72);
+        check("a video clip has thumbnails", c.value(QStringLiteral("video")).toBool() && picture.height() == 72 && picture.width() > 72);
+    });
     steps->push_back([=] {
         preview->seek(10.0);
         click(w, strip->at(5.0, 0));
