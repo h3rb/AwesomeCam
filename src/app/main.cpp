@@ -298,6 +298,8 @@ int main(int argc, char* argv[])
             step("new project", project->clips().isEmpty());
             step("open the saved project", project->load(file));
             step("same clips as saved", project->clips().size() == 2);
+            step("listed first in recent projects",
+                 project->recentProjects().value(0).compare(QDir::fromNativeSeparators(QFileInfo(file).absoluteFilePath()), Qt::CaseInsensitive) == 0);
             std::fflush(stdout);
             if (exitAfter) QCoreApplication::exit(passed ? 0 : 1);
         });

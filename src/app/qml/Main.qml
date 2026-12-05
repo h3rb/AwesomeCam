@@ -1341,6 +1341,31 @@ ApplicationWindow {
                         text: qsTr("Or drop video files here.")
                         color: "#71717a"
                     }
+                    // Projects saved or opened lately, newest first.
+                    ColumnLayout {
+                        objectName: "recentProjects"
+                        Layout.alignment: Qt.AlignHCenter
+                        Layout.topMargin: 12
+                        spacing: 0
+                        visible: project.recentProjects.length > 0
+                        Label {
+                            Layout.alignment: Qt.AlignHCenter
+                            text: qsTr("Recent projects")
+                            color: "#a1a1aa"
+                            font.bold: true
+                        }
+                        Repeater {
+                            model: project.recentProjects.slice(0, 5)
+                            delegate: ToolButton {
+                                required property string modelData
+                                Layout.alignment: Qt.AlignHCenter
+                                text: modelData.split("/").pop().replace(/\.camawesome$/i, "")
+                                onClicked: project.load(modelData)
+                                ToolTip.visible: hovered
+                                ToolTip.text: Qt.platform.os === "windows" ? modelData.replace(/\//g, "\\") : modelData
+                            }
+                        }
+                    }
                     Label {
                         Layout.alignment: Qt.AlignHCenter
                         Layout.topMargin: 18
