@@ -147,6 +147,18 @@ ApplicationWindow {
             if (c.id === id) return c
         return null
     }
+    // The selected clip when it is a video clip ({id, duration, transition, transitionDuration, ...}), else null.
+    readonly property var selectedVideo: {
+        const id = timeline.selectedClip
+        if (id === "") return null
+        for (const c of project.clips)
+            if (c.id === id) return c
+        return null
+    }
+    function setTransition(type, seconds) {
+        const r = project.run("clip.set-transition", { clip: window.selectedVideo.id, type: type, duration: seconds })
+        return r !== undefined && r !== null
+    }
     function addZoom() {
         const r = project.run("zoom.add", { start: preview.position, duration: 3 })
         if (r !== undefined && r !== null) timeline.selectedClip = r.id
@@ -473,6 +485,51 @@ ApplicationWindow {
                         onEditingFinished: {
                             if (window.selectedCallout !== null && text !== (window.selectedCallout.params.text || ""))
                                 project.run("callout.set", { clip: window.selectedCallout.id, text: text })
+                        }
+                    }
+                    // The selected video clip's transition in: from the clip before it when they touch. One undo step per change.
+                    RowLayout {
+                        visible: window.selectedVideo !== null
+                        spacing: 4
+                        Label { text: qsTr("Transition") }
+                        ComboBox {
+                            id: transitionType
+                            objectName: "transitionType"
+                            textRole: "text"
+                            valueRole: "value"
+                            Layout.preferredWidth: 150
+                            model: [
+                                { text: qsTr("None"), value: "none" },
+                                { text: qsTr("Dissolve"), value: "dissolve" },
+                                { text: qsTr("Fade through black"), value: "fade" },
+                                { text: qsTr("Slide in"), value: "slide" },
+                                { text: qsTr("Push"), value: "push" },
+                                { text: qsTr("Zoom"), value: "zoom" }
+                            ]
+                            readonly property string current: window.selectedVideo !== null && window.selectedVideo.transition !== undefined
+                                                              ? window.selectedVideo.transition : "none"
+                            currentIndex: indexOfValue(current)
+                            onActivated: if (currentValue !== current && !window.setTransition(currentValue, transitionLength.value / 10))
+                                             currentIndex = Qt.binding(() => indexOfValue(current))
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("How the selected clip comes in: from the clip before it when they touch, else from what is below it")
+                        }
+                        SpinBox {
+                            id: transitionLength
+                            objectName: "transitionLength"
+                            visible: transitionType.current !== "none"
+                            readonly property real current: window.selectedVideo !== null && window.selectedVideo.transitionDuration !== undefined
+                                                            ? window.selectedVideo.transitionDuration : 0.5
+                            // Tenths of a second.
+                            from: 1
+                            to: 50
+                            editable: true
+                            Layout.preferredWidth: 96
+                            value: Math.round(current * 10)
+                            textFromValue: (v, locale) => Number(v / 10).toLocaleString(locale, "f", 1) + " s"
+                            valueFromText: (text, locale) => Math.round(Number.fromLocaleString(locale, text.replace(/\s*s$/, "")) * 10)
+                            onValueModified: if (!window.setTransition(transitionType.current, value / 10))
+                                                 value = Qt.binding(() => Math.round(transitionLength.current * 10))
                         }
                     }
                     // The selected clip's sound: each release of the slider and each fade change is one undo step.

@@ -16,6 +16,7 @@ target_link_libraries(camawesome_tests PRIVATE CamAwesome::core CamAwesome::capt
     Catch2::Catch2WithMain)
 target_compile_definitions(camawesome_tests PRIVATE CAMAWESOME_BUILTIN_PLUGINS="${CAMAWESOME_BUILTIN_PLUGINS}")
 camawesome_set_warnings(camawesome_tests)
+target_sources(camawesome_tests PRIVATE core/TransitionsTest.cpp)
 # Before test discovery, which runs the executable: on a fresh Windows build nothing else has put the
 # FFmpeg DLLs next to it yet.
 camawesome_copy_ffmpeg_dlls(camawesome_tests)

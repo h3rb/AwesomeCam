@@ -254,13 +254,15 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             const auto& c = clips[i];
             auto& s = videoStates[i];
             if (s.done) continue;
-            if (t >= c.startNs + c.durationNs) { // past its end: free the decoder
+            if (t >= c.startNs + c.durationNs + c.extendNs) { // past its end (and the next clip's transition): free the decoder
                 s = VideoState{};
                 s.done = true;
                 continue;
             }
-            if (t < c.startNs) continue;
+            const auto look = core::clipLookAt(c.startNs, c.durationNs, c.transitionIn, c.transitionInNs, c.extendNs, c.transitionOut, t);
+            if (!look) continue;
             Layer l = placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), QSizeF(width, height));
+            applyTransition(l, *look, QSizeF(width, height));
             l.frame = frameAt(c, s, t);
             if (l.frame != nullptr) layers.push_back(std::move(l));
         }
