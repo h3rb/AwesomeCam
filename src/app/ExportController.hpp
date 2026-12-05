@@ -55,6 +55,15 @@ public:
     {
         return start(url.toLocalFile(), width, height, fps, captions, framing, motionBlur);
     }
+    // Saves the frame at `seconds` as a picture (.png or .jpg), at the given size, as an export would draw it.
+    Q_INVOKABLE bool saveFrame(const QString& path, double seconds, int width = 1920, int height = 1080);
+    Q_INVOKABLE bool saveFrameUrl(const QUrl& url, double seconds, int width = 1920, int height = 1080)
+    {
+        return saveFrame(url.toLocalFile(), seconds, width, height);
+    }
+    // Is this path a picture (.png, .jpg) or a GIF rather than a video?
+    static bool isStill(const QString& path);
+    static bool isGif(const QString& path);
     // Where an export's captions file goes: the video's path with .srt.
     static QString srtPathFor(const QString& videoPath);
     Q_INVOKABLE void cancel() { cancel_ = true; }

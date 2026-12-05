@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Entergalactic LC
 # SPDX-License-Identifier: GPL-3.0-or-later
 # media: encoders, muxing and decoding (FFmpeg, LGPL shared build). Qt-free.
-add_library(camawesome_media STATIC src/AudioSync.cpp src/AudioMixer.cpp src/Denoiser.cpp src/FileAudioOutput.cpp src/FrameSource.cpp)
+add_library(camawesome_media STATIC src/AudioSync.cpp src/AudioMixer.cpp src/Denoiser.cpp src/FileAudioOutput.cpp src/FrameSource.cpp src/Palette.cpp)
 add_library(CamAwesome::media ALIAS camawesome_media)
 
 target_include_directories(camawesome_media PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
@@ -19,7 +19,7 @@ endif()
 
 if(WIN32 AND CAMAWESOME_WITH_FFMPEG)
     target_sources(camawesome_media PRIVATE src/win/D3D11FfmpegEncoder.cpp src/ffmpeg/Muxer.cpp src/ffmpeg/AudioTrack.cpp
-        src/ffmpeg/Recording.cpp src/ffmpeg/Repair.cpp src/ffmpeg/VideoDecoder.cpp src/ffmpeg/AudioReader.cpp)
+        src/ffmpeg/Recording.cpp src/ffmpeg/Repair.cpp src/ffmpeg/VideoDecoder.cpp src/ffmpeg/AudioReader.cpp src/ffmpeg/GifWriter.cpp)
     target_compile_definitions(camawesome_media PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_link_libraries(camawesome_media PRIVATE FFmpeg::avcodec FFmpeg::avformat FFmpeg::avutil FFmpeg::swresample FFmpeg::swscale d3d11 windowsapp)
     # FFmpeg headers trip /W4 (C-style enum and conversion warnings); they are not our code.
@@ -30,7 +30,7 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CAMAWESOME_WITH_FFMPEG)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(CAMAWESOME_LIBVA REQUIRED IMPORTED_TARGET libva)
     target_sources(camawesome_media PRIVATE src/linux/LinuxFfmpegEncoder.cpp src/ffmpeg/Muxer.cpp src/ffmpeg/AudioTrack.cpp
-        src/ffmpeg/Recording.cpp src/ffmpeg/Repair.cpp src/ffmpeg/VideoDecoder.cpp src/ffmpeg/AudioReader.cpp)
+        src/ffmpeg/Recording.cpp src/ffmpeg/Repair.cpp src/ffmpeg/VideoDecoder.cpp src/ffmpeg/AudioReader.cpp src/ffmpeg/GifWriter.cpp)
     target_link_libraries(camawesome_media PRIVATE FFmpeg::avcodec FFmpeg::avformat FFmpeg::avutil FFmpeg::swresample
         FFmpeg::swscale PkgConfig::CAMAWESOME_LIBVA)
 else()
