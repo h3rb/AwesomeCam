@@ -1,0 +1,103 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+// The keyboard shortcuts, grouped. Keep this list in step with the Shortcut items in Main.qml and
+// RecorderPage.qml.
+Dialog {
+    id: shortcuts
+    objectName: "shortcutsDialog"
+    title: qsTr("Keyboard shortcuts")
+    modal: true
+    standardButtons: Dialog.Close
+    width: Math.min(640, parent !== null ? parent.width - 80 : 640)
+    height: Math.min(680, parent !== null ? parent.height - 80 : 680)
+    anchors.centerIn: parent
+    Overlay.modal: Rectangle { color: "#99000000" }
+
+    readonly property var groups: [
+        { name: qsTr("Anywhere"), keys: [
+            [qsTr("Ctrl+Shift+R"), qsTr("Start or stop recording (works even when CamAwesome is in the background)")],
+            [qsTr("Ctrl+Z"), qsTr("Undo")],
+            [qsTr("Ctrl+Y or Ctrl+Shift+Z"), qsTr("Redo")],
+            [qsTr("Ctrl+S"), qsTr("Save the project")],
+            [qsTr("Ctrl+O"), qsTr("Open a project")],
+            [qsTr("F1"), qsTr("Show this list")]
+        ] },
+        { name: qsTr("Playback"), keys: [
+            [qsTr("Space"), qsTr("Play or pause")],
+            [qsTr("Left / Right"), qsTr("Step one frame back or forward")],
+            [qsTr("M"), qsTr("Mute or unmute the preview")]
+        ] },
+        { name: qsTr("Timeline"), keys: [
+            [qsTr("S"), qsTr("Split at the playhead (the selected clip, or every track when nothing is selected)")],
+            [qsTr("Delete or Backspace"), qsTr("Delete the selected clip")],
+            [qsTr("Escape"), qsTr("Clear the selection")],
+            [qsTr("= or Ctrl+="), qsTr("Zoom the timeline in")],
+            [qsTr("- or Ctrl+-"), qsTr("Zoom the timeline out")],
+            [qsTr("0 or Ctrl+0"), qsTr("Fit the whole timeline")]
+        ] },
+        { name: qsTr("Add at the playhead"), keys: [
+            [qsTr("C"), qsTr("Callout")],
+            [qsTr("N"), qsTr("Numbered step")],
+            [qsTr("H"), qsTr("Highlight")],
+            [qsTr("A"), qsTr("Arrow")],
+            [qsTr("B"), qsTr("Blur")],
+            [qsTr("Z"), qsTr("Zoom")],
+            [qsTr("T"), qsTr("Caption")]
+        ] }
+    ]
+    readonly property int count: {
+        let n = 0
+        for (const g of groups) n += g.keys.length
+        return n
+    }
+
+    ScrollView {
+        anchors.fill: parent
+        clip: true
+        contentWidth: availableWidth
+
+        ColumnLayout {
+            width: shortcuts.availableWidth - 16
+            spacing: 14
+
+            Repeater {
+                model: shortcuts.groups
+                delegate: ColumnLayout {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 4
+
+                    Label {
+                        text: modelData.name
+                        font.bold: true
+                    }
+                    Repeater {
+                        model: modelData.keys
+                        delegate: RowLayout {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            spacing: 16
+                            Label {
+                                Layout.preferredWidth: 170
+                                Layout.alignment: Qt.AlignTop
+                                text: modelData[0]
+                                font.family: "Consolas"
+                                color: "#fde68a"
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: shortcuts.availableWidth - 16 - 170 - 16
+                                wrapMode: Text.WordWrap
+                                text: modelData[1]
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
