@@ -6,6 +6,7 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Added
 
+- An app icon for the program, its window, the portable launcher and the installer.
 - The window opens where it was last time, maximized or not.
 - The editor asks whether to save changes before New, Open or closing the window, instead of dropping them.
 - A keyboard shortcuts list: press F1 or click Shortcuts. New shortcuts: Ctrl+N (new project), Ctrl+Shift+S (save as) and Ctrl+I (add media).
