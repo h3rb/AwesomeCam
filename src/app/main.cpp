@@ -203,7 +203,7 @@ int main(int argc, char* argv[])
     modes.removeAll(QStringLiteral("hw"));
     modes.removeAll(QStringLiteral("agent"));
     const bool rememberWindow = modes.isEmpty();
-    const QRect saved = rememberWindow ? camawesome::app::savedWindowGeometry() : QRect();
+    const QRect savedPlace = rememberWindow ? camawesome::app::savedWindowGeometry() : QRect();
     QVariantMap initial{
         {QStringLiteral("initialFiles"), parser.positionalArguments()},
         {QStringLiteral("hardware"), parser.value(hwOption)},
@@ -211,11 +211,11 @@ int main(int argc, char* argv[])
         {QStringLiteral("width"), size.value(0).toInt() > 0 ? size.value(0).toInt() : 1280},
         {QStringLiteral("height"), size.value(1).toInt() > 0 ? size.value(1).toInt() : 800},
     };
-    if (saved.isValid()) {
-        initial.insert(QStringLiteral("x"), saved.x());
-        initial.insert(QStringLiteral("y"), saved.y());
-        initial.insert(QStringLiteral("width"), saved.width());
-        initial.insert(QStringLiteral("height"), saved.height());
+    if (savedPlace.isValid()) {
+        initial.insert(QStringLiteral("x"), savedPlace.x());
+        initial.insert(QStringLiteral("y"), savedPlace.y());
+        initial.insert(QStringLiteral("width"), savedPlace.width());
+        initial.insert(QStringLiteral("height"), savedPlace.height());
     }
     engine.setInitialProperties(initial);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
