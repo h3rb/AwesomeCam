@@ -439,6 +439,121 @@ Rectangle {
         }
     }
 
+    // Markers: a flag on the ruler and a faint line down the rows. Click a flag to move the playhead to it,
+    // drag it along the ruler to move the marker, double-click it to rename it; right-click for more.
+    Repeater {
+        model: strip.project.markers
+        delegate: Item {
+            id: marker
+            required property var modelData
+            property real dragAt: -1 // while dragging: where it would land
+            readonly property real at: dragAt >= 0 ? dragAt : modelData.at
+            objectName: "marker-" + modelData.id
+            x: strip.timeX(at)
+            z: 2
+            height: strip.height
+            visible: strip.project.tracks.length > 0 && x >= strip.header - 1 && x <= strip.width
+
+            Rectangle { y: strip.rulerHeight; width: 1; height: parent.height - y; color: "#38bdf8"; opacity: 0.4 }
+            Rectangle {
+                id: flag
+                y: 1
+                width: Math.min(flagLabel.implicitWidth, 110) + 8
+                height: strip.rulerHeight - 2
+                radius: 2
+                color: flagMouse.containsMouse || marker.dragAt >= 0 ? "#075985" : "#0c4a6e"
+                border.color: "#38bdf8"
+                Label {
+                    id: flagLabel
+                    x: 4
+                    width: parent.width - 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    font.pixelSize: 10
+                    color: "#e0f2fe"
+                    elide: Text.ElideRight
+                    text: marker.modelData.label !== "" ? marker.modelData.label : "⚑"
+                }
+                MouseArea {
+                    id: flagMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    cursorShape: marker.dragAt >= 0 ? Qt.SizeHorCursor : Qt.PointingHandCursor
+                    property real pressX: 0
+                    onPressed: mouse => {
+                        pressX = mapToItem(strip, mouse.x, 0).x
+                        if (mouse.button === Qt.RightButton) markerMenu.openFor(marker.modelData, flag)
+                    }
+                    onPositionChanged: mouse => {
+                        if (!pressed || !(pressedButtons & Qt.LeftButton)) return
+                        const sx = mapToItem(strip, mouse.x, 0).x
+                        if (marker.dragAt < 0 && Math.abs(sx - pressX) < 4) return
+                        marker.dragAt = strip.snap(Math.max(0, marker.modelData.at + (sx - pressX) / strip.pxPerSecond), "")
+                    }
+                    onReleased: mouse => {
+                        if (mouse.button !== Qt.LeftButton) return
+                        if (marker.dragAt >= 0) {
+                            const to = marker.dragAt
+                            marker.dragAt = -1
+                            if (Math.abs(to - marker.modelData.at) > 1e-6) strip.runLater("marker.set", { marker: marker.modelData.id, at: to })
+                        } else {
+                            strip.seekRequested(marker.modelData.at)
+                        }
+                    }
+                    onDoubleClicked: mouse => { if (mouse.button === Qt.LeftButton) markerEditor.openFor(marker.modelData, flag) }
+                    ToolTip.visible: containsMouse && marker.dragAt < 0
+                    ToolTip.delay: 500
+                    ToolTip.text: qsTr("%1 at %2. Click to go there, drag to move, double-click to rename, right-click for more")
+                                      .arg(marker.modelData.label !== "" ? marker.modelData.label : qsTr("Marker"))
+                                      .arg(strip.timeLabel(marker.modelData.at, 0.1))
+                }
+            }
+        }
+    }
+
+    Menu {
+        id: markerMenu
+        property var target: null
+        function openFor(m, item) {
+            target = m
+            popup(item, 0, item.height)
+        }
+        MenuItem { text: qsTr("Rename…"); onTriggered: markerEditor.openFor(markerMenu.target, null) }
+        MenuItem { text: qsTr("Delete marker"); onTriggered: strip.runLater("marker.delete", { marker: markerMenu.target.id }) }
+        MenuSeparator {}
+        MenuItem {
+            text: qsTr("Copy markers as YouTube chapters")
+            onTriggered: strip.project.copyChapters()
+        }
+    }
+
+    Popup {
+        id: markerEditor
+        objectName: "markerEditor"
+        property string markerId: ""
+        function openFor(m, item) {
+            markerId = m.id
+            markerName.text = m.label
+            x = Math.max(0, Math.min(strip.width - width, strip.timeX(m.at)))
+            y = strip.rulerHeight
+            open()
+            markerName.selectAll()
+            markerName.forceActiveFocus()
+        }
+        padding: 4
+        TextField {
+            id: markerName
+            objectName: "markerName"
+            width: 200
+            placeholderText: qsTr("Marker name")
+            onAccepted: {
+                strip.runLater("marker.set", { marker: markerEditor.markerId, label: text })
+                markerEditor.close()
+            }
+            Keys.onEscapePressed: markerEditor.close()
+        }
+    }
+
     // Playhead.
     Rectangle {
         x: strip.timeX(strip.position) - 1
