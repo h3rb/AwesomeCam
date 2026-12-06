@@ -34,6 +34,8 @@ class ExportController : public QObject {
     // The part of the timeline start() exports, in seconds: from fromSeconds to toSeconds (below 0: the end).
     Q_PROPERTY(double fromSeconds MEMBER fromSeconds_ NOTIFY rangeChanged)
     Q_PROPERTY(double toSeconds MEMBER toSeconds_ NOTIFY rangeChanged)
+    // start() saves one file per chapter: the part is cut at every timeline marker inside it (see chapterParts).
+    Q_PROPERTY(bool splitChapters MEMBER splitChapters_ NOTIFY rangeChanged)
     // The loudness start() brings the sound to, in LUFS (render::ExportOptions::loudness); 0: as mixed.
     Q_PROPERTY(double loudness MEMBER loudness_ NOTIFY rangeChanged)
     // The file size start() aims under when its quality is "size", in megabytes (1,000,000 bytes).
@@ -101,6 +103,13 @@ public:
     // "fill"), suffix}]. The bitrate scales with the picture's area, so the quality (or a size target) holds.
     // Cancel stops the rest too. Returns how many were queued (0 when the export is not a video).
     Q_INVOKABLE int queueShapes(const QVariantList& shapes);
+    // options cut at every marker strictly inside its range (end: the timeline's end), one export per chapter,
+    // each named "<file> - NN <chapter>.<ext>": the part before the first marker is "Intro", the rest take the
+    // marker's label ("Chapter N" when it has none). A single part (no markers inside) comes back unchanged.
+    static std::vector<render::ExportOptions> chapterParts(const render::ExportOptions& options, std::int64_t endNs,
+                                                           const std::vector<core::Marker>& markers);
+    // Makes the file name part of a chapter safe on Windows: drops the characters it refuses and trailing dots.
+    static QString safeFileName(const QString& name);
 
     // The timeline as the exporter sees it: video clips on video tracks, sound from every clip whose file has it.
     static std::vector<render::ExportClip> clipsOf(const core::Project& project);
@@ -118,6 +127,9 @@ signals:
     void finished(const QString& path, const QString& error);
 
 private:
+    // begin() the first of options' chapters (when chapters is set) and queue the rest; every file of the
+    // queue, chapters and shapes, gets targetMB as its own size target.
+    bool startParts(const render::ExportOptions& options, bool chapters, bool captionsFile, QString* why, double targetMB = 0);
     // targetMB > 0: pick the video bitrate to fit that size (bitrateForSize), now that the length is known.
     bool begin(const render::ExportOptions& options, bool captionsFile, QString* why, double targetMB = 0);
     void done(const render::ExportResult& result, const QString& error);
@@ -139,7 +151,9 @@ private:
     double toSeconds_ = -1;
     render::ExportOptions lastOptions_; // the running (or last) export, for queueShapes
     bool lastCaptionsFile_ = false;
-    std::vector<render::ExportOptions> queued_; // queueShapes: still to export, in order
+    std::vector<render::ExportOptions> queued_; // queueShapes, chapters: still to export, in order
+    bool splitChapters_ = false;
+    double queueTargetMB_ = 0; // the size target of every queued file (0: none)
 };
 
 } // namespace camawesome::app
