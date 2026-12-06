@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "camawesome/core/Captions.hpp"
+#include "camawesome/core/Fillers.hpp"
 #include "camawesome/plugins/CaptionShapes.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -134,4 +135,47 @@ TEST_CASE("captions for part of the timeline are cut to it and timed from its st
     CHECK(part[1].end == 2'500'000);
     CHECK(captionsInRange(all, 0).size() == 3);
     CHECK(captionsInRange(all, 6'000'000).empty());
+}
+
+TEST_CASE("filler words are found in the captions' word timings, with the pause after them", "[core][captions]")
+{
+    Project p;
+    Track t;
+    t.id = "t1";
+    t.kind = "caption";
+    Clip a;
+    a.id = "c1";
+    a.plugin = "caption";
+    a.start = 1'000'000;
+    a.duration = 4'000'000;
+    // From the clip's start: "So, um, we open", then "Uh... the file" in the next caption.
+    a.params = {{"text", "So, um, we open"},
+                {"words", Json::array({Json::array({0.0, 0.3, "So,"}), Json::array({0.5, 0.8, "um,"}), Json::array({1.0, 1.2, "we"}),
+                                       Json::array({1.3, 1.6, "open"})})}};
+    Clip b;
+    b.id = "c2";
+    b.plugin = "caption";
+    b.start = 5'000'000;
+    b.duration = 3'000'000;
+    b.params = {{"text", "Uh... erm the file"},
+                {"words", Json::array({Json::array({0.0, 0.2, "Uh..."}), Json::array({0.25, 0.4, "erm"}),
+                                       Json::array({2.0, 2.3, "the"}), Json::array({2.4, 2.8, "file"})})}};
+    t.clips = {a, b};
+    p.tracks.push_back(t);
+
+    const auto cuts = fillerCuts(p, defaultFillers());
+    REQUIRE(cuts.size() == 2);
+    // "um," from 1.5 s up to "we" at 2.0 s.
+    CHECK(cuts[0].from == 1'500'000);
+    CHECK(cuts[0].to == 2'000'000);
+    CHECK(cuts[0].words == std::vector<std::string>{"um,"});
+    // "Uh..." and "erm" side by side: one cut, ending at "erm"'s end (the next word is 1.6 s on).
+    CHECK(cuts[1].from == 5'000'000);
+    CHECK(cuts[1].to == 5'400'000);
+    CHECK(cuts[1].words.size() == 2);
+    // A list of one's own; a hidden caption track is left alone.
+    CHECK(fillerCuts(p, {"OPEN"}).size() == 1);
+    CHECK(fillerKey("\"Hmm?\"") == "hmm");
+    p.tracks[0].hidden = true;
+    CHECK(fillerCuts(p, defaultFillers()).empty());
 }
