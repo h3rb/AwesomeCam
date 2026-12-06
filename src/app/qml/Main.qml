@@ -901,11 +901,47 @@ ApplicationWindow {
                     ToolButton {
                         text: qsTr("Captions…")
                         onClicked: captionsMenu.open()
+                        Dialog {
+                            id: fillersDialog
+                            objectName: "fillersDialog"
+                            property var found: null
+                            parent: Overlay.overlay
+                            anchors.centerIn: parent
+                            width: 460
+                            modal: true
+                            title: qsTr("Cut filler words")
+                            standardButtons: found !== null && found.count > 0 ? Dialog.Ok | Dialog.Cancel : Dialog.Close
+                            onAboutToShow: {
+                                const ok = standardButton(Dialog.Ok)
+                                if (ok) ok.text = qsTr("Cut them")
+                            }
+                            Label {
+                                width: fillersDialog.availableWidth
+                                wrapMode: Text.WordWrap
+                                text: fillersDialog.found === null ? project.error
+                                    : fillersDialog.found.count === 0
+                                      ? qsTr("No um, uh, erm or other filler words were found in the captions' word timings. Captions made by Transcribe have word timings; speech recognition sometimes leaves fillers out.")
+                                      : (fillersDialog.found.count === 1 ? qsTr("Found 1 filler word, %1 s with its pause.").arg(fillersDialog.found.seconds.toFixed(1))
+                                                                         : qsTr("Found %1 filler words, %2 s in all.").arg(fillersDialog.found.count).arg(fillersDialog.found.seconds.toFixed(1)))
+                                        + " " + qsTr("Cutting them takes that time out of every track, so everything stays in step. It is one step to undo.")
+                            }
+                            onAccepted: project.run("captions.cut-fillers", {})
+                        }
                         Menu {
                             id: captionsMenu
                             y: parent.height
                             MenuItem { text: qsTr("Open .srt…"); onTriggered: srtOpenDialog.open() }
                             MenuItem { text: qsTr("Save .srt…"); enabled: project.captions.length > 0; onTriggered: srtSaveDialog.open() }
+                            MenuItem {
+                                objectName: "cutFillers"
+                                text: qsTr("Cut filler words…")
+                                enabled: project.captions.length > 0
+                                onTriggered: {
+                                    const r = project.run("captions.cut-fillers", { dryRun: true })
+                                    fillersDialog.found = r !== undefined ? r : null
+                                    fillersDialog.open()
+                                }
+                            }
                             MenuSeparator {}
                             // How every caption looks; each change is one undo step (project.set-look).
                             Menu {
