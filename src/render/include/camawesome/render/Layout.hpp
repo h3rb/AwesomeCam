@@ -109,6 +109,14 @@ inline void applyKey(Layer& l, const core::ChromaKey& k)
     l.chromaKey = {c[0], c[1], static_cast<float>(k.tolerance), static_cast<float>(k.softness)};
 }
 
+// A layer's colour adjustment (core::adjustOf).
+inline void applyAdjust(Layer& l, const core::ColorAdjust& c)
+{
+    if (c.none()) return;
+    l.adjust = {static_cast<float>(c.brightness * core::kBrightnessShift), static_cast<float>(c.contrast),
+                static_cast<float>(c.saturation), 1.0f};
+}
+
 // A layer moved by its clip's keyframes at one moment. `unit` is output pixels per canvas pixel.
 inline void applyMotion(Layer& l, const core::Motion& m, double unit)
 {

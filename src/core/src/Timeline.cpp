@@ -1062,6 +1062,33 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 return r;
             });
 
+    bus.add({"clip.set-color",
+             "Adjust the colour of a video clip's picture: `brightness`, `contrast` and `saturation`, each -1 to 1, 0 as "
+             "recorded (saturation -1 is black and white). Only the ones given change; all three 0 removes the adjustment",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},
+                        "brightness":{"type":"number","minimum":-1,"maximum":1},"contrast":{"type":"number","minimum":-1,"maximum":1},
+                        "saturation":{"type":"number","minimum":-1,"maximum":1}},
+                        "required":["clip"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                CommandResult r = changing(p, [&] {
+                    Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
+                    if (!c.plugin.empty()) refuse(c.id + " is a " + c.plugin + ", not a video clip");
+                    if (!c.params.is_object()) c.params = Json::object();
+                    ColorAdjust adj = adjustOf(c.params);
+                    adj.brightness = a.value("brightness", adj.brightness);
+                    adj.contrast = a.value("contrast", adj.contrast);
+                    adj.saturation = a.value("saturation", adj.saturation);
+                    if (adj.none()) {
+                        c.params.erase("adjust");
+                    } else {
+                        c.params["adjust"] = {{"brightness", adj.brightness}, {"contrast", adj.contrast}, {"saturation", adj.saturation}};
+                    }
+                    return clipJson(c);
+                });
+                r.label = "Adjust clip colour";
+                return r;
+            });
+
     bus.add({"clip.delete-keyframe", "Remove a video clip's keyframe at timeline time `at`; with `all`, every keyframe of the clip",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"at":{"type":"number","minimum":0},"all":{"type":"boolean"}},
                         "required":["clip"],"additionalProperties":false})")},

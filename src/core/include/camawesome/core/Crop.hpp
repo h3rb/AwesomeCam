@@ -128,4 +128,31 @@ inline ChromaKey keyOf(const Json& params)
     return k;
 }
 
+// Colour adjustment of a video clip's picture: brightness, contrast and saturation, each -1 to 1, 0 as
+// recorded. Brightness -1 to 1 shifts every channel by up to 0.4; contrast scales round mid-grey by 1 plus
+// it (-1: flat grey, 1: twice); saturation scales colour away from grey the same way (-1: black and white).
+// Saved in the clip's params as "adjust": {"brightness", "contrast", "saturation"}, only when one is not 0;
+// set with clip.set-color.
+struct ColorAdjust {
+    double brightness = 0;
+    double contrast = 0;
+    double saturation = 0;
+    [[nodiscard]] bool none() const { return brightness == 0 && contrast == 0 && saturation == 0; }
+};
+constexpr double kBrightnessShift = 0.4;
+
+inline ColorAdjust adjustOf(const Json& params)
+{
+    ColorAdjust c;
+    if (!params.is_object() || !params.contains("adjust") || !params["adjust"].is_object()) return c;
+    const Json& j = params["adjust"];
+    const auto get = [&j](const char* name) {
+        return j.contains(name) && j[name].is_number() ? std::clamp(j[name].get<double>(), -1.0, 1.0) : 0.0;
+    };
+    c.brightness = get("brightness");
+    c.contrast = get("contrast");
+    c.saturation = get("saturation");
+    return c;
+}
+
 } // namespace camawesome::core
