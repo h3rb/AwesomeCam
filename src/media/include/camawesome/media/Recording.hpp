@@ -67,6 +67,12 @@ public:
     virtual void start(std::int64_t originNs) = 0;
     // Drains every encoder, pads audio tracks to endNs and closes the file.
     virtual void finish(std::int64_t endNs) = 0;
+    // Replay recordings (RecordingOptions::replaySeconds): writes the last replaySeconds to `path`, from the
+    // screen's keyframe just before that span (so up to a second or so more), timed from 0; the recording
+    // goes on. Returns the seconds written.
+    // Throws std::logic_error for an ordinary recording, std::runtime_error when nothing is kept yet or the
+    // file cannot be written.
+    virtual double saveReplay(const std::string& path) = 0;
 };
 
 // A named part of the file, from startNs to endNs (file time), shown by players as a chapter.
@@ -82,6 +88,10 @@ struct RecordingOptions {
     // (faststart), which every player and editor reads and which seeks at once on the web.
     bool crashSafe = true;
     std::vector<Chapter> chapters; // written into the file (MP4 and Matroska)
+    // > 0: a replay recording. Nothing goes to the path (it only names the format); the encoded packets of
+    // the last replaySeconds, plus up to two seconds so a keyframe is always among them, stay in memory
+    // until saveReplay() writes them out.
+    double replaySeconds = 0;
 };
 
 // nullptr when this build has no FFmpeg.
