@@ -46,6 +46,16 @@ ApplicationWindow {
         category: "agent"
         property bool enabled: false
     }
+    // Lines drawn over the preview only (never exported): thirds, safe areas, and what a vertical or square
+    // cropped export keeps.
+    Settings {
+        id: guides
+        category: "guides"
+        property bool thirds: false
+        property bool safe: false
+        property bool vertical: false
+        property bool square: false
+    }
     // JSON-RPC for agents and camawesome-cli call: off unless switched on (toolbar) or --agent.
     AgentServer {
         id: agent
@@ -71,7 +81,7 @@ ApplicationWindow {
         id: addDialog
         title: qsTr("Add media")
         fileMode: FileDialog.OpenFiles
-        nameFilters: [qsTr("Media (*.mkv *.mp4 *.mov *.webm *.mp3 *.wav *.m4a *.flac *.ogg *.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff)"), qsTr("Video (*.mkv *.mp4 *.mov *.webm)"), qsTr("Pictures (*.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff)"), qsTr("Sound (*.mp3 *.wav *.m4a *.flac *.ogg)"), qsTr("All files (*)")]
+        nameFilters: [qsTr("Media (*.mkv *.mp4 *.mov *.webm *.mp3 *.wav *.m4a *.flac *.ogg *.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff *.gif)"), qsTr("Video (*.mkv *.mp4 *.mov *.webm)"), qsTr("Pictures (*.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff *.gif)"), qsTr("Sound (*.mp3 *.wav *.m4a *.flac *.ogg)"), qsTr("All files (*)")]
         onAccepted: project.addUrls(selectedFiles)
     }
     FileDialog {
@@ -180,6 +190,7 @@ ApplicationWindow {
             exporter.fromSeconds = exportRange.checked ? Math.max(window.rangeIn, 0) : 0
             exporter.toSeconds = exportRange.checked && window.rangeOut >= 0 ? window.rangeOut : -1
             exporter.loudness = exportOptions.gif ? 0 : exportLoudness.currentValue
+            exporter.targetMB = exportSizeMB.value
             exportDialog.open()
         }
 
@@ -194,6 +205,7 @@ ApplicationWindow {
             property alias gifFps: gifFps.currentIndex
             property alias codec: exportCodec.currentIndex
             property alias quality: exportQuality.currentIndex
+            property alias sizeMB: exportSizeMB.value
             property alias loudness: exportLoudness.currentIndex
         }
         readonly property bool gif: exportFormat.currentIndex === 1
@@ -295,8 +307,27 @@ ApplicationWindow {
                 valueRole: "value"
                 model: [{ text: qsTr("Smaller file"), value: "small" },
                         { text: qsTr("Standard"), value: "standard" },
-                        { text: qsTr("High (sharper text, bigger file)"), value: "high" }]
+                        { text: qsTr("High (sharper text, bigger file)"), value: "high" },
+                        { text: qsTr("Fit under a file size"), value: "size" }]
                 currentIndex: 1
+            }
+            Label {
+                text: qsTr("Largest file")
+                visible: exportSizeMB.visible
+            }
+            SpinBox {
+                id: exportSizeMB
+                objectName: "exportSizeMB"
+                visible: !exportOptions.gif && !exportOptions.wav && exportQuality.currentValue === "size"
+                Layout.preferredWidth: 160
+                from: 1
+                to: 4000
+                value: 10
+                editable: true
+                textFromValue: (v, locale) => qsTr("%1 MB").arg(v)
+                valueFromText: (text, locale) => parseInt(text) || 1
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("For sites and chats with an upload limit: the bitrate is picked so the whole video stays under this size. A long video in a small size looks soft.")
             }
 
             Label { text: qsTr("Motion blur"); visible: !exportOptions.wav }
@@ -769,7 +800,7 @@ ApplicationWindow {
             FileDialog {
                 id: relinkDialog
                 title: qsTr("Locate %1").arg(missingBanner.item !== null ? missingBanner.item.name : "")
-                nameFilters: [qsTr("Media (*.mkv *.mp4 *.mov *.webm *.mp3 *.wav *.m4a *.flac *.ogg *.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff)"), qsTr("Video (*.mkv *.mp4 *.mov *.webm)"), qsTr("Pictures (*.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff)"), qsTr("Sound (*.mp3 *.wav *.m4a *.flac *.ogg)"), qsTr("All files (*)")]
+                nameFilters: [qsTr("Media (*.mkv *.mp4 *.mov *.webm *.mp3 *.wav *.m4a *.flac *.ogg *.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff *.gif)"), qsTr("Video (*.mkv *.mp4 *.mov *.webm)"), qsTr("Pictures (*.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff *.gif)"), qsTr("Sound (*.mp3 *.wav *.m4a *.flac *.ogg)"), qsTr("All files (*)")]
                 onAccepted: if (missingBanner.item !== null) project.relinkUrl(missingBanner.item.id, selectedFile)
             }
         }
@@ -1165,6 +1196,21 @@ ApplicationWindow {
                         onClicked: project.redo()
                         ToolTip.visible: hovered && project.canRedo
                         ToolTip.text: qsTr("Redo %1 (Ctrl+Y)").arg(project.redoText)
+                    }
+                    ToolButton {
+                        objectName: "guidesButton"
+                        text: qsTr("Guides ▾")
+                        font.bold: guides.thirds || guides.safe || guides.vertical || guides.square
+                        onClicked: guidesMenu.popup()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Lines over the preview to frame shots by; they are never exported")
+                        Menu {
+                            id: guidesMenu
+                            MenuItem { text: qsTr("Thirds"); checkable: true; checked: guides.thirds; onToggled: guides.thirds = checked }
+                            MenuItem { text: qsTr("Safe areas"); checkable: true; checked: guides.safe; onToggled: guides.safe = checked }
+                            MenuItem { text: qsTr("Vertical 9:16 crop"); checkable: true; checked: guides.vertical; onToggled: guides.vertical = checked }
+                            MenuItem { text: qsTr("Square 1:1 crop"); checkable: true; checked: guides.square; onToggled: guides.square = checked }
+                        }
                     }
                     // The look of the whole video: the picture on a background, with rounded corners and a shadow.
                     ComboBox {
@@ -2113,6 +2159,76 @@ ApplicationWindow {
                 overlays: project.overlays.filter(c => !c.hidden)
                 // A selected zoom is edited on the whole picture, with its frame drawn over it.
                 zooms: window.selectedZoom !== null ? [] : project.zooms.filter(c => !c.hidden)
+
+                // Guides (the Guides menu), over the 1920x1080 canvas the preview letterboxes into the item.
+                Item {
+                    id: guideLayer
+                    objectName: "guideLayer"
+                    readonly property real canvasWidth: Math.min(preview.width, preview.height * 16 / 9)
+                    x: (preview.width - canvasWidth) / 2
+                    y: (preview.height - canvasWidth * 9 / 16) / 2
+                    width: canvasWidth
+                    height: canvasWidth * 9 / 16
+                    // Thirds: where the eye goes; put the subject on a line or where two cross.
+                    Repeater {
+                        model: guides.thirds ? [1, 2] : []
+                        Rectangle {
+                            required property int modelData
+                            x: guideLayer.width * modelData / 3
+                            width: 1
+                            height: guideLayer.height
+                            color: "#99ffffff"
+                        }
+                    }
+                    Repeater {
+                        model: guides.thirds ? [1, 2] : []
+                        Rectangle {
+                            required property int modelData
+                            y: guideLayer.height * modelData / 3
+                            width: guideLayer.width
+                            height: 1
+                            color: "#99ffffff"
+                        }
+                    }
+                    // Safe areas: action within 90%, text within 80%, clear of TV overscan and player controls.
+                    Repeater {
+                        model: guides.safe ? [0.9, 0.8] : []
+                        Rectangle {
+                            required property real modelData
+                            anchors.centerIn: parent
+                            width: guideLayer.width * modelData
+                            height: guideLayer.height * modelData
+                            color: "transparent"
+                            border.width: 1
+                            border.color: modelData > 0.85 ? "#99ffffff" : "#99ffd060"
+                        }
+                    }
+                    // What a cropped vertical or square export keeps: the middle, full height.
+                    Repeater {
+                        model: [guides.vertical ? 9 / 16 : 0, guides.square ? 1 : 0].filter(r => r > 0)
+                        Rectangle {
+                            required property real modelData
+                            anchors.centerIn: parent
+                            width: guideLayer.height * modelData
+                            height: guideLayer.height
+                            color: "transparent"
+                            border.width: 2
+                            border.color: modelData < 1 ? "#cc60c0ff" : "#cc80ff90"
+                        }
+                    }
+                    // Outside a single crop guide is dimmed, so what is cut off reads at a glance.
+                    Repeater {
+                        model: guides.vertical !== guides.square ? [0, 1] : []
+                        Rectangle {
+                            required property int modelData
+                            readonly property real keep: guideLayer.height * (guides.vertical ? 9 / 16 : 1)
+                            x: modelData === 0 ? 0 : (guideLayer.width + keep) / 2
+                            width: (guideLayer.width - keep) / 2
+                            height: guideLayer.height
+                            color: "#66000000"
+                        }
+                    }
+                }
 
                 // Handles for the selected callout: drag the box or the arrow's tip. Positions are in the
                 // 1920x1080 canvas, which the preview letterboxes into the item. Each drag is one callout.set.

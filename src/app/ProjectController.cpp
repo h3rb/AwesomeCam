@@ -13,7 +13,9 @@
 #include "camawesome/core/Pauses.hpp"
 #include "camawesome/core/Transitions.hpp"
 #include "camawesome/media/AudioReader.hpp"
+#include "camawesome/media/Repair.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
+#include "camawesome/render/Layout.hpp"
 
 #include <QClipboard>
 #include <QCoreApplication>
@@ -110,7 +112,7 @@ constexpr double kStillSeconds = 5.0;
 // clip.add's params, plus a length for a picture (its media is a day long).
 QVariantMap clipParams(const QString& path, QVariantMap params)
 {
-    if (media::isStillImage(path.toStdString())) params.insert(QStringLiteral("duration"), kStillSeconds);
+    if (media::isStillImage(path.toStdString()) || media::isAnimatedPicture(path.toStdString())) params.insert(QStringLiteral("duration"), kStillSeconds);
     return params;
 }
 
@@ -1206,7 +1208,10 @@ bool ProjectController::addFiles(const QStringList& paths)
                                                                                              {QStringLiteral("start"), 0}}))
                                               : QVariant();
         if (!clip.isValid()) failures << QStringLiteral("%1: %2").arg(QFileInfo(path).fileName(), error_);
-        else addRecordingMarkers(path, 0, probe.seconds);
+        else {
+            addRecordingMarkers(path, 0, probe.seconds);
+            if (probe.video) addWebcams(path, track.toMap().value(QStringLiteral("id")).toString(), 0, probe.seconds);
+        }
     }
     bus_.endGroup();
     setError(failures.join(QLatin1Char('\n')));
@@ -1249,6 +1254,7 @@ QString ProjectController::appendFile(const QString& given)
                          .value(QStringLiteral("id"))
                          .toString();
             if (!clipId.isEmpty()) addRecordingMarkers(path, end, probe.seconds);
+            if (!clipId.isEmpty() && probe.video) addWebcams(path, track, end, probe.seconds);
         }
     }
     bus_.endGroup();
@@ -1272,6 +1278,82 @@ void ProjectController::addRecordingMarkers(const QString& path, double start, d
         if (at < 0 || at > seconds) continue;
         run(QStringLiteral("marker.add"), {{QStringLiteral("at"), start + at},
                                            {QStringLiteral("label"), QString::fromStdString(m.value("label", std::string()))}});
+    }
+}
+
+void ProjectController::addWebcams(const QString& path, const QString& screenTrack, double start, double seconds)
+{
+    std::vector<media::ExtraVideo> extras;
+    try {
+        extras = media::extraVideoTracks(path.toStdString());
+    } catch (const std::exception&) {
+        return; // not a file FFmpeg reads: no webcam in it either
+    }
+    const QFileInfo file(path);
+    int n = 0;
+    for (const media::ExtraVideo& v : extras) {
+        ++n;
+        const QString out = file.absolutePath() + QLatin1Char('/') + file.completeBaseName() +
+                            (n == 1 ? QStringLiteral(" webcam") : QStringLiteral(" webcam %1").arg(n)) + QStringLiteral(".mkv");
+        if (!QFileInfo::exists(out)) {
+            try {
+                media::extractTrack(path.toStdString(), v.stream, out.toStdString());
+            } catch (const std::exception& e) {
+                QFile::remove(out);
+                setError(tr("The webcam in %1 could not be read: %2").arg(file.fileName(), QString::fromUtf8(e.what())));
+                continue;
+            }
+        }
+        Probe probe;
+        try {
+            probe = prober_(out);
+        } catch (const std::exception&) {
+            continue;
+        }
+        // In step with the screen: the webcam's first frame may come a little after the screen's, or before.
+        const double inPoint = std::max(0.0, -v.offset);
+        const double clipStart = start + std::max(0.0, v.offset);
+        const double length = std::min(probe.seconds - inPoint, seconds - std::max(0.0, v.offset));
+        if (length < 0.1) continue;
+        int above = 0;
+        for (std::size_t i = 0; i < project_.tracks.size(); ++i)
+            if (QString::fromStdString(project_.tracks[i].id) == screenTrack) above = static_cast<int>(i) + 1;
+        const QVariant media = run(QStringLiteral("media.add"), {{QStringLiteral("path"), out},
+                                                                 {QStringLiteral("duration"), probe.seconds},
+                                                                 {QStringLiteral("video"), true},
+                                                                 {QStringLiteral("audio"), false}});
+        const QVariant track = media.isValid() ? run(QStringLiteral("track.add"), {{QStringLiteral("kind"), QStringLiteral("video")},
+                                                                                   {QStringLiteral("name"), v.title.empty() ? tr("Webcam") : QString::fromStdString(v.title)},
+                                                                                   {QStringLiteral("at"), above}})
+                                               : QVariant();
+        const QString clip = track.isValid() ? run(QStringLiteral("clip.add"), {{QStringLiteral("track"), track.toMap().value(QStringLiteral("id"))},
+                                                                               {QStringLiteral("media"), media.toMap().value(QStringLiteral("id"))},
+                                                                               {QStringLiteral("start"), clipStart},
+                                                                               {QStringLiteral("in"), inPoint},
+                                                                               {QStringLiteral("duration"), length}})
+                                                   .toMap()
+                                                   .value(QStringLiteral("id"))
+                                                   .toString()
+                                             : QString();
+        if (clip.isEmpty()) continue;
+        // Picture in picture: 28% of the width, 40 px in from the bottom right corner, rounded and upright. A
+        // track above the first starts in a corner of its own (render::placeTrack); one keyframe moves it from there.
+        std::size_t index = 0;
+        const QString trackId = track.toMap().value(QStringLiteral("id")).toString();
+        for (std::size_t i = 0; i < project_.tracks.size(); ++i)
+            if (QString::fromStdString(project_.tracks[i].id) == trackId) index = i;
+        const render::Layer placed = render::placeTrack(index, QSizeF(core::kCanvasWidth, core::kCanvasHeight));
+        const double scale = 0.28 * core::kCanvasWidth / placed.rect.width();
+        const double margin = 40;
+        const QPointF centre(core::kCanvasWidth - margin - placed.rect.width() * scale / 2,
+                             core::kCanvasHeight - margin - placed.rect.height() * scale / 2);
+        run(QStringLiteral("clip.set-shape"), {{QStringLiteral("clip"), clip}, {QStringLiteral("shape"), QStringLiteral("rounded")}});
+        run(QStringLiteral("clip.set-keyframe"), {{QStringLiteral("clip"), clip},
+                                                  {QStringLiteral("at"), clipStart},
+                                                  {QStringLiteral("x"), std::round(centre.x() - placed.rect.center().x())},
+                                                  {QStringLiteral("y"), std::round(centre.y() - placed.rect.center().y())},
+                                                  {QStringLiteral("scale"), scale},
+                                                  {QStringLiteral("rotation"), -placed.rotationDeg}});
     }
 }
 

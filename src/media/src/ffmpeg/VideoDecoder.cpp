@@ -15,6 +15,7 @@ extern "C" {
 
 #include <stdexcept>
 #include <string>
+#include <algorithm>
 #include <vector>
 
 namespace camawesome::media {
@@ -212,18 +213,19 @@ private:
         auto fmt = static_cast<AVPixelFormat>(owned->format);
         bool jpegFormat = fmt == AV_PIX_FMT_YUVJ420P;
         if (fmt != AV_PIX_FMT_NV12 && fmt != AV_PIX_FMT_YUV420P && fmt != AV_PIX_FMT_YUVJ420P) {
-            owned = convert(owned); // 10-bit, 4:2:2, 4:4:4, RGB: 8-bit 4:2:0 (limited range) for the preview
-            fmt = AV_PIX_FMT_YUV420P;
+            // 10-bit, 4:2:2, 4:4:4, RGB: 8-bit 4:2:0 (limited range) for the preview, keeping any transparency.
+            owned = convert(owned);
+            fmt = static_cast<AVPixelFormat>(owned->format);
             jpegFormat = false;
         }
 
         out->width = owned->width;
         out->height = owned->height;
-        out->layout = fmt == AV_PIX_FMT_NV12 ? PlaneLayout::Nv12 : PlaneLayout::Yuv420p;
+        out->layout = fmt == AV_PIX_FMT_NV12 ? PlaneLayout::Nv12 : fmt == AV_PIX_FMT_YUVA420P ? PlaneLayout::Yuva420p : PlaneLayout::Yuv420p;
         out->fullRange = jpegFormat || owned->color_range == AVCOL_RANGE_JPEG;
         out->bt601 = owned->colorspace == AVCOL_SPC_BT470BG || owned->colorspace == AVCOL_SPC_SMPTE170M ||
                      (owned->colorspace == AVCOL_SPC_UNSPECIFIED && owned->height < 720);
-        for (int i = 0; i < 3; ++i) {
+        for (int i = 0; i < (out->layout == PlaneLayout::Yuva420p ? 4 : 3); ++i) {
             out->planes[i] = owned->data[i];
             out->strides[i] = owned->linesize[i];
         }
@@ -233,8 +235,12 @@ private:
 
     std::shared_ptr<AVFrame> convert(const std::shared_ptr<AVFrame>& in)
     {
+        // A picture with an alpha channel (or a palette, which can hold a see-through colour) keeps it.
+        const AVPixFmtDescriptor* inDesc = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(in->format));
+        const bool alpha = inDesc != nullptr && (inDesc->flags & (AV_PIX_FMT_FLAG_ALPHA | AV_PIX_FMT_FLAG_PAL)) != 0;
+        const AVPixelFormat target = alpha ? AV_PIX_FMT_YUVA420P : AV_PIX_FMT_YUV420P;
         sws_ = sws_getCachedContext(sws_, in->width, in->height, static_cast<AVPixelFormat>(in->format), in->width,
-                                    in->height, AV_PIX_FMT_YUV420P, SWS_BILINEAR, nullptr, nullptr, nullptr);
+                                    in->height, target, SWS_BILINEAR, nullptr, nullptr, nullptr);
         if (sws_ == nullptr) throw std::runtime_error("no conversion for this pixel format");
         // The output is always limited range. From YUV the matrix stays as it was; from RGB (a PNG, say) it is
         // the one the renderer assumes for an unlabelled picture of this height.
@@ -246,7 +252,7 @@ private:
         const int* table = sws_getCoefficients(bt709 ? SWS_CS_ITU709 : SWS_CS_DEFAULT);
         sws_setColorspaceDetails(sws_, table, fullIn ? 1 : 0, table, 0, 0, 1 << 16, 1 << 16);
         std::shared_ptr<AVFrame> out = makeFrame();
-        out->format = AV_PIX_FMT_YUV420P;
+        out->format = target;
         out->width = in->width;
         out->height = in->height;
         if (av_frame_get_buffer(out.get(), 0) < 0) throw std::runtime_error("out of memory");
@@ -320,11 +326,89 @@ private:
     std::int64_t nextPts_ = 0;
 };
 
+// An animated picture (GIF): every frame decoded once, then played over and over from wherever it was sought
+// to, for as long as kStillDurationNs. Frame n of loop k comes at k × the loop's length + its own time.
+class AnimatedDecoder final : public VideoDecoder {
+public:
+    explicit AnimatedDecoder(const std::string& path)
+    {
+        DecoderOptions software;
+        software.hardware = "none";
+        software.threads = 1;
+        FfmpegVideoDecoder decoder(path, software);
+        std::size_t bytes = 0;
+        while (auto f = decoder.next(INT64_MIN)) {
+            if (!f->holder) continue;
+            bytes += static_cast<std::size_t>(f->strides[0]) * static_cast<std::size_t>(f->height) * 2;
+            if (!frames_.empty() && f->ptsNs <= frames_.back()->ptsNs) continue; // a repeated time
+            frames_.push_back(std::move(f));
+            if (frames_.size() >= kMaxFrames || bytes > kMaxBytes) break; // a very long one stops early, still looping
+        }
+        if (frames_.empty()) throw std::runtime_error(path + " has no picture");
+        const std::int64_t first = frames_.front()->ptsNs;
+        for (auto& f : frames_) {
+            auto copy = std::make_shared<DecodedFrame>(*f);
+            copy->ptsNs -= first;
+            f = std::move(copy);
+        }
+        for (std::size_t i = 0; i + 1 < frames_.size(); ++i) frames_[i]->durationNs = frames_[i + 1]->ptsNs - frames_[i]->ptsNs;
+        // The last frame lasts as long as the one before it (a GIF's last delay is not in its timestamps).
+        frames_.back()->durationNs = frames_.size() > 1 ? frames_[frames_.size() - 2]->durationNs : 100'000'000;
+        if (frames_.back()->durationNs <= 0) frames_.back()->durationNs = 100'000'000;
+        loopNs_ = frames_.back()->ptsNs + frames_.back()->durationNs;
+        info_ = decoder.info();
+        info_.durationNs = kStillDurationNs;
+        info_.frameRate = static_cast<double>(frames_.size()) * 1e9 / static_cast<double>(loopNs_);
+        description_ = info_.codec + " (animated picture, " + std::to_string(frames_.size()) + " frames)";
+    }
+
+    const StreamInfo& info() const override { return info_; }
+    std::string describe() const override { return description_; }
+
+    void seek(std::int64_t ptsNs) override { position(ptsNs); }
+
+    std::shared_ptr<DecodedFrame> next(std::int64_t keepFromNs) override
+    {
+        if (keepFromNs > loop_ * loopNs_ + frames_[index_]->ptsNs + frames_[index_]->durationNs) position(keepFromNs);
+        const std::int64_t at = loop_ * loopNs_ + frames_[index_]->ptsNs;
+        if (at >= kStillDurationNs) return nullptr;
+        auto f = std::make_shared<DecodedFrame>(*frames_[index_]);
+        f->ptsNs = at;
+        if (++index_ == frames_.size()) {
+            index_ = 0;
+            ++loop_;
+        }
+        return f;
+    }
+
+private:
+    static constexpr std::size_t kMaxFrames = 2000;
+    static constexpr std::size_t kMaxBytes = 512u << 20;
+
+    // The frame showing at `t`.
+    void position(std::int64_t t)
+    {
+        t = std::max<std::int64_t>(t, 0);
+        loop_ = t / loopNs_;
+        const std::int64_t in = t % loopNs_;
+        index_ = 0;
+        while (index_ + 1 < frames_.size() && frames_[index_ + 1]->ptsNs <= in) ++index_;
+    }
+
+    std::vector<std::shared_ptr<DecodedFrame>> frames_;
+    StreamInfo info_;
+    std::string description_;
+    std::int64_t loopNs_ = 1;
+    std::int64_t loop_ = 0;
+    std::size_t index_ = 0;
+};
+
 } // namespace
 
 std::unique_ptr<VideoDecoder> VideoDecoder::open(const std::string& path, const DecoderOptions& options)
 {
     if (isStillImage(path)) return std::make_unique<StillDecoder>(path);
+    if (isAnimatedPicture(path)) return std::make_unique<AnimatedDecoder>(path);
     return std::make_unique<FfmpegVideoDecoder>(path, options);
 }
 
