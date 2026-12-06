@@ -239,13 +239,17 @@ ApplicationWindow {
                 Layout.preferredWidth: 240
                 textRole: "text"
                 model: [
-                    { text: qsTr("Landscape 16:9"), width: 1920, height: 1080, framing: "fit" },
+                    // The project's frame (project.set-canvas): its size and its part of the canvas.
+                    { text: project.canvas.width === 1920 && project.canvas.height === 1080 ? qsTr("Landscape 16:9 (the project frame)")
+                                                                                         : qsTr("Project frame, %1 × %2").arg(project.canvas.width).arg(project.canvas.height),
+                      width: project.canvas.width, height: project.canvas.height, framing: "fill" },
                     { text: qsTr("Vertical 9:16, cropped"), width: 1080, height: 1920, framing: "fill" },
                     { text: qsTr("Vertical 9:16, whole"), width: 1080, height: 1920, framing: "fit" },
                     { text: qsTr("Square 1:1, cropped"), width: 1080, height: 1080, framing: "fill" },
                     { text: qsTr("Square 1:1, whole"), width: 1080, height: 1080, framing: "fit" },
                     { text: qsTr("Vertical 9:16, follows the cursor"), width: 1080, height: 1920, framing: "follow" },
-                    { text: qsTr("Square 1:1, follows the cursor"), width: 1080, height: 1080, framing: "follow" }
+                    { text: qsTr("Square 1:1, follows the cursor"), width: 1080, height: 1080, framing: "follow" },
+                    { text: qsTr("Landscape 16:9, the whole canvas"), width: 1920, height: 1080, framing: "fit" }
                 ]
             }
             Item { Layout.preferredWidth: 1; visible: !exportOptions.wav }
@@ -1284,6 +1288,71 @@ ApplicationWindow {
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Set the picture in on a background with rounded corners and a shadow, in the preview and the export (one undo step)")
                     }
+                    // The project's frame: the size it exports at, and so the part of the canvas that is the picture.
+                    ComboBox {
+                        id: frameBox
+                        objectName: "frameBox"
+                        width: 210
+                        textRole: "text"
+                        readonly property var presets: [
+                            { text: qsTr("HD 1920 × 1080 (16:9)"), width: 1920, height: 1080 },
+                            { text: qsTr("720p 1280 × 720 (16:9)"), width: 1280, height: 720 },
+                            { text: qsTr("1440p 2560 × 1440 (16:9)"), width: 2560, height: 1440 },
+                            { text: qsTr("4K 3840 × 2160 (16:9)"), width: 3840, height: 2160 },
+                            { text: qsTr("Vertical 1080 × 1920 (9:16)"), width: 1080, height: 1920 },
+                            { text: qsTr("Square 1080 × 1080 (1:1)"), width: 1080, height: 1080 },
+                            { text: qsTr("Portrait 1080 × 1350 (4:5)"), width: 1080, height: 1350 },
+                            { text: qsTr("Ultrawide 2560 × 1080 (21:9)"), width: 2560, height: 1080 }
+                        ]
+                        readonly property int preset: {
+                            for (let i = 0; i < presets.length; ++i)
+                                if (presets[i].width === project.canvas.width && presets[i].height === project.canvas.height) return i
+                            return -1
+                        }
+                        model: presets.concat([{ text: preset < 0 ? qsTr("Custom %1 × %2…").arg(project.canvas.width).arg(project.canvas.height)
+                                                                  : qsTr("Custom size…"), width: 0, height: 0 }])
+                        currentIndex: preset < 0 ? presets.length : preset
+                        displayText: qsTr("Frame: %1 × %2").arg(project.canvas.width).arg(project.canvas.height)
+                        onActivated: index => {
+                            if (index < presets.length) project.run("project.set-canvas", { width: presets[index].width, height: presets[index].height })
+                            else canvasFrameDialog.open()
+                        }
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("The project's frame: the size Export makes, and so the part of the 1920 × 1080 canvas that is the picture. A vertical or square frame takes that shape out of the canvas; the rest is pasteboard, shown dimmed and not exported (one undo step)")
+                        Dialog {
+                            id: canvasFrameDialog
+                            objectName: "canvasFrameDialog"
+                            parent: Overlay.overlay
+                            anchors.centerIn: parent
+                            title: qsTr("Frame")
+                            modal: true
+                            Overlay.modal: Rectangle { color: "#99000000" }
+                            standardButtons: Dialog.Ok | Dialog.Cancel
+                            onAboutToShow: {
+                                canvasFrameWidth.value = project.canvas.width
+                                canvasFrameHeight.value = project.canvas.height
+                                canvasFrameAcross.value = Math.round(project.canvas.focusX * 100)
+                                canvasFrameDown.value = Math.round(project.canvas.focusY * 100)
+                            }
+                            onAccepted: project.run("project.set-canvas", { width: canvasFrameWidth.value, height: canvasFrameHeight.value,
+                                                                           focusX: canvasFrameAcross.value / 100, focusY: canvasFrameDown.value / 100 })
+                            GridLayout {
+                                columns: 2
+                                Label { text: qsTr("Width (pixels)") }
+                                SpinBox { id: canvasFrameWidth; objectName: "frameWidth"; from: 16; to: 7680; editable: true
+                                          ToolTip.visible: hovered; ToolTip.text: qsTr("How wide the exported video is, 16 to 7680 pixels") }
+                                Label { text: qsTr("Height (pixels)") }
+                                SpinBox { id: canvasFrameHeight; objectName: "frameHeight"; from: 16; to: 4320; editable: true
+                                          ToolTip.visible: hovered; ToolTip.text: qsTr("How tall the exported video is, 16 to 4320 pixels") }
+                                Label { text: qsTr("Across the canvas") }
+                                Slider { id: canvasFrameAcross; objectName: "frameAcross"; from: 0; to: 100; stepSize: 1
+                                         ToolTip.visible: hovered; ToolTip.text: qsTr("For a frame narrower than the canvas: where it sits, from the left edge (0) to the right (100)") }
+                                Label { text: qsTr("Down the canvas") }
+                                Slider { id: canvasFrameDown; objectName: "frameDown"; from: 0; to: 100; stepSize: 1
+                                         ToolTip.visible: hovered; ToolTip.text: qsTr("For a frame wider than 16:9: where it sits, from the top (0) to the bottom (100)") }
+                            }
+                        }
+                    }
                     ToolSeparator {}
                     ToolButton {
                         text: qsTr("Export…")
@@ -2235,7 +2304,8 @@ ApplicationWindow {
                 Item {
                     objectName: "pasteboardPan"
                     anchors.fill: parent
-                    visible: !preview.canvasRect.contains(Qt.point(0, 0)) || !preview.canvasRect.contains(Qt.point(width - 1, height - 1))
+                    readonly property rect f: preview.frameRect
+                    visible: f.x > 0.5 || f.y > 0.5 || f.x + f.width < width - 0.5 || f.y + f.height < height - 0.5
                     DragHandler {
                         id: pasteboardDrag
                         target: null
@@ -2244,7 +2314,9 @@ ApplicationWindow {
                         // Only a drag that starts off the frame moves the view; on the frame, the editors have it.
                         onActiveChanged: if (active) {
                             last = centroid.position
-                            onFrame = preview.canvasRect.contains(centroid.pressPosition)
+                            const f = preview.frameRect
+                            const p = centroid.pressPosition
+                            onFrame = p.x >= f.x && p.y >= f.y && p.x < f.x + f.width && p.y < f.y + f.height
                         }
                         onCentroidChanged: if (active && !onFrame) {
                             preview.panBy(centroid.position.x - last.x, centroid.position.y - last.y)
@@ -2256,7 +2328,7 @@ ApplicationWindow {
                     id: pasteboard
                     objectName: "pasteboard"
                     anchors.fill: parent
-                    readonly property rect frame: preview.canvasRect
+                    readonly property rect frame: preview.frameRect
                     readonly property color dim: "#a6101012"
                     Rectangle { color: pasteboard.dim; x: 0; y: 0; width: parent.width; height: Math.max(0, pasteboard.frame.y) }
                     Rectangle { color: pasteboard.dim; x: 0; y: pasteboard.frame.y + pasteboard.frame.height; width: parent.width; height: Math.max(0, parent.height - y) }
@@ -2266,7 +2338,8 @@ ApplicationWindow {
                                 width: Math.max(0, parent.width - x); height: Math.max(0, Math.min(parent.height, pasteboard.frame.y + pasteboard.frame.height) - y) }
                     // The frame's edge: what is exported.
                     Rectangle {
-                        visible: preview.viewScale < 0.999 || preview.viewCenterX !== 960 || preview.viewCenterY !== 540
+                        visible: pasteboard.frame.x > 0.5 || pasteboard.frame.y > 0.5 || pasteboard.frame.x + pasteboard.frame.width < pasteboard.width - 0.5
+                                 || pasteboard.frame.y + pasteboard.frame.height < pasteboard.height - 0.5
                         x: pasteboard.frame.x - 1
                         y: pasteboard.frame.y - 1
                         width: pasteboard.frame.width + 2
@@ -2327,11 +2400,11 @@ ApplicationWindow {
                 Item {
                     id: guideLayer
                     objectName: "guideLayer"
-                    readonly property real canvasWidth: preview.canvasRect.width
-                    x: preview.canvasRect.x
-                    y: preview.canvasRect.y
-                    width: canvasWidth
-                    height: preview.canvasRect.height
+                    // Over the project's frame (what is exported), not the whole canvas.
+                    x: preview.frameRect.x
+                    y: preview.frameRect.y
+                    width: preview.frameRect.width
+                    height: preview.frameRect.height
                     // Thirds: where the eye goes; put the subject on a line or where two cross.
                     Repeater {
                         model: guides.thirds ? [1, 2] : []

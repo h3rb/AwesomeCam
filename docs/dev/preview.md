@@ -20,6 +20,8 @@ file ─▶ VideoDecoder (FFmpeg) ─▶ FrameSource (one thread per track) ─�
 
 `PreviewItem` shows the 1920x1080 canvas where its view puts it: `viewScale` (1: the frame as large as fits, 0.1 to 8) about `viewCenterX`/`viewCenterY` (the canvas point at the item's middle), and `canvasRect` says where the frame landed in item coordinates. The editor's overlays (guides, the callout, motion and zoom editors) follow `canvasRect`. When the frame no longer covers the item the drawing is not clipped to it, so layers and plugin shapes placed off the frame show on the pasteboard, which QML dims; a timeline zoom still clips to the frame. `zoomAt(factor, x, y)` keeps the canvas point under the pointer in place, `panBy` and `fitView` move and reset it, and agents use `preview.view {scale, x, y, fit}`.
 
+The project's frame (`core::Canvas`, set with `project.set-canvas {width, height, focusX, focusY}` and saved as `canvas` in the project) is the size Export makes by default and the part of the canvas that is the picture: `Canvas::frame()` is the part the frame's shape covers when it fills the canvas, the same crop `render::stageRect` makes with `Framing::Fill` and the frame's focus, so the editor and the export agree. The view fits the frame at scale 1 (`frameRect`), the canvas around it is pasteboard, and the guides draw over the frame.
+
 ## Running it
 
 ```powershell
