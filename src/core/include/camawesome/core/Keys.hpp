@@ -157,7 +157,7 @@ inline std::vector<KeyPress> parseKeyPresses(const std::string& text)
     };
     std::vector<std::pair<Combo, int>> combos;
     for (auto& [press, pad] : pads) {
-        auto open = std::find_if(combos.rbegin(), combos.rend(), [pad = pad](const auto& c) { return c.second == pad; });
+        auto open = std::find_if(combos.rbegin(), combos.rend(), [which = pad](const auto& c) { return c.second == which; });
         if (open != combos.rend() && press.t - open->first.last < kPadComboGap) {
             open->first.last = press.t;
             if (open->first.count < kPadComboMax) {
