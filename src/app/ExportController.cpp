@@ -146,7 +146,8 @@ void ExportController::setProject(ProjectController* project)
                  "height":{"type":"integer","minimum":16,"maximum":4320,"default":1080},
                  "fps":{"type":"integer","minimum":1,"maximum":240,"default":60},
                  "codec":{"enum":["h264","hevc"],"default":"h264"},
-                 "quality":{"enum":["small","standard","high"],"default":"standard"},
+                 "quality":{"enum":["small","standard","high","size"],"default":"standard"},
+                 "sizeMB":{"type":"number","minimum":1,"maximum":100000,"default":10},
                  "audio":{"type":"boolean","default":true},
                  "from":{"type":"number","minimum":0,"default":0},
                  "to":{"type":"number","minimum":0},
@@ -176,10 +177,13 @@ void ExportController::setProject(ProjectController* project)
                 o.focusY = a.value("focusY", 0.5);
                 o.motionBlur = a.value("motionBlur", false);
                 o.loudness = a.value("loudness", 0.0);
+                const bool fit = a.value("quality", std::string("standard")) == "size";
                 QString why;
-                if (!begin(o, captions == "file" || captions == "both", &why)) throw std::runtime_error(why.toStdString());
+                if (!begin(o, captions == "file" || captions == "both", &why, fit ? a.value("sizeMB", 10.0) : 0.0))
+                    throw std::runtime_error(why.toStdString());
                 core::CommandResult r;
                 r.value = {{"exporting", true}, {"path", o.path}, {"frames", totalFrames_}};
+                if (fit) r.value["bitrate"] = bitrate_;
                 if (!srt_.empty()) r.value["captionsFile"] = srtPathFor(QString::fromStdString(o.path)).toStdString();
                 return r;
             });
@@ -265,6 +269,14 @@ std::int64_t ExportController::bitrateFor(const std::string& quality, const std:
     return static_cast<std::int64_t>(bitsPerPixel * width * height * fps);
 }
 
+std::int64_t ExportController::bitrateForSize(double megabytes, double seconds, bool audio, std::int64_t cap)
+{
+    constexpr double kAudioBits = 256'000; // the AAC track's bitrate (render::exportTimeline)
+    double bits = megabytes * 8e6 * 0.95 / std::max(seconds, 0.1);
+    if (audio) bits -= kAudioBits;
+    return std::clamp<std::int64_t>(static_cast<std::int64_t>(bits), 100'000, std::max<std::int64_t>(cap, 100'000));
+}
+
 bool ExportController::start(const QString& path, int width, int height, int fps, const QString& captions, const QString& framing,
                              bool motionBlur, const QString& codec, const QString& quality)
 {
@@ -282,7 +294,8 @@ bool ExportController::start(const QString& path, int width, int height, int fps
     if (toSeconds_ > fromSeconds_) o.toNs = static_cast<std::int64_t>(toSeconds_ * 1e9);
     o.loudness = loudness_;
     QString why;
-    if (!begin(o, captions == QStringLiteral("file") || captions == QStringLiteral("both"), &why)) {
+    if (!begin(o, captions == QStringLiteral("file") || captions == QStringLiteral("both"), &why,
+               quality == QStringLiteral("size") ? targetMB_ : 0.0)) {
         status_ = why;
         emit stateChanged();
         return false;
@@ -318,7 +331,7 @@ bool ExportController::isGif(const QString& path)
     return QFileInfo(path).suffix().toLower() == QStringLiteral("gif");
 }
 
-bool ExportController::begin(const render::ExportOptions& options, bool captionsFile, QString* why)
+bool ExportController::begin(const render::ExportOptions& options, bool captionsFile, QString* why, double targetMB)
 {
     if (running_) {
         *why = tr("An export is already running");
@@ -344,6 +357,12 @@ bool ExportController::begin(const render::ExportOptions& options, bool captions
     }
     join(); // the last export's thread has finished; reap it
     render::ExportOptions withPlugins = options;
+    const QString target = QString::fromStdString(options.path);
+    if (targetMB > 0 && !isStill(target) && !isGif(target) && !target.endsWith(QStringLiteral(".wav"), Qt::CaseInsensitive)) {
+        withPlugins.bitrate = bitrateForSize(targetMB, static_cast<double>(end - options.fromNs) / 1e9, options.audio,
+                                             bitrateFor("high", options.codec, options.width, options.height, options.fps));
+    }
+    bitrate_ = withPlugins.bitrate;
     if (withPlugins.pluginsDir.empty()) withPlugins.pluginsDir = pluginsDir().toStdString();
     if (withPlugins.userPluginsDir.empty()) withPlugins.userPluginsDir = userPluginsDir().toStdString();
     withPlugins.zooms = core::zoomRegions(project_->project());
