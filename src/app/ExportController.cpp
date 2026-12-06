@@ -144,6 +144,7 @@ void ExportController::setProject(ProjectController* project)
                  "height":{"type":"integer","minimum":16,"maximum":4320,"default":1080},
                  "fps":{"type":"integer","minimum":1,"maximum":240,"default":60},
                  "codec":{"enum":["h264","hevc"],"default":"h264"},
+                 "quality":{"enum":["small","standard","high"],"default":"standard"},
                  "audio":{"type":"boolean","default":true},
                  "from":{"type":"number","minimum":0,"default":0},
                  "to":{"type":"number","minimum":0},
@@ -161,6 +162,7 @@ void ExportController::setProject(ProjectController* project)
                 o.height = a.value("height", 1080);
                 o.fps = a.value("fps", 60);
                 o.codec = a.value("codec", std::string("h264"));
+                o.bitrate = bitrateFor(a.value("quality", std::string("standard")), o.codec, o.width, o.height, o.fps);
                 o.audio = a.value("audio", true);
                 o.fromNs = static_cast<std::int64_t>(a.value("from", 0.0) * 1e9);
                 if (a.contains("to")) o.toNs = static_cast<std::int64_t>(a["to"].get<double>() * 1e9);
@@ -252,14 +254,23 @@ QString ExportController::srtPathFor(const QString& videoPath)
     return f.dir().filePath(f.completeBaseName() + QStringLiteral(".srt"));
 }
 
+std::int64_t ExportController::bitrateFor(const std::string& quality, const std::string& codec, int width, int height, int fps)
+{
+    double bitsPerPixel = quality == "small" ? 0.04 : quality == "high" ? 0.16 : 0.08; // per frame; 0.08 is the encoder's own
+    if (codec == "hevc") bitsPerPixel *= 2.0 / 3.0; // the same look in fewer bits
+    return static_cast<std::int64_t>(bitsPerPixel * width * height * fps);
+}
+
 bool ExportController::start(const QString& path, int width, int height, int fps, const QString& captions, const QString& framing,
-                             bool motionBlur)
+                             bool motionBlur, const QString& codec, const QString& quality)
 {
     render::ExportOptions o;
     o.path = QFileInfo(path).absoluteFilePath().toStdString();
     o.width = width;
     o.height = height;
     o.fps = fps;
+    o.codec = codec == QStringLiteral("hevc") ? "hevc" : "h264";
+    o.bitrate = bitrateFor(quality.toStdString(), o.codec, width, height, fps);
     o.burnCaptions = captions == QStringLiteral("burn") || captions == QStringLiteral("both");
     o.fill = framing == QStringLiteral("fill");
     o.motionBlur = motionBlur;
