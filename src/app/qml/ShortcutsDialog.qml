@@ -35,7 +35,8 @@ Dialog {
             [qsTr("Left / Right"), qsTr("Step one frame back or forward")],
             [qsTr("Home / End"), qsTr("Jump to the start or the end")],
             [qsTr("M"), qsTr("Mute or unmute the preview")],
-            [qsTr("I / O"), qsTr("Mark where the part to export starts / ends (Alt+X clears it)")]
+            [qsTr("I / O"), qsTr("Mark where the part to export starts / ends (Alt+X clears it)")],
+            [qsTr("L"), qsTr("Loop playback: the marked part, or the whole timeline")]
         ] },
         { name: qsTr("Timeline"), keys: [
             [qsTr("S"), qsTr("Split at the playhead (the selected clip, or every track when nothing is selected)")],
