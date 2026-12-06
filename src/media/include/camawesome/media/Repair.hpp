@@ -30,4 +30,17 @@ struct RepairReport {
 // input cannot be read at all.
 RepairReport repairRecording(const std::string& input, const std::string& output);
 
+// A video track of a file besides the one the editor shows (VideoDecoder::open picks that one): the webcam a
+// recording saves next to the screen, in the same file.
+struct ExtraVideo {
+    int stream = -1;     // the file's track number
+    std::string title;   // the camera's name, as the recorder wrote it
+    double offset = 0;   // seconds its first frame comes after the main track's (negative: before)
+    double seconds = 0;  // how long it is
+};
+[[nodiscard]] std::vector<ExtraVideo> extraVideoTracks(const std::string& input);
+
+// Copies track `stream` of `input`, alone, into a new file at `output` without re-encoding.
+void extractTrack(const std::string& input, int stream, const std::string& output);
+
 } // namespace camawesome::media
