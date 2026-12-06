@@ -571,8 +571,12 @@ void PreviewItem::openSources(bool reuse)
         w.place.exitType = c.value(QStringLiteral("exit")).toString().toStdString();
         w.place.exitNs = toNsSeconds(c.value(QStringLiteral("exitDuration")));
         w.place.keyframes = keyframesFrom(c.value(QStringLiteral("keyframes")));
+        const QString flip = c.value(QStringLiteral("flip")).toString();
+        w.place.crop.flipH = flip.contains(QLatin1Char('h'));
+        w.place.crop.flipV = flip.contains(QLatin1Char('v'));
         if (const QVariantList crop = c.value(QStringLiteral("crop")).toList(); crop.size() == 4) {
-            w.place.crop = {crop[0].toDouble(), crop[1].toDouble(), crop[2].toDouble(), crop[3].toDouble()};
+            w.place.crop = {crop[0].toDouble(), crop[1].toDouble(), crop[2].toDouble(), crop[3].toDouble(),
+                            w.place.crop.flipH, w.place.crop.flipV};
         }
         w.place.shape = c.value(QStringLiteral("shape"), QStringLiteral("rect")).toString().toStdString();
         if (const QVariantList k = c.value(QStringLiteral("key")).toList(); k.size() == 5) {

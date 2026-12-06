@@ -263,6 +263,31 @@ TEST_CASE("a crop cuts the picture's edges away and leaves the rest in place", "
     CHECK(cropOf(Json{{"crop", "all"}}).none());
 }
 
+TEST_CASE("a clip's picture can be mirrored or turned upside down, apart from its crop", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "webcam.mkv"}, {"duration", 20.0}, {"video", true}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {})["id"].get<std::string>();
+    const std::string c = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 0.0}, {"duration", 10.0}})["id"].get<std::string>();
+    bus.execute("clip.set-flip", {{"clip", c}, {"horizontal", true}});
+    CHECK(bus.undoLabel() == "Flip clip");
+    CHECK(p.tracks[0].clips[0].params["flip"] == "h");
+    // A crop keeps the flip, and the flip the crop.
+    bus.execute("clip.set-crop", {{"clip", c}, {"left", 0.25}});
+    bus.execute("clip.set-flip", {{"clip", c}, {"vertical", true}});
+    const Crop read = cropOf(Project::fromJson(p.toJson()).tracks[0].clips[0].params);
+    CHECK(read.flipH);
+    CHECK(read.flipV);
+    CHECK(read.left == Catch::Approx(0.25));
+    bus.execute("clip.set-flip", {{"clip", c}, {"horizontal", false}, {"vertical", false}});
+    CHECK_FALSE(p.tracks[0].clips[0].params.contains("flip"));
+    CHECK(cropOf(p.tracks[0].clips[0].params).left == Catch::Approx(0.25));
+    // Malformed in a hand-edited file: no flip.
+    CHECK_FALSE(cropOf(Json{{"flip", 3}}).flipH);
+}
+
 TEST_CASE("a clip's shape: as it is, rounded, or a circle", "[core][timeline]")
 {
     Project p;
