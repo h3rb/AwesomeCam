@@ -334,6 +334,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             applyShape(l, c.shape);
             applyBorder(l, c.border);
             applyKey(l, c.chromaKey);
+            applyAdjust(l, c.adjust);
             if (l.frame != nullptr) layers.push_back(std::move(l));
         }
         shapes.clear();
