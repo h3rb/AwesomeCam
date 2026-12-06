@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "camawesome/core/Captions.hpp"
+#include "camawesome/core/Chapters.hpp"
 #include "camawesome/core/Crop.hpp"
 #include "camawesome/core/Look.hpp"
 #include "camawesome/core/Timeline.hpp"
@@ -219,6 +220,35 @@ TEST_CASE("a motion preset spans the whole clip and replaces its keyframes", "[c
     CHECK(!failure(bus, "clip.motion-preset", {{"clip", c}, {"preset", "spin"}}).empty());
     bus.undo();
     CHECK(keyframesOf(p.tracks[0].clips[0])[1].motion.scale == Catch::Approx(1.15));
+}
+
+TEST_CASE("the markers in an exported part become its chapters", "[core][timeline]")
+{
+    const std::vector<Marker> markers = {{"k1", 5'000'000, "Setup"}, {"k2", 20'000'000, ""}, {"k3", 40'000'000, "Wrap-up"}};
+    // The whole timeline: an intro before the first marker, each to the next, the last to the end.
+    auto c = chaptersFor(markers, 0, 60'000'000);
+    REQUIRE(c.size() == 4);
+    CHECK(c[0].title == "Intro");
+    CHECK(c[0].end == 5'000'000);
+    CHECK(c[1].title == "Setup");
+    CHECK(c[1].start == 5'000'000);
+    CHECK(c[1].end == 20'000'000);
+    CHECK(c[2].title == "Chapter 2");
+    CHECK(c[3].end == 60'000'000);
+    // A part: times from its start, markers outside it left out, and the first chapter starting at 0.
+    c = chaptersFor(markers, 19'500'000, 45'000'000);
+    REQUIRE(c.size() == 2);
+    CHECK(c[0].start == 0);
+    CHECK(c[0].title == "Chapter 2");
+    CHECK(c[1].start == 20'500'000);
+    CHECK(c[1].end == 25'500'000);
+    // Two markers at one moment: one chapter, named by the later.
+    c = chaptersFor({{"a", 0, "One"}, {"b", 0, "Two"}, {"c", 3'000'000, "Three"}}, 0, 9'000'000);
+    REQUIRE(c.size() == 2);
+    CHECK(c[0].title == "Two");
+    CHECK(c[0].end == 3'000'000);
+    CHECK(chaptersFor({}, 0, 9'000'000).empty());
+    CHECK(chaptersFor(markers, 50'000'000, 60'000'000).empty());
 }
 
 TEST_CASE("a crop cuts the picture's edges away and leaves the rest in place", "[core][timeline]")

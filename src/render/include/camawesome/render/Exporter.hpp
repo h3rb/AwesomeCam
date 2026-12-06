@@ -3,6 +3,7 @@
 #pragma once
 
 #include "camawesome/core/Cursor.hpp"
+#include "camawesome/core/Chapters.hpp"
 #include "camawesome/core/Crop.hpp"
 #include "camawesome/core/Keyframes.hpp"
 #include "camawesome/core/Look.hpp"
@@ -88,6 +89,8 @@ struct ExportOptions {
     // Blur what moves (zooms, slides, the cursor, callouts) the way a camera would: each frame averages
     // kBlurMoments moments over half a frame. Slower to export.
     bool motionBlur = false;
+    // The project's markers: those in the exported part become the file's chapters (core::chaptersFor).
+    std::vector<core::Marker> markers;
 };
 
 struct ExportProgress {
