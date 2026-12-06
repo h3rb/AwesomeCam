@@ -101,6 +101,7 @@ Json clipJson(const Clip& c)
     if (c.fadeOut != 0) j["fadeOut"] = toSeconds(c.fadeOut);
     if (c.denoise != 0) j["denoise"] = c.denoise;
     if (c.speed != 1.0) j["speed"] = c.speed;
+    if (c.freeze) j["freeze"] = true;
     return j;
 }
 
@@ -348,6 +349,7 @@ Project Project::fromJson(const Json& j)
                 if (c.contains("fadeOut")) clip.fadeOut = toMicros(c.at("fadeOut"));
                 clip.denoise = std::clamp(c.value("denoise", 0.0), 0.0, 1.0);
                 clip.speed = std::clamp(c.value("speed", 1.0), kMinSpeed, kMaxSpeed);
+                clip.freeze = clip.plugin.empty() && c.value("freeze", false);
                 place(t, std::move(clip));
             }
             p.tracks.push_back(std::move(t));
@@ -829,6 +831,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     const ClipRef ref = clipById(p, a["clip"].get<std::string>());
                     Clip& c = ref.clip();
                     if (!c.plugin.empty()) refuse(c.id + " is not a media clip");
+                    if (c.freeze) refuse(c.id + " is a freeze frame: it has no speed");
                     const double speed = a["speed"].get<double>();
                     const Micros source = c.sourceSpan(c.duration);
                     const Micros oldEnd = c.end();
@@ -844,6 +847,96 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     }
                     return clipJson(ref.track->clips[ref.index]);
                 });
+            });
+
+    bus.add({"clip.freeze",
+             "Hold the picture of a video clip at `at` for `duration` seconds: time is put in at `at` on every track. "
+             "Video clips playing there are split around a freeze frame of their picture; sound playing there is split "
+             "around silence; callouts, captions and zooms showing there stay up longer; everything later moves later",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},"at":{"type":"number","minimum":0},
+                        "duration":{"type":"number","minimum":0.1,"maximum":60,"default":2}},
+                        "required":["clip","at"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                CommandResult r = changing(p, [&] {
+                    const ClipRef ref = clipById(p, a["clip"].get<std::string>());
+                    const Clip& target = ref.clip();
+                    const Micros at = toMicros(a["at"]);
+                    const Micros d = toMicros(a.value("duration", Json(2.0)));
+                    const auto showsVideo = [&p](const Clip& c) {
+                        const Media* m = c.plugin.empty() ? p.findMedia(c.media) : nullptr;
+                        return m != nullptr && m->video;
+                    };
+                    if (!showsVideo(target)) refuse(target.id + " has no picture to freeze");
+                    if (at <= target.start || at >= target.end()) refuse("at must be inside the clip, after its start");
+                    std::string frozen;
+                    for (Track& t : p.tracks) {
+                        std::vector<Clip> out;
+                        for (Clip& c : t.clips) {
+                            if (c.start >= at) {
+                                c.start += d;
+                                out.push_back(std::move(c));
+                            } else if (c.end() <= at) {
+                                out.push_back(std::move(c));
+                            } else if (!c.plugin.empty()) {
+                                // A callout, caption or zoom stays up; a caption's later words wait for the picture.
+                                if (std::vector<CaptionWord> words = captionWords(c); !words.empty()) {
+                                    for (CaptionWord& w : words) {
+                                        if (w.start >= at) {
+                                            w.start += d;
+                                            w.end += d;
+                                        } else if (w.end > at) {
+                                            w.end += d;
+                                        }
+                                    }
+                                    c.duration += d;
+                                    setCaptionWords(c, words, false);
+                                } else {
+                                    c.duration += d;
+                                }
+                                out.push_back(std::move(c));
+                            } else {
+                                // Split: the part before, a freeze frame (pictures) or nothing (sound), the rest.
+                                Clip right = c;
+                                right.id = newId(p, 'c');
+                                right.in = c.sourceAt(at);
+                                right.start = at + d;
+                                right.duration = c.end() - at;
+                                right.fadeIn = 0;
+                                if (right.params.is_object()) right.params.erase("transition");
+                                const bool picture = t.kind == "video" && showsVideo(c);
+                                Clip hold = c;
+                                Clip left = std::move(c);
+                                left.duration = at - left.start;
+                                left.fadeOut = 0;
+                                if (left.params.is_object()) left.params.erase("transitionOut");
+                                out.push_back(std::move(left));
+                                if (picture) {
+                                    hold.id = newId(p, 'c');
+                                    hold.in = right.in;
+                                    hold.start = at;
+                                    hold.duration = d;
+                                    hold.freeze = true;
+                                    hold.fadeIn = 0;
+                                    hold.fadeOut = 0;
+                                    if (hold.params.is_object()) {
+                                        hold.params.erase("transition");
+                                        hold.params.erase("transitionOut");
+                                    }
+                                    if (&t == ref.track) frozen = hold.id;
+                                    out.push_back(std::move(hold));
+                                }
+                                out.push_back(std::move(right));
+                            }
+                        }
+                        t.clips = std::move(out);
+                    }
+                    for (Marker& k : p.markers) {
+                        if (k.at >= at) k.at += d;
+                    }
+                    return Json{{"freeze", frozen}, {"duration", toSeconds(d)}};
+                });
+                r.label = "Freeze frame";
+                return r;
             });
 
     bus.add({"clip.set-audio", "Change a clip's volume (1 as recorded, 0 silent, up to 4), its fade in and fade out (seconds) or its noise removal (0 off, up to 1)",
