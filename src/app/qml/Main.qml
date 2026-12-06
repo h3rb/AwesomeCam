@@ -181,12 +181,14 @@ ApplicationWindow {
             exporter.toSeconds = exportRange.checked && window.rangeOut >= 0 ? window.rangeOut : -1
             exporter.loudness = exportOptions.gif ? 0 : exportLoudness.currentValue
             exporter.targetMB = exportSizeMB.value
+            exporter.splitChapters = exportChapters.visible && exportChapters.checked
             exportDialog.open()
         }
 
         Settings {
             category: "export"
             property alias allShapes: exportAllShapes.checked
+            property alias chapters: exportChapters.checked
             property alias shape: exportShape.currentIndex
             property alias fps: exportFps.currentIndex
             property alias motionBlur: exportBlur.checked
@@ -390,6 +392,16 @@ ApplicationWindow {
                 text: qsTr("Also save the other shapes, one after another")
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("One edit for every site: landscape 16:9, vertical 9:16 and square 1:1, each beside the file you pick with (16x9), (9x16) or (1x1) added to its name. The vertical and square ones are cropped, or whole with bars if you picked a whole shape.")
+            }
+
+            Label { text: qsTr("Chapters"); visible: exportChapters.visible }
+            CheckBox {
+                id: exportChapters
+                objectName: "exportChapters"
+                visible: project.markers.length > 0
+                text: qsTr("One file per chapter, cut at the markers")
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("A file for each part between markers, named after the file you pick, a number and the marker: \"Lesson - 02 Setting up.mp4\". The part before the first marker is the intro. Good for a course in lessons or a playthrough in clips.")
             }
         }
 
