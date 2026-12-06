@@ -34,6 +34,7 @@ Dialog {
             [qsTr("Space"), qsTr("Play or pause")],
             [qsTr("Left / Right"), qsTr("Step one frame back or forward")],
             [qsTr("Home / End"), qsTr("Jump to the start or the end")],
+            [qsTr("Up / Down"), qsTr("Jump to the previous or next place a clip starts or ends")],
             [qsTr("M"), qsTr("Mute or unmute the preview")],
             [qsTr("I / O"), qsTr("Mark where the part to export starts / ends (Alt+X clears it)")]
         ] },
@@ -42,6 +43,7 @@ Dialog {
             [qsTr("Delete or Backspace"), qsTr("Delete the selected clip")],
             [qsTr("Ctrl+C / Ctrl+V"), qsTr("Copy the selected clip; paste a copy at the playhead on its track")],
             [qsTr("Ctrl+D"), qsTr("Duplicate the selected clip right after itself")],
+            [qsTr("Alt+Left / Alt+Right"), qsTr("Nudge the selected clip a frame earlier or later (with Shift, a second)")],
             [qsTr("Escape"), qsTr("Clear the selection")],
             [qsTr("= or Ctrl+="), qsTr("Zoom the timeline in")],
             [qsTr("- or Ctrl+-"), qsTr("Zoom the timeline out")],
