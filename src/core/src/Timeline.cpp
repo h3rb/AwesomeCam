@@ -821,7 +821,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 });
             });
 
-    bus.add({"clip.set-audio", "Change a clip's volume (1 as recorded, 0 silent, up to 4), its fade in and fade out (seconds), its noise removal or its voice clarity (each 0 off, up to 1)",
+    bus.add({"clip.set-audio", "Change a clip's volume (1 as recorded, 0 silent, up to 4), its fade in and fade out (seconds) or its noise removal (0 off, up to 1)",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"volume":{"type":"number","minimum":0,"maximum":4},
                         "fadeIn":{"type":"number","minimum":0},"fadeOut":{"type":"number","minimum":0},
                         "denoise":{"type":"number","minimum":0,"maximum":1},"duck":{"type":"boolean"},
