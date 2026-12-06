@@ -422,6 +422,30 @@ ApplicationWindow {
             if (c.id === id) return c
         return null
     }
+    // Loop playback: the marked part (I and O) over and over, or the whole timeline when nothing is marked.
+    property bool looping: false
+    readonly property real loopStart: hasRange ? Math.max(rangeIn, 0) : 0
+    readonly property real loopEnd: hasRange && rangeOut >= 0 ? Math.min(rangeOut, preview.duration) : preview.duration
+    Connections {
+        target: preview
+        function onPositionChanged() {
+            // Before the end of the timeline: jump back while playing. At the end the preview stops by itself.
+            if (window.looping && preview.playing && window.loopEnd < preview.duration && preview.position >= window.loopEnd)
+                preview.seek(window.loopStart)
+        }
+        function onPlayingChanged() {
+            if (!window.looping) return
+            if (preview.playing) {
+                // Started outside the loop: start at its beginning.
+                if (preview.position < window.loopStart - 0.001 || preview.position >= window.loopEnd)
+                    preview.seek(window.loopStart)
+            } else if (preview.position >= window.loopEnd - 0.05) {
+                // Stopped at the end of the timeline: go round again.
+                preview.seek(window.loopStart)
+                preview.play()
+            }
+        }
+    }
     // The marked part of the timeline (I and O), in seconds; -1: not set. Export can render just that part.
     property real rangeIn: -1
     property real rangeOut: -1
@@ -2334,6 +2358,17 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Play or pause (Space). Home and End jump to the start and the end.")
                     }
                     Button {
+                        objectName: "loopButton"
+                        // The style draws a checked button much like any other: say it.
+                        text: window.looping ? qsTr("Loop ✓") : qsTr("Loop")
+                        checkable: true
+                        checked: window.looping
+                        onToggled: window.looping = checked
+                        ToolTip.visible: hovered
+                        ToolTip.text: window.hasRange ? qsTr("Play the part marked with I and O over and over (L)")
+                                                      : qsTr("Play the whole timeline over and over; mark a part with I and O to loop just that (L)")
+                    }
+                    Button {
                         text: preview.muted ? "🔇" : "🔊"
                         checkable: true
                         checked: preview.muted
@@ -2391,6 +2426,7 @@ ApplicationWindow {
 
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Space"; onActivated: preview.playing ? preview.pause() : preview.play() }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "M"; onActivated: preview.muted = !preview.muted }
+    Shortcut { enabled: tabs.currentIndex === 1; sequence: "L"; onActivated: window.looping = !window.looping }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "I"; onActivated: window.markIn() }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "O"; onActivated: window.markOut() }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Alt+X"; onActivated: { window.rangeIn = -1; window.rangeOut = -1 } }
