@@ -22,7 +22,7 @@ file ─▶ VideoDecoder (FFmpeg) ─▶ FrameSource (one thread per track) ─�
 build\windows-msvc-release\camawesome.exe a.mkv b.mkv c.mkv d.mkv
 ```
 
-Each file becomes a clip on a track of its own, from 0 s. Space plays and pauses, the arrow keys step one frame, and the slider or the timeline strip scrubs. Click a clip to select it. S splits the selected clip at the playhead, or every clip under the playhead when none is selected. Delete removes the selected clip. Dragging a clip moves it in time or onto another track, and dragging its edges trims it; both snap to the playhead and to other clips' edges. A move that would overlap another clip is refused and shown in the toolbar. Ctrl+Z and Ctrl+Y undo and redo, and Ctrl+S and Ctrl+O save and open a project (`.camawesome`). `--hw auto|d3d11va|vaapi|software` picks the decoder. Qt's `bin` folder must be on `PATH` when running from the build folder.
+Each file becomes a clip on a track of its own, from 0 s. Space plays and pauses, the arrow keys step one frame, and the slider or the timeline strip scrubs. Click a clip to select it. S splits the selected clip at the playhead, or every clip under the playhead when none is selected. Delete removes the selected clip. Dragging a clip moves it in time or onto another track, and dragging its edges trims it; both snap to the playhead, the markers and other clips' edges. A move that would overlap another clip is refused and shown in the toolbar. Ctrl+Z and Ctrl+Y undo and redo, and Ctrl+S and Ctrl+O save and open a project (`.camawesome`). `--hw auto|d3d11va|vaapi|software` picks the decoder. Qt's `bin` folder must be on `PATH` when running from the build folder.
 
 ## Bench
 
