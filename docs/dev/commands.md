@@ -67,6 +67,7 @@ Tests: `tests/core/CommandBusTest.cpp`.
 | `captions.transcribe` | `clip` (with sound), `model` (a ggml file; default: found as in building.md), `language` (`auto`) | `{started, model}`: turns the clip's speech into captions in the background, added as one undo step when done (app only; needs a build with whisper.cpp) |
 | `captions.transcribe-status` | none | `{running, progress, added, skipped, error, cancelled}` for the last transcription |
 | `captions.transcribe-cancel` | none | `{running}`: stops it; what was found so far is added |
+| `captions.cut-fillers` | `words` (the fillers; default um, umm, uh, uhh, uhm, erm, er, ah, hmm, mm, mhm), `dryRun` | `{cuts: [{from, to, words}], count, seconds, cut}`: the filler words in the visible captions' word timings (`core/Fillers.hpp`), matched without case or punctuation, each with the pause after it up to the next word (0.6 s at most), fillers side by side as one; without `dryRun` each is cut with `timeline.cut`, as one undo step. In the app, Captions… → Cut filler words… shows what it found and asks first |
 | `speech.models` | `folder` (default: the user's models folder) | `{models: [{name, label, megabytes, installed, path}], folder, using}`: the speech models offered, and the one Transcribe would use |
 | `speech.download` | `name` (from `speech.models`), `folder` | `{started, path}`: downloads the model in the background into the models folder (app only) |
 | `speech.download-status` | none | `{running, name, progress, path, error}` |
