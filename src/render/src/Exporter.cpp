@@ -343,7 +343,14 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     std::unique_ptr<media::Recording> recording;
     std::unique_ptr<media::GifWriter> gifWriter;
     if (gif) gifWriter = media::GifWriter::open(options.path, width, height, options.fps);
-    if (!gif && !still) recording = media::createRecording(options.path);
+    if (!gif && !still) {
+        // A plain file for players and editors, not a crash-safe one, with the markers as chapters.
+        media::RecordingOptions ro;
+        ro.crashSafe = false;
+        for (const core::Chapter& c : core::chaptersFor(options.markers, options.fromNs / 1000, endNs / 1000))
+            ro.chapters.push_back({c.start * 1000, c.end * 1000, c.title});
+        recording = media::createRecording(options.path, ro);
+    }
     if (!gif && !still && recording == nullptr) throw std::runtime_error("this build cannot write video files");
     media::VideoEncoder* video = nullptr;
     media::AudioTrackEncoder* audio = nullptr;

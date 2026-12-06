@@ -11,7 +11,7 @@
 namespace camawesome::media {
 
 std::unique_ptr<VideoEncoder> createHardwareEncoder() { return nullptr; }
-std::unique_ptr<Recording> createRecording(const std::string&) { return nullptr; }
+std::unique_ptr<Recording> createRecording(const std::string&, const RecordingOptions&) { return nullptr; }
 
 std::unique_ptr<GifWriter> GifWriter::open(const std::string&, int, int, int)
 {
