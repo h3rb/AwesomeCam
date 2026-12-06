@@ -2210,15 +2210,128 @@ ApplicationWindow {
                 // A selected zoom is edited on the whole picture, with its frame drawn over it.
                 zooms: window.selectedZoom !== null ? [] : project.zooms.filter(c => !c.hidden)
 
-                // Guides (the Guides menu), over the 1920x1080 canvas the preview letterboxes into the item.
+                // The view: the wheel zooms about the pointer (out to a tenth, in to 8x), the middle button
+                // or a drag on the pasteboard moves it. What lies off the frame is dimmed: it is not exported.
+                WheelHandler {
+                    objectName: "viewWheel"
+                    acceptedModifiers: Qt.NoModifier
+                    onWheel: event => {
+                        const steps = event.angleDelta.y / 120
+                        if (steps !== 0) preview.zoomAt(Math.pow(1.15, steps), point.position.x, point.position.y)
+                    }
+                }
+                DragHandler {
+                    id: viewPan
+                    objectName: "viewPan"
+                    target: null
+                    acceptedButtons: Qt.MiddleButton
+                    property point last
+                    onActiveChanged: if (active) last = centroid.position
+                    onCentroidChanged: if (active) {
+                        preview.panBy(centroid.position.x - last.x, centroid.position.y - last.y)
+                        last = centroid.position
+                    }
+                }
+                Item {
+                    objectName: "pasteboardPan"
+                    anchors.fill: parent
+                    visible: !preview.canvasRect.contains(Qt.point(0, 0)) || !preview.canvasRect.contains(Qt.point(width - 1, height - 1))
+                    DragHandler {
+                        id: pasteboardDrag
+                        target: null
+                        property point last
+                        property bool onFrame: false
+                        // Only a drag that starts off the frame moves the view; on the frame, the editors have it.
+                        onActiveChanged: if (active) {
+                            last = centroid.position
+                            onFrame = preview.canvasRect.contains(centroid.pressPosition)
+                        }
+                        onCentroidChanged: if (active && !onFrame) {
+                            preview.panBy(centroid.position.x - last.x, centroid.position.y - last.y)
+                            last = centroid.position
+                        }
+                    }
+                }
+                Item {
+                    id: pasteboard
+                    objectName: "pasteboard"
+                    anchors.fill: parent
+                    readonly property rect frame: preview.canvasRect
+                    readonly property color dim: "#a6101012"
+                    Rectangle { color: pasteboard.dim; x: 0; y: 0; width: parent.width; height: Math.max(0, pasteboard.frame.y) }
+                    Rectangle { color: pasteboard.dim; x: 0; y: pasteboard.frame.y + pasteboard.frame.height; width: parent.width; height: Math.max(0, parent.height - y) }
+                    Rectangle { color: pasteboard.dim; x: 0; y: Math.max(0, pasteboard.frame.y); width: Math.max(0, pasteboard.frame.x)
+                                height: Math.max(0, Math.min(parent.height, pasteboard.frame.y + pasteboard.frame.height) - y) }
+                    Rectangle { color: pasteboard.dim; x: pasteboard.frame.x + pasteboard.frame.width; y: Math.max(0, pasteboard.frame.y)
+                                width: Math.max(0, parent.width - x); height: Math.max(0, Math.min(parent.height, pasteboard.frame.y + pasteboard.frame.height) - y) }
+                    // The frame's edge: what is exported.
+                    Rectangle {
+                        visible: preview.viewScale < 0.999 || preview.viewCenterX !== 960 || preview.viewCenterY !== 540
+                        x: pasteboard.frame.x - 1
+                        y: pasteboard.frame.y - 1
+                        width: pasteboard.frame.width + 2
+                        height: pasteboard.frame.height + 2
+                        color: "transparent"
+                        border.color: "#6b7280"
+                        border.width: 1
+                    }
+                }
+                // Zoom out, the zoom (click: fit), zoom in.
+                Rectangle {
+                    objectName: "viewZoomBar"
+                    z: 10
+                    anchors.right: parent.right
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 8
+                    visible: project.tracks.length > 0
+                    width: viewZoomRow.implicitWidth + 8
+                    height: viewZoomRow.implicitHeight + 4
+                    radius: 6
+                    color: "#d91b1b1f"
+                    border.color: "#3f3f46"
+                    RowLayout {
+                        id: viewZoomRow
+                        anchors.centerIn: parent
+                        spacing: 0
+                        ToolButton {
+                            objectName: "viewZoomOut"
+                            text: "−"
+                            font.pixelSize: 16
+                            enabled: preview.viewScale > 0.1001
+                            onClicked: preview.zoomAt(1 / 1.25, preview.width / 2, preview.height / 2)
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Zoom the view out to see around the frame, down to 10%. Things placed off the frame are dimmed: they are not exported. Mouse wheel or Ctrl+Shift+-")
+                        }
+                        ToolButton {
+                            objectName: "viewZoomFit"
+                            text: qsTr("%1%").arg(Math.round(preview.viewScale * 100))
+                            font.pixelSize: 12
+                            Layout.preferredWidth: 56
+                            onClicked: preview.fitView()
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("How large the view is, 100% being the whole frame as large as fits. Click to fit the frame again. Ctrl+Shift+1")
+                        }
+                        ToolButton {
+                            objectName: "viewZoomIn"
+                            text: "+"
+                            font.pixelSize: 16
+                            enabled: preview.viewScale < 7.999
+                            onClicked: preview.zoomAt(1.25, preview.width / 2, preview.height / 2)
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Zoom the view in for detail, up to 800%. This changes only what you see here, not the video. Mouse wheel or Ctrl+Shift+=")
+                        }
+                    }
+                }
+
+                // Guides (the Guides menu), over the 1920x1080 canvas, where the preview shows it (canvasRect).
                 Item {
                     id: guideLayer
                     objectName: "guideLayer"
-                    readonly property real canvasWidth: Math.min(preview.width, preview.height * 16 / 9)
-                    x: (preview.width - canvasWidth) / 2
-                    y: (preview.height - canvasWidth * 9 / 16) / 2
+                    readonly property real canvasWidth: preview.canvasRect.width
+                    x: preview.canvasRect.x
+                    y: preview.canvasRect.y
                     width: canvasWidth
-                    height: canvasWidth * 9 / 16
+                    height: preview.canvasRect.height
                     // Thirds: where the eye goes; put the subject on a line or where two cross.
                     Repeater {
                         model: guides.thirds ? [1, 2] : []
@@ -2281,7 +2394,7 @@ ApplicationWindow {
                 }
 
                 // Handles for the selected callout: drag the box or the arrow's tip. Positions are in the
-                // 1920x1080 canvas, which the preview letterboxes into the item. Each drag is one callout.set.
+                // 1920x1080 canvas, where the preview shows it (canvasRect). Each drag is one callout.set.
                 Item {
                     id: calloutEditor
                     objectName: "calloutEditor"
@@ -2297,13 +2410,13 @@ ApplicationWindow {
                         title: { x: 960, y: 540 },
                         "lower-third": { x: 96, y: 820 }
                     })
-                    readonly property real canvasWidth: Math.min(preview.width, preview.height * 16 / 9)
+                    readonly property real canvasWidth: preview.canvasRect.width
                     readonly property real k: canvasWidth / 1920
                     visible: callout !== null
-                    x: (preview.width - canvasWidth) / 2
-                    y: (preview.height - canvasWidth * 9 / 16) / 2
+                    x: preview.canvasRect.x
+                    y: preview.canvasRect.y
                     width: canvasWidth
-                    height: canvasWidth * 9 / 16
+                    height: preview.canvasRect.height
                     function param(name) {
                         const v = callout !== null ? callout.params[name] : undefined
                         if (v !== undefined) return v
@@ -2312,8 +2425,9 @@ ApplicationWindow {
                     }
                     // Where `item` was dropped, in canvas pixels.
                     function dropped(item) {
-                        return { x: Math.round(Math.max(0, Math.min(1920, (item.x + item.width / 2) / k))),
-                                 y: Math.round(Math.max(0, Math.min(1080, (item.y + item.height / 2) / k))) }
+                        // Off the frame is fine: zoomed out, a callout can wait on the pasteboard.
+                        return { x: Math.round(Math.max(-1920, Math.min(3840, (item.x + item.width / 2) / k))),
+                                 y: Math.round(Math.max(-1080, Math.min(2160, (item.y + item.height / 2) / k))) }
                     }
                     function place(xName, yName, item) {
                         const at = dropped(item)
@@ -2423,13 +2537,13 @@ ApplicationWindow {
                 Item {
                     id: motionEditor
                     objectName: "motionEditor"
-                    readonly property real canvasWidth: Math.min(preview.width, preview.height * 16 / 9)
+                    readonly property real canvasWidth: preview.canvasRect.width
                     readonly property real k: canvasWidth / 1920
                     visible: window.selectedVideo !== null && motionRow.inside
-                    x: (preview.width - canvasWidth) / 2
-                    y: (preview.height - canvasWidth * 9 / 16) / 2
+                    x: preview.canvasRect.x
+                    y: preview.canvasRect.y
                     width: canvasWidth
-                    height: canvasWidth * 9 / 16
+                    height: preview.canvasRect.height
                     // Canvas pixels moved in this drag; kept after release, when activeTranslation is back to zero.
                     property real dx: 0
                     property real dy: 0
@@ -2497,7 +2611,7 @@ ApplicationWindow {
                     id: zoomEditor
                     objectName: "zoomEditor"
                     readonly property var zoom: window.selectedZoom
-                    readonly property real canvasWidth: Math.min(preview.width, preview.height * 16 / 9)
+                    readonly property real canvasWidth: preview.canvasRect.width
                     readonly property real k: canvasWidth / 1920
                     readonly property real viewW: zoom !== null ? 1920 / zoom.scale : 1920
                     readonly property real viewH: zoom !== null ? 1080 / zoom.scale : 1080
@@ -2505,10 +2619,10 @@ ApplicationWindow {
                     function viewLeft(cx) { return Math.max(0, Math.min(1920 - viewW, cx - viewW / 2)) }
                     function viewTop(cy) { return Math.max(0, Math.min(1080 - viewH, cy - viewH / 2)) }
                     visible: zoom !== null
-                    x: (preview.width - canvasWidth) / 2
-                    y: (preview.height - canvasWidth * 9 / 16) / 2
+                    x: preview.canvasRect.x
+                    y: preview.canvasRect.y
                     width: canvasWidth
-                    height: canvasWidth * 9 / 16
+                    height: preview.canvasRect.height
                     clip: true
 
                     Rectangle {
@@ -2779,6 +2893,10 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.ZoomIn, "Ctrl+=", "="]; onActivated: timeline.zoomIn() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.ZoomOut, "-"]; onActivated: timeline.zoomOut() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: ["Ctrl+0", "0"]; onActivated: timeline.zoomToFit() }
+    // The canvas view (the preview): zoom about its middle, and fit.
+    Shortcut { enabled: tabs.currentIndex === 1; sequences: ["Ctrl+Shift+=", "Ctrl+Shift++"]; onActivated: preview.zoomAt(1.25, preview.width / 2, preview.height / 2) }
+    Shortcut { enabled: tabs.currentIndex === 1; sequences: ["Ctrl+Shift+-", "Ctrl+Shift+_"]; onActivated: preview.zoomAt(1 / 1.25, preview.width / 2, preview.height / 2) }
+    Shortcut { enabled: tabs.currentIndex === 1; sequences: ["Ctrl+Shift+1", "Ctrl+Shift+!"]; onActivated: preview.fitView() }
     Shortcut { sequences: [StandardKey.HelpContents, "F1"]; onActivated: shortcutsDialog.open() }
     Shortcut { sequences: [StandardKey.Undo]; onActivated: project.undo() }
     Shortcut { sequences: [StandardKey.Redo, "Ctrl+Y"]; onActivated: project.redo() }
