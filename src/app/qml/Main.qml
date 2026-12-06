@@ -434,6 +434,18 @@ ApplicationWindow {
         rangeOut = preview.position
         if (rangeIn >= rangeOut) rangeIn = -1
     }
+    // Cuts the marked part out of every track and closes the gap; the playhead goes to where it was.
+    function cutRange() {
+        if (!hasRange) return
+        const from = Math.max(rangeIn, 0)
+        const to = rangeOut >= 0 ? rangeOut : project.duration
+        if (to <= from) return
+        if (project.run("timeline.cut", { from: from, to: to }) !== undefined) {
+            rangeIn = -1
+            rangeOut = -1
+            preview.seek(from)
+        }
+    }
     // The motion keyframes give at `t` seconds into the clip's file: eased between keyframes, held outside
     // (as core::motionAt does).
     function motionAt(keys, t) {
@@ -790,6 +802,48 @@ ApplicationWindow {
                         onClicked: window.deleteSelected()
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Delete the selected clip (Delete). Shift+Delete also closes the gap it leaves")
+                    }
+                    ToolButton {
+                        objectName: "cutRangeButton"
+                        text: qsTr("Cut range")
+                        visible: window.hasRange
+                        onClicked: window.cutRange()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Cut the part marked with I and O out of every track and close the gap (Ctrl+Shift+X)")
+                    }
+                    ToolButton {
+                        objectName: "insertTimeButton"
+                        text: qsTr("Insert time…")
+                        enabled: project.duration > 0 && preview.position < project.duration
+                        onClicked: insertTimeDialog.open()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Put a gap into every track at the playhead: what plays there is split, and everything later moves later")
+                        Dialog {
+                            id: insertTimeDialog
+                            objectName: "insertTimeDialog"
+                            parent: Overlay.overlay
+                            anchors.centerIn: parent
+                            title: qsTr("Insert time")
+                            modal: true
+                            Overlay.modal: Rectangle { color: "#99000000" }
+                            standardButtons: Dialog.Ok | Dialog.Cancel
+                            onAccepted: project.run("timeline.insert", { at: preview.position, duration: insertSeconds.value / 10 })
+                            RowLayout {
+                                Label { text: qsTr("Seconds to put in at %1").arg(window.timecode(preview.position)) }
+                                SpinBox {
+                                    id: insertSeconds
+                                    objectName: "insertSeconds"
+                                    // Tenths of a second.
+                                    from: 1
+                                    to: 6000
+                                    value: 20
+                                    stepSize: 5
+                                    editable: true
+                                    textFromValue: (v, locale) => Number(v / 10).toLocaleString(locale, "f", 1) + " s"
+                                    valueFromText: (text, locale) => Math.round(Number.fromLocaleString(locale, text.replace(/\s*s$/, "")) * 10)
+                                }
+                            }
+                        }
                     }
                     ToolButton {
                         text: qsTr("Caption")
@@ -2324,6 +2378,7 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "I"; onActivated: window.markIn() }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "O"; onActivated: window.markOut() }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Alt+X"; onActivated: { window.rangeIn = -1; window.rangeOut = -1 } }
+    Shortcut { enabled: tabs.currentIndex === 1; sequence: "Ctrl+Shift+X"; onActivated: window.cutRange() }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Right"; onActivated: preview.stepFrames(1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Left"; onActivated: preview.stepFrames(-1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Home"; onActivated: preview.seek(0) }

@@ -362,6 +362,88 @@ Project Project::fromJson(const Json& j)
     }
 }
 
+namespace {
+
+// Puts `d` of time in at `at` on every track: what starts there or later moves later; callouts, captions and
+// zooms showing there stay up longer; media clips playing there are split, with a freeze frame of the picture
+// between the parts when `holdPictures` (video clips on video tracks), else a gap. Markers there or later move
+// too. Returns the id of the freeze frame made on `holdOn`, if any.
+std::string insertTime(Project& p, Micros at, Micros d, bool holdPictures, const Track* holdOn)
+{
+    const auto showsVideo = [&p](const Clip& c) {
+        const Media* m = c.plugin.empty() ? p.findMedia(c.media) : nullptr;
+        return m != nullptr && m->video;
+    };
+    std::string frozen;
+    for (Track& t : p.tracks) {
+        std::vector<Clip> out;
+        for (Clip& c : t.clips) {
+            if (c.start >= at) {
+                c.start += d;
+                out.push_back(std::move(c));
+            } else if (c.end() <= at) {
+                out.push_back(std::move(c));
+            } else if (!c.plugin.empty()) {
+                // A callout, caption or zoom stays up; a caption's later words wait for the picture.
+                if (std::vector<CaptionWord> words = captionWords(c); !words.empty()) {
+                    for (CaptionWord& w : words) {
+                        if (w.start >= at) {
+                            w.start += d;
+                            w.end += d;
+                        } else if (w.end > at) {
+                            w.end += d;
+                        }
+                    }
+                    c.duration += d;
+                    setCaptionWords(c, words, false);
+                } else {
+                    c.duration += d;
+                }
+                out.push_back(std::move(c));
+            } else {
+                // Split: the part before, a freeze frame (pictures) or nothing (sound), the rest.
+                Clip right = c;
+                right.id = newId(p, 'c');
+                right.in = c.sourceAt(at);
+                right.start = at + d;
+                right.duration = c.end() - at;
+                right.fadeIn = 0;
+                if (right.params.is_object()) right.params.erase("transition");
+                const bool picture = holdPictures && t.kind == "video" && showsVideo(c);
+                Clip hold = c;
+                Clip left = std::move(c);
+                left.duration = at - left.start;
+                left.fadeOut = 0;
+                if (left.params.is_object()) left.params.erase("transitionOut");
+                out.push_back(std::move(left));
+                if (picture) {
+                    hold.id = newId(p, 'c');
+                    hold.in = right.in;
+                    hold.start = at;
+                    hold.duration = d;
+                    hold.freeze = true;
+                    hold.fadeIn = 0;
+                    hold.fadeOut = 0;
+                    if (hold.params.is_object()) {
+                        hold.params.erase("transition");
+                        hold.params.erase("transitionOut");
+                    }
+                    if (&t == holdOn) frozen = hold.id;
+                    out.push_back(std::move(hold));
+                }
+                out.push_back(std::move(right));
+            }
+        }
+        t.clips = std::move(out);
+    }
+    for (Marker& k : p.markers) {
+        if (k.at >= at) k.at += d;
+    }
+    return frozen;
+}
+
+} // namespace
+
 void addTimelineCommands(CommandBus& bus, Project& p)
 {
     bus.add({"media.add", "Add media",
@@ -750,6 +832,25 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 });
             });
 
+    bus.add({"timeline.insert",
+             "Put time into the whole timeline at `at`: on every track what starts there or later moves later by "
+             "`duration`; video and sound playing there are split around a gap, and callouts, captions and zooms "
+             "showing there stay up longer. Markers there or later move too. The opposite of timeline.cut",
+             schema(R"({"type":"object","properties":{"at":{"type":"number","minimum":0},
+                        "duration":{"type":"number","minimum":0.01,"maximum":3600}},
+                        "required":["at","duration"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                CommandResult r = changing(p, [&] {
+                    const Micros at = toMicros(a["at"]);
+                    const Micros d = toMicros(a["duration"]);
+                    if (at >= p.duration()) refuse("at is past the end of the timeline: there is nothing to move");
+                    insertTime(p, at, d, false, nullptr);
+                    return Json{{"inserted", toSeconds(d)}};
+                });
+                r.label = "Insert time";
+                return r;
+            });
+
     bus.add({"callout.add", "Add a callout (a speech bubble with an arrow) on an overlay track",
              schema((std::string(R"({"type":"object","properties":{"start":{"type":"number","minimum":0},
                         "duration":{"type":"number","minimum":0.001,"default":3},"track":{"type":"string"},)") +
@@ -904,71 +1005,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     };
                     if (!showsVideo(target)) refuse(target.id + " has no picture to freeze");
                     if (at <= target.start || at >= target.end()) refuse("at must be inside the clip, after its start");
-                    std::string frozen;
-                    for (Track& t : p.tracks) {
-                        std::vector<Clip> out;
-                        for (Clip& c : t.clips) {
-                            if (c.start >= at) {
-                                c.start += d;
-                                out.push_back(std::move(c));
-                            } else if (c.end() <= at) {
-                                out.push_back(std::move(c));
-                            } else if (!c.plugin.empty()) {
-                                // A callout, caption or zoom stays up; a caption's later words wait for the picture.
-                                if (std::vector<CaptionWord> words = captionWords(c); !words.empty()) {
-                                    for (CaptionWord& w : words) {
-                                        if (w.start >= at) {
-                                            w.start += d;
-                                            w.end += d;
-                                        } else if (w.end > at) {
-                                            w.end += d;
-                                        }
-                                    }
-                                    c.duration += d;
-                                    setCaptionWords(c, words, false);
-                                } else {
-                                    c.duration += d;
-                                }
-                                out.push_back(std::move(c));
-                            } else {
-                                // Split: the part before, a freeze frame (pictures) or nothing (sound), the rest.
-                                Clip right = c;
-                                right.id = newId(p, 'c');
-                                right.in = c.sourceAt(at);
-                                right.start = at + d;
-                                right.duration = c.end() - at;
-                                right.fadeIn = 0;
-                                if (right.params.is_object()) right.params.erase("transition");
-                                const bool picture = t.kind == "video" && showsVideo(c);
-                                Clip hold = c;
-                                Clip left = std::move(c);
-                                left.duration = at - left.start;
-                                left.fadeOut = 0;
-                                if (left.params.is_object()) left.params.erase("transitionOut");
-                                out.push_back(std::move(left));
-                                if (picture) {
-                                    hold.id = newId(p, 'c');
-                                    hold.in = right.in;
-                                    hold.start = at;
-                                    hold.duration = d;
-                                    hold.freeze = true;
-                                    hold.fadeIn = 0;
-                                    hold.fadeOut = 0;
-                                    if (hold.params.is_object()) {
-                                        hold.params.erase("transition");
-                                        hold.params.erase("transitionOut");
-                                    }
-                                    if (&t == ref.track) frozen = hold.id;
-                                    out.push_back(std::move(hold));
-                                }
-                                out.push_back(std::move(right));
-                            }
-                        }
-                        t.clips = std::move(out);
-                    }
-                    for (Marker& k : p.markers) {
-                        if (k.at >= at) k.at += d;
-                    }
+                    const std::string frozen = insertTime(p, at, d, true, ref.track);
                     return Json{{"freeze", frozen}, {"duration", toSeconds(d)}};
                 });
                 r.label = "Freeze frame";
