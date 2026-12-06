@@ -47,9 +47,14 @@ struct Clip {
     // Media clips: how fast the media plays, 2 being twice as fast (and half as long on the timeline).
     // Saved only when not 1.
     double speed = 1.0;
+    // A freeze frame: shows the frame at `in` for its whole length, with no sound. Saved only when on.
+    bool freeze = false;
     [[nodiscard]] Micros end() const { return start + duration; }
     // How much media `timeline` microseconds of this clip show.
-    [[nodiscard]] Micros sourceSpan(Micros timeline) const { return static_cast<Micros>(std::llround(static_cast<double>(timeline) * speed)); }
+    [[nodiscard]] Micros sourceSpan(Micros timeline) const
+    {
+        return freeze ? 0 : static_cast<Micros>(std::llround(static_cast<double>(timeline) * speed));
+    }
     // The media time shown at timeline time t.
     [[nodiscard]] Micros sourceAt(Micros t) const { return in + sourceSpan(t - start); }
     // The end of the part of the media this clip shows.

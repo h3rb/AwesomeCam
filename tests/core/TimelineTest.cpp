@@ -883,6 +883,57 @@ TEST_CASE("a track can be renamed, hidden and muted, undoably, and keeps it when
     CHECK(failure(bus, "track.set", {{"track", "t99"}, {"hidden", true}}).find("no track") != std::string::npos);
 }
 
+TEST_CASE("a freeze frame holds a video's picture and puts the same time in on every track", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto v = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 10.0}, {"audio", true}})["id"].get<std::string>();
+    const auto s = bus.execute("media.add", {{"path", "voice.wav"}, {"duration", 10.0}, {"audio", true}, {"video", false}})["id"].get<std::string>();
+    const auto screen = bus.execute("track.add", {{"name", "Screen"}})["id"].get<std::string>();
+    const auto voice = bus.execute("track.add", {{"name", "Voice"}, {"kind", "audio"}})["id"].get<std::string>();
+    const auto c = bus.execute("clip.add", {{"track", screen}, {"media", v}, {"start", 1.0}, {"in", 2.0}, {"duration", 4.0}})["id"].get<std::string>();
+    bus.execute("clip.add", {{"track", screen}, {"media", v}, {"start", 6.0}, {"duration", 1.0}});
+    bus.execute("clip.add", {{"track", voice}, {"media", s}, {"start", 0.0}, {"duration", 5.0}});
+    bus.execute("marker.add", {{"at", 4.0}});
+
+    const Json r = bus.execute("clip.freeze", {{"clip", c}, {"at", 3.0}, {"duration", 1.5}});
+    CHECK(bus.undoLabel() == "Freeze frame");
+    const auto& clips = p.tracks[0].clips;
+    REQUIRE(clips.size() == 4);
+    CHECK(clips[0].end() == 3'000'000);
+    CHECK(clips[1].id == r["freeze"].get<std::string>());
+    CHECK(clips[1].freeze);
+    CHECK(clips[1].start == 3'000'000);
+    CHECK(clips[1].duration == 1'500'000);
+    CHECK(clips[1].in == 4'000'000); // the frame 2 s into the clip
+    CHECK(clips[1].sourceAt(4'000'000) == 4'000'000);
+    CHECK(clips[2].start == 4'500'000);
+    CHECK(clips[2].in == 4'000'000);
+    CHECK(clips[3].start == 7'500'000);
+    // The voice is split around silence, not frozen.
+    const auto& sound = p.tracks[1].clips;
+    REQUIRE(sound.size() == 2);
+    CHECK(sound[0].end() == 3'000'000);
+    CHECK(sound[1].start == 4'500'000);
+    CHECK(sound[1].in == 3'000'000);
+    CHECK(p.markers[0].at == 5'500'000);
+
+    // It saves, and has no speed.
+    const Project back = Project::fromJson(p.toJson());
+    CHECK(back.tracks[0].clips[1].freeze);
+    CHECK_FALSE(back.tracks[0].clips[0].freeze);
+    const std::string voiceClip = sound[0].id; // a refused command puts the project back, so no references past here
+    CHECK(failure(bus, "clip.set-speed", {{"clip", r["freeze"]}, {"speed", 2.0}}).find("freeze frame") != std::string::npos);
+    CHECK(failure(bus, "clip.freeze", {{"clip", voiceClip}, {"at", 1.0}}).find("no picture") != std::string::npos);
+    CHECK(failure(bus, "clip.freeze", {{"clip", c}, {"at", 0.5}}).find("inside the clip") != std::string::npos);
+
+    bus.undo();
+    CHECK(p.tracks[0].clips.size() == 2);
+    CHECK(p.tracks[1].clips.size() == 1);
+    CHECK(p.markers[0].at == 4'000'000);
+}
+
 TEST_CASE("a blur is an annotation with a rectangle and a block size", "[core][timeline]")
 {
     Project p;
