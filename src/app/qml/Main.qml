@@ -191,6 +191,8 @@ ApplicationWindow {
             property alias format: exportFormat.currentIndex
             property alias gifWidth: gifWidth.currentIndex
             property alias gifFps: gifFps.currentIndex
+            property alias codec: exportCodec.currentIndex
+            property alias quality: exportQuality.currentIndex
         }
         readonly property bool gif: exportFormat.currentIndex === 1
         readonly property bool wav: exportFormat.currentIndex === 2
@@ -268,6 +270,33 @@ ApplicationWindow {
                 ToolTip.text: qsTr("120 keeps every frame of a 120 fps recording")
             }
 
+            Label { text: qsTr("Codec"); visible: !exportOptions.gif && !exportOptions.wav }
+            ComboBox {
+                id: exportCodec
+                objectName: "exportCodec"
+                visible: !exportOptions.gif && !exportOptions.wav
+                Layout.preferredWidth: 240
+                textRole: "text"
+                valueRole: "value"
+                model: [{ text: qsTr("H.264 (plays everywhere)"), value: "h264" },
+                        { text: qsTr("HEVC (smaller files)"), value: "hevc" }]
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("HEVC looks the same in about two thirds of the size, but some older players and sites cannot play it")
+            }
+            Label { text: qsTr("Quality"); visible: !exportOptions.gif && !exportOptions.wav }
+            ComboBox {
+                id: exportQuality
+                objectName: "exportQuality"
+                visible: !exportOptions.gif && !exportOptions.wav
+                Layout.preferredWidth: 240
+                textRole: "text"
+                valueRole: "value"
+                model: [{ text: qsTr("Smaller file"), value: "small" },
+                        { text: qsTr("Standard"), value: "standard" },
+                        { text: qsTr("High (sharper text, bigger file)"), value: "high" }]
+                currentIndex: 1
+            }
+
             Label { text: qsTr("Motion blur"); visible: !exportOptions.wav }
             CheckBox {
                 id: exportBlur
@@ -329,7 +358,7 @@ ApplicationWindow {
                                   exportCaptions.currentValue === "none" ? "none" : "burn", shape.framing, exportBlur.checked)
             } else {
                 exporter.startUrl(selectedFile, shape.width, shape.height, parseInt(exportFps.currentText), exportCaptions.currentValue, shape.framing,
-                                  exportBlur.checked)
+                                  exportBlur.checked, exportCodec.currentValue, exportQuality.currentValue)
             }
         }
     }

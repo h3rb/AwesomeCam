@@ -49,15 +49,21 @@ public:
     // (drawn into the picture), "file" (a .srt next to the video), "both" or "none". Returns false and sets
     // status when one is already running or the project is empty. `framing`, for a size that is not 16:9:
     // "fit" (the whole picture, with bars) or "fill" (cut to fill the frame). `motionBlur` blurs what moves.
+    // codec: h264 or hevc. quality: small, standard or high (bitrateFor).
     Q_INVOKABLE bool start(const QString& path, int width = 1920, int height = 1080, int fps = 60,
                            const QString& captions = QStringLiteral("burn"), const QString& framing = QStringLiteral("fit"),
-                           bool motionBlur = false);
+                           bool motionBlur = false, const QString& codec = QStringLiteral("h264"),
+                           const QString& quality = QStringLiteral("standard"));
     Q_INVOKABLE bool startUrl(const QUrl& url, int width = 1920, int height = 1080, int fps = 60,
                               const QString& captions = QStringLiteral("burn"), const QString& framing = QStringLiteral("fit"),
-                              bool motionBlur = false)
+                              bool motionBlur = false, const QString& codec = QStringLiteral("h264"),
+                              const QString& quality = QStringLiteral("standard"))
     {
-        return start(url.toLocalFile(), width, height, fps, captions, framing, motionBlur);
+        return start(url.toLocalFile(), width, height, fps, captions, framing, motionBlur, codec, quality);
     }
+    // The video bitrate for a quality: small (0.04 bits per pixel per frame), standard (0.08, as the encoder
+    // picks by itself) or high (0.16). HEVC gets two thirds of that, for about the same look.
+    static std::int64_t bitrateFor(const std::string& quality, const std::string& codec, int width, int height, int fps);
     // Saves the frame at `seconds` as a picture (.png or .jpg), at the given size, as an export would draw it.
     Q_INVOKABLE bool saveFrame(const QString& path, double seconds, int width = 1920, int height = 1080);
     Q_INVOKABLE bool saveFrameUrl(const QUrl& url, double seconds, int width = 1920, int height = 1080)
