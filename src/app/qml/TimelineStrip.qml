@@ -30,7 +30,9 @@ Rectangle {
     readonly property int rowHeight: 34
     readonly property int rulerHeight: 18
     readonly property int rowsTop: rulerHeight + 4
-    readonly property real snapPx: 8
+    // Off: moves and trims land where the pointer lets go.
+    property bool snapping: true
+    readonly property real snapPx: snapping ? 8 : 0
 
     color: "#151517"
     implicitHeight: rowsTop + Math.max(1, project.tracks.length) * rowHeight + 4
