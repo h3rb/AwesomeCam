@@ -190,6 +190,7 @@ ApplicationWindow {
             exporter.fromSeconds = exportRange.checked ? Math.max(window.rangeIn, 0) : 0
             exporter.toSeconds = exportRange.checked && window.rangeOut >= 0 ? window.rangeOut : -1
             exporter.loudness = exportOptions.gif ? 0 : exportLoudness.currentValue
+            exporter.targetMB = exportSizeMB.value
             exportDialog.open()
         }
 
@@ -204,6 +205,7 @@ ApplicationWindow {
             property alias gifFps: gifFps.currentIndex
             property alias codec: exportCodec.currentIndex
             property alias quality: exportQuality.currentIndex
+            property alias sizeMB: exportSizeMB.value
             property alias loudness: exportLoudness.currentIndex
         }
         readonly property bool gif: exportFormat.currentIndex === 1
@@ -305,8 +307,27 @@ ApplicationWindow {
                 valueRole: "value"
                 model: [{ text: qsTr("Smaller file"), value: "small" },
                         { text: qsTr("Standard"), value: "standard" },
-                        { text: qsTr("High (sharper text, bigger file)"), value: "high" }]
+                        { text: qsTr("High (sharper text, bigger file)"), value: "high" },
+                        { text: qsTr("Fit under a file size"), value: "size" }]
                 currentIndex: 1
+            }
+            Label {
+                text: qsTr("Largest file")
+                visible: exportSizeMB.visible
+            }
+            SpinBox {
+                id: exportSizeMB
+                objectName: "exportSizeMB"
+                visible: !exportOptions.gif && !exportOptions.wav && exportQuality.currentValue === "size"
+                Layout.preferredWidth: 160
+                from: 1
+                to: 4000
+                value: 10
+                editable: true
+                textFromValue: (v, locale) => qsTr("%1 MB").arg(v)
+                valueFromText: (text, locale) => parseInt(text) || 1
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("For sites and chats with an upload limit: the bitrate is picked so the whole video stays under this size. A long video in a small size looks soft.")
             }
 
             Label { text: qsTr("Motion blur"); visible: !exportOptions.wav }
