@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "camawesome/media/Limiter.hpp"
+#include "camawesome/media/Loudness.hpp"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -53,4 +55,39 @@ TEST_CASE("the limiter leaves quiet sound alone and keeps loud sound under the c
     limiter.process(after.data(), after.size() / 2);
     CHECK(limiter.gain() == 1.0);
     CHECK(peak(after, after.size() / 2) > 0.499f);
+}
+
+TEST_CASE("loudness is measured as BS.1770 says, with its gates", "[media][loudness]")
+{
+    using camawesome::media::LoudnessMeter;
+    constexpr int kR = 48000;
+    const auto tone = [](double amplitude, int seconds) {
+        std::vector<float> out(static_cast<std::size_t>(kR) * static_cast<std::size_t>(seconds) * 2);
+        for (std::size_t i = 0; i < out.size() / 2; ++i) {
+            const auto v = static_cast<float>(amplitude * std::sin(2 * 3.14159265358979 * 1000.0 * static_cast<double>(i) / kR));
+            out[2 * i] = v;
+            out[2 * i + 1] = v;
+        }
+        return out;
+    };
+    // A 1 kHz tone at -20 dBFS in both channels measures -20 LUFS; twice as loud, 6 LU more.
+    LoudnessMeter a(kR, 2);
+    const auto quiet = tone(0.1, 3);
+    a.add(quiet.data(), quiet.size() / 2);
+    CHECK(a.integrated() == Catch::Approx(-20.0).margin(0.1));
+    LoudnessMeter b(kR, 2);
+    const auto loud = tone(0.2, 3);
+    b.add(loud.data(), loud.size() / 2);
+    CHECK(b.integrated() == Catch::Approx(-20.0 + 20 * std::log10(2.0)).margin(0.1));
+    // Silence around it is gated out; the blocks part in the tone and part in the silence count, as the
+    // standard has it (6 of 33 blocks at 3/4, 1/2 and 1/4 of the power: 0.41 LU less).
+    LoudnessMeter c(kR, 2);
+    const std::vector<float> silence(static_cast<std::size_t>(kR) * 4, 0.0f);
+    c.add(silence.data(), silence.size() / 2);
+    c.add(quiet.data(), quiet.size() / 2);
+    c.add(silence.data(), silence.size() / 2);
+    CHECK(c.integrated() == Catch::Approx(-20.0 + 10 * std::log10(30.0 / 33.0)).margin(0.05));
+    LoudnessMeter d(kR, 2);
+    d.add(silence.data(), silence.size() / 2);
+    CHECK(std::isinf(d.integrated()));
 }

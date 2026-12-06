@@ -179,6 +179,7 @@ ApplicationWindow {
         onAccepted: {
             exporter.fromSeconds = exportRange.checked ? Math.max(window.rangeIn, 0) : 0
             exporter.toSeconds = exportRange.checked && window.rangeOut >= 0 ? window.rangeOut : -1
+            exporter.loudness = exportOptions.gif ? 0 : exportLoudness.currentValue
             exportDialog.open()
         }
 
@@ -193,6 +194,7 @@ ApplicationWindow {
             property alias gifFps: gifFps.currentIndex
             property alias codec: exportCodec.currentIndex
             property alias quality: exportQuality.currentIndex
+            property alias loudness: exportLoudness.currentIndex
         }
         readonly property bool gif: exportFormat.currentIndex === 1
         readonly property bool wav: exportFormat.currentIndex === 2
@@ -323,6 +325,24 @@ ApplicationWindow {
                     { text: qsTr("Both"), value: "both" },
                     { text: qsTr("Left out"), value: "none" }
                 ]
+            }
+
+            Label { text: qsTr("Loudness"); visible: !exportOptions.gif }
+            ComboBox {
+                id: exportLoudness
+                objectName: "exportLoudness"
+                visible: !exportOptions.gif
+                Layout.preferredWidth: 240
+                textRole: "text"
+                valueRole: "value"
+                model: [
+                    { text: qsTr("As mixed"), value: 0 },
+                    { text: qsTr("-14 LUFS (YouTube, Spotify)"), value: -14 },
+                    { text: qsTr("-16 LUFS (podcasts)"), value: -16 },
+                    { text: qsTr("-23 LUFS (broadcast)"), value: -23 }
+                ]
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Measure the sound first and turn all of it up or down to this loudness, so it is neither too quiet nor turned down by the site")
             }
 
             Label { text: qsTr("Part") }
