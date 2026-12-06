@@ -645,6 +645,24 @@ Rectangle {
             objectName: "closeGaps"
             onTriggered: strip.runLater("track.close-gaps", { track: trackMenu.target.id })
         }
+        MenuSeparator {}
+        // The strip lists the tracks in order, the one drawn at the back at the top: up is toward the back.
+        MenuItem {
+            text: qsTr("Move up")
+            objectName: "trackUp"
+            onTriggered: strip.runLater("track.move", { track: trackMenu.target.id, by: -1 })
+        }
+        MenuItem {
+            text: qsTr("Move down")
+            objectName: "trackDown"
+            onTriggered: strip.runLater("track.move", { track: trackMenu.target.id, by: 1 })
+        }
+        MenuSeparator {}
+        MenuItem {
+            text: qsTr("Delete track")
+            objectName: "deleteTrack"
+            onTriggered: strip.runLater("track.delete", { track: trackMenu.target.id })
+        }
     }
 
     Menu {
