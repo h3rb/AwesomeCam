@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace camawesome::media {
 
@@ -68,7 +69,22 @@ public:
     virtual void finish(std::int64_t endNs) = 0;
 };
 
+// A named part of the file, from startNs to endNs (file time), shown by players as a chapter.
+struct Chapter {
+    std::int64_t startNs = 0;
+    std::int64_t endNs = 0;
+    std::string title;
+};
+
+struct RecordingOptions {
+    // Recordings: written so that whatever is on disk when the app dies plays (MP4 in one-second fragments,
+    // Matroska clusters closed every second). Exports turn it off: a plain MP4 with its index at the front
+    // (faststart), which every player and editor reads and which seeks at once on the web.
+    bool crashSafe = true;
+    std::vector<Chapter> chapters; // written into the file (MP4 and Matroska)
+};
+
 // nullptr when this build has no FFmpeg.
-[[nodiscard]] std::unique_ptr<Recording> createRecording(const std::string& path);
+[[nodiscard]] std::unique_ptr<Recording> createRecording(const std::string& path, const RecordingOptions& options = {});
 
 } // namespace camawesome::media

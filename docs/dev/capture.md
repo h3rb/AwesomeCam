@@ -72,6 +72,8 @@ Recordings are written so that whatever is on disk when the app crashes, is kill
 
 About a second is lost: the cluster or fragment being written. Power loss can also lose what Windows had not yet written to the disk.
 
+Exports are not written this way (`media::RecordingOptions::crashSafe` off): an exported MP4 is a plain one with its index at the front (`faststart`), which every player and editor reads and which seeks at once on the web. Both MP4 and Matroska exports carry the project's markers in the exported part as chapters (`core::chaptersFor`).
+
 ```powershell
 camawesome-cli repair rec.mkv            # writes rec.repaired.mkv with its length and seek index
 scripts/crash-test.ps1 -Seconds 8 -Mic   # records, kills the recorder, reports what survived, repairs
