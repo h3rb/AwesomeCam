@@ -988,6 +988,45 @@ TEST_CASE("a track can be renamed, hidden and muted, undoably, and keeps it when
     CHECK(failure(bus, "track.set", {{"track", "t99"}, {"hidden", true}}).find("no track") != std::string::npos);
 }
 
+TEST_CASE("inserting time splits what plays there around a gap and moves everything later", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto sec = [](Micros v) { return static_cast<double>(v) / 1e6; };
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 20.0}, {"video", true}, {"audio", true}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {})["id"].get<std::string>();
+    bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 0.0}, {"duration", 10.0}});
+    const Json callout = bus.execute("callout.add", {{"start", 2.0}, {"duration", 4.0}, {"text", "Hi"}});
+    bus.execute("marker.add", {{"at", 7.0}, {"label", "Later"}});
+    bus.execute("marker.add", {{"at", 1.0}, {"label", "Early"}});
+    bus.execute("timeline.insert", {{"at", 4.0}, {"duration", 2.0}});
+    CHECK(bus.undoLabel() == "Insert time");
+    const auto& clips = p.tracks[0].clips;
+    REQUIRE(clips.size() == 2);
+    CHECK(sec(clips[0].end()) == Catch::Approx(4.0));
+    CHECK(sec(clips[1].start) == Catch::Approx(6.0));
+    CHECK(sec(clips[1].in) == Catch::Approx(4.0));
+    CHECK(sec(clips[1].end()) == Catch::Approx(12.0));
+    CHECK_FALSE(clips[1].freeze);
+    // The callout showing at 4 s stays up over the gap.
+    const Clip* found = nullptr;
+    for (const Track& tr : p.tracks)
+        for (const Clip& k : tr.clips)
+            if (k.id == callout["id"].get<std::string>()) found = &k;
+    REQUIRE(found != nullptr);
+    const Clip& c = *found;
+    CHECK(sec(c.start) == Catch::Approx(2.0));
+    CHECK(sec(c.duration) == Catch::Approx(6.0));
+    CHECK(sec(p.markers[0].at) == Catch::Approx(1.0));
+    CHECK(sec(p.markers[1].at) == Catch::Approx(9.0));
+    CHECK(sec(p.duration()) == Catch::Approx(12.0));
+    bus.undo();
+    CHECK(p.tracks[0].clips.size() == 1);
+    CHECK(sec(p.duration()) == Catch::Approx(10.0));
+    CHECK(!failure(bus, "timeline.insert", {{"at", 10.0}, {"duration", 1.0}}).empty());
+}
+
 TEST_CASE("a freeze frame holds a video's picture and puts the same time in on every track", "[core][timeline]")
 {
     Project p;

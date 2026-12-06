@@ -48,7 +48,8 @@ Dialog {
             [qsTr("= or Ctrl+="), qsTr("Zoom the timeline in")],
             [qsTr("- or Ctrl+-"), qsTr("Zoom the timeline out")],
             [qsTr("0 or Ctrl+0"), qsTr("Fit the whole timeline")],
-            [qsTr("Shift+Delete or Ctrl+Delete"), qsTr("Delete the selected clip and close the gap (ripple delete)")]
+            [qsTr("Shift+Delete or Ctrl+Delete"), qsTr("Delete the selected clip and close the gap (ripple delete)")],
+            [qsTr("Ctrl+Shift+X"), qsTr("Cut the part marked with I and O out of every track and close the gap")]
         ] },
         { name: qsTr("Add at the playhead"), keys: [
             [qsTr("C"), qsTr("Callout")],
