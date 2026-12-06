@@ -11,6 +11,7 @@ layout(std140, binding = 0) uniform Layer {
     vec4 shape;  // x corner radius, y width, z height (output pixels), w pixel block size
     vec4 mask;   // the part drawn, in 0..1 layer coordinates (z 0: all)
     vec4 source; // the part of the frame shown, in 0..1 frame coordinates (a crop)
+    vec4 border; // rgb, a width in output pixels (0: none)
 } layer;
 
 void main()
