@@ -127,7 +127,7 @@ void ExportController::setProject(ProjectController* project)
     core::CommandBus& bus = project->bus();
     // export.* change no project state: not undoable.
     bus.add({"export.start", "Render the timeline to a file (in the background; see export.status): a video (.mp4, .mkv), "
-                             "an animated GIF (.gif, no sound) or one picture of the frame at `from` (.png, .jpg)",
+                             "an animated GIF (.gif, no sound), the sound only (.wav) or one picture of the frame at `from` (.png, .jpg)",
              core::Json::parse(R"({"type":"object","properties":{
                  "path":{"type":"string","minLength":1},
                  "width":{"type":"integer","minimum":16,"maximum":7680,"default":1920},
