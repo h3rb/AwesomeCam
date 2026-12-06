@@ -63,7 +63,7 @@ struct Compositor::Slot {
     std::shared_ptr<const media::DecodedFrame> frame; // what the textures hold
     media::PlaneLayout layout = media::PlaneLayout::Yuv420p;
     QSize size;
-    std::unique_ptr<QRhiTexture> planes[3];
+    std::unique_ptr<QRhiTexture> planes[4]; // Y, U (NV12: UV), V, alpha
     std::unique_ptr<QRhiBuffer> ubuf;
     std::unique_ptr<QRhiShaderResourceBindings> srb;
     LayerUniforms uniforms{};
@@ -93,6 +93,8 @@ Compositor::Compositor(QRhi* rhi) : rhi_(rhi), res_(std::make_unique<Resources>(
         QRhiShaderResourceBinding::sampledTexture(2, QRhiShaderResourceBinding::FragmentStage, res_->dummy.get(),
                                                   res_->sampler.get()),
         QRhiShaderResourceBinding::sampledTexture(3, QRhiShaderResourceBinding::FragmentStage, res_->dummy.get(),
+                                                  res_->sampler.get()),
+        QRhiShaderResourceBinding::sampledTexture(4, QRhiShaderResourceBinding::FragmentStage, res_->dummy.get(),
                                                   res_->sampler.get()),
     });
     res_->layoutSrb->create();
@@ -162,6 +164,11 @@ void Compositor::prepare(QRhiResourceUpdateBatch* updates, QRhiRenderTarget* tar
                 slot.planes[1].reset(rhi_->newTexture(QRhiTexture::R8, chroma));
                 slot.planes[2].reset(rhi_->newTexture(QRhiTexture::R8, chroma));
             }
+            if (f.layout == media::PlaneLayout::Yuva420p) {
+                slot.planes[3].reset(rhi_->newTexture(QRhiTexture::R8, size));
+            } else {
+                slot.planes[3].reset();
+            }
             for (auto& p : slot.planes) {
                 if (p != nullptr && !p->create()) throw std::runtime_error("cannot create a frame texture");
             }
@@ -170,6 +177,7 @@ void Compositor::prepare(QRhiResourceUpdateBatch* updates, QRhiRenderTarget* tar
                 slot.ubuf->create();
             }
             QRhiTexture* v = slot.planes[2] != nullptr ? slot.planes[2].get() : res_->dummy.get();
+            QRhiTexture* alpha = slot.planes[3] != nullptr ? slot.planes[3].get() : res_->dummy.get();
             slot.srb.reset(rhi_->newShaderResourceBindings());
             slot.srb->setBindings({
                 QRhiShaderResourceBinding::uniformBuffer(
@@ -180,6 +188,8 @@ void Compositor::prepare(QRhiResourceUpdateBatch* updates, QRhiRenderTarget* tar
                                                           slot.planes[1].get(), res_->sampler.get()),
                 QRhiShaderResourceBinding::sampledTexture(3, QRhiShaderResourceBinding::FragmentStage, v,
                                                           res_->sampler.get()),
+                QRhiShaderResourceBinding::sampledTexture(4, QRhiShaderResourceBinding::FragmentStage, alpha,
+                                                          res_->sampler.get()),
             });
             slot.srb->create();
             slot.size = size;
@@ -189,9 +199,9 @@ void Compositor::prepare(QRhiResourceUpdateBatch* updates, QRhiRenderTarget* tar
 
         // Upload only frames the textures do not already hold.
         if (slot.frame != layer.frame) {
-            const int planeCount = f.layout == media::PlaneLayout::Nv12 ? 2 : 3;
+            const int planeCount = f.layout == media::PlaneLayout::Nv12 ? 2 : f.layout == media::PlaneLayout::Yuva420p ? 4 : 3;
             for (int p = 0; p < planeCount; ++p) {
-                const int rows = p == 0 ? f.height : (f.height + 1) / 2;
+                const int rows = p == 0 || p == 3 ? f.height : (f.height + 1) / 2;
                 const auto bytes = static_cast<qsizetype>(f.strides[p]) * rows;
                 QRhiTextureSubresourceUploadDescription sub;
                 // The frame stays referenced by the slot until the batch has been submitted.
@@ -213,7 +223,8 @@ void Compositor::prepare(QRhiResourceUpdateBatch* updates, QRhiRenderTarget* tar
         const QMatrix4x4 mvp = proj * model;
         std::memcpy(slot.uniforms.mvp, mvp.constData(), sizeof(slot.uniforms.mvp));
         slot.uniforms.params[0] = layer.opacity;
-        slot.uniforms.params[1] = f.layout == media::PlaneLayout::Nv12 ? 1.0f : 0.0f;
+        // 0: Y, U, V planes; 1: NV12; 2: Y, U, V and alpha.
+        slot.uniforms.params[1] = f.layout == media::PlaneLayout::Nv12 ? 1.0f : f.layout == media::PlaneLayout::Yuva420p ? 2.0f : 0.0f;
         slot.uniforms.params[2] = f.fullRange ? 1.0f : 0.0f;
         slot.uniforms.params[3] = f.bt601 ? 1.0f : 0.0f;
         slot.uniforms.shape[0] = std::max(0.0f, layer.radius);
