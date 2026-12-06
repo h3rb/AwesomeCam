@@ -138,9 +138,10 @@ Clips on a track never overlap; a change that would overlap is refused and chang
 
 | Command | Params | Returns |
 |---|---|---|
-| `record.start` | `target` (`display`, `window` or `none`), `display` (index), `region` ([x, y, w, h], physical pixels), `window` (handle), `fps` (1 to 240, 60), `microphones` (ids), `systemAudio`, `camera` (id), `format` (`mkv` or `mp4`) | `{recording: true}`; refused while recording |
-| `record.stop` | none | `{saving: true}`: returns at once while the file closes |
-| `record.status` | none | `{recording, saving, seconds, lastFile, message}` |
+| `record.start` | `target` (`display`, `window` or `none`), `display` (index), `region` ([x, y, w, h], physical pixels), `window` (handle), `fps` (1 to 240, 60), `microphones` (ids), `systemAudio`, `camera` (id), `format` (`mkv` or `mp4`), `replay` (seconds, 0 to 600; 0 = an ordinary recording. Above 0: instant replay, which writes nothing and keeps that many seconds in memory for `record.save-replay`) | `{recording: true}`; refused while recording |
+| `record.stop` | none | `{saving: true}`: returns at once while the file closes. Stopping an instant replay throws away what it kept |
+| `record.save-replay` | none | `{saving: true}`: writes the kept seconds to "Replay <date time>" in the output folder while recording goes on, from the screen's keyframe just before them; `record.status` gives the file as `lastFile` once it is written. Refused when not in instant replay or while a save runs |
+| `record.status` | none | `{recording, saving, replay, savingReplay, seconds, lastFile, message}` |
 
 When a recording closes without an error, the Record tab puts it at the end of the first video track (`ProjectController::appendFile`, one undo step), unless "Add the recording to the end of the timeline" is off. `camawesome --record SECONDS` starts and stops through these commands and checks that the recording landed on the timeline.
 

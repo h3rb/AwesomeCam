@@ -12,6 +12,7 @@ extern "C" {
 
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -35,10 +36,21 @@ public:
     // Rescales from the codec time base and interleaves. Unrefs the packet.
     void write(AVPacket* packet, AVRational codecTimeBase, AVStream* stream);
     void finish();
+    // Replay muxers only (RecordingOptions::replaySeconds): see Recording::saveReplay.
+    double saveReplay(const std::string& path);
 
 private:
+    struct Kept {
+        AVPacket* packet = nullptr; // in its stream's time base
+        std::int64_t ns = 0;        // its pts in nanoseconds
+    };
+    void prune();
+
     std::string path_;
     bool crashSafe_ = true;
+    double replaySeconds_ = 0;
+    std::deque<Kept> kept_;
+    std::int64_t newestNs_ = 0;
     AVFormatContext* format_ = nullptr;
     bool started_ = false;
     bool finished_ = false;
