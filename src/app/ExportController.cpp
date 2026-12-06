@@ -105,6 +105,7 @@ std::vector<render::ExportClip> ExportController::clipsOf(const core::Project& p
             if (e.video) e.crop = core::cropOf(c.params);
             if (e.video) e.shape = core::shapeOf(c.params);
             if (e.video) e.border = core::borderOf(c.params);
+            if (e.video) e.chromaKey = core::keyOf(c.params);
             // The cursor its recording saved beside the video, drawn by us (recordings leave it out).
             if (e.video) {
                 const QString log = ProjectController::inputLogFor(QString::fromStdString(m->path));

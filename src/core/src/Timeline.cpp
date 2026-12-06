@@ -1034,6 +1034,34 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 return r;
             });
 
+    bus.add({"clip.set-key",
+             "Take a colour out of a video clip's picture (a green screen behind a webcam): pixels near `color` in hue, "
+             "however bright or dark, become see-through, so the tracks below show; greys stay. `tolerance` is how near "
+             "counts (distance between hue directions, 0 to 2; 0.4, about 23 degrees), `softness` how wide the edge is "
+             "(0.15). color none turns it off",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},
+                        "color":{"type":"string","pattern":"^(#[0-9A-Fa-f]{6}|none)$"},
+                        "tolerance":{"type":"number","minimum":0.01,"maximum":2},"softness":{"type":"number","minimum":0,"maximum":2}},
+                        "required":["clip","color"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                CommandResult r = changing(p, [&] {
+                    Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
+                    if (!c.plugin.empty()) refuse(c.id + " is a " + c.plugin + ", not a video clip");
+                    if (!c.params.is_object()) c.params = Json::object();
+                    const std::string color = a["color"].get<std::string>();
+                    if (color == "none") {
+                        c.params.erase("key");
+                    } else {
+                        c.params["key"] = {{"color", color},
+                                           {"tolerance", a.value("tolerance", kDefaultKeyTolerance)},
+                                           {"softness", a.value("softness", kDefaultKeySoftness)}};
+                    }
+                    return clipJson(c);
+                });
+                r.label = "Change clip key";
+                return r;
+            });
+
     bus.add({"clip.delete-keyframe", "Remove a video clip's keyframe at timeline time `at`; with `all`, every keyframe of the clip",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"at":{"type":"number","minimum":0},"all":{"type":"boolean"}},
                         "required":["clip"],"additionalProperties":false})")},

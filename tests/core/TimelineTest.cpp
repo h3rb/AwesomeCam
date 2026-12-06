@@ -309,6 +309,36 @@ TEST_CASE("a clip's border follows its shape and is saved in its params", "[core
     CHECK(borderOf(Json{{"border", {{"width", 9.0}}}}).width == Catch::Approx(kMaxBorder));
 }
 
+TEST_CASE("a clip's colour key takes a backdrop out, and is saved in its params", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "webcam.mkv"}, {"duration", 20.0}, {"video", true}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {})["id"].get<std::string>();
+    const std::string c = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 0.0}, {"duration", 10.0}})["id"].get<std::string>();
+    CHECK(keyOf(p.tracks[0].clips[0].params).none());
+    bus.execute("clip.set-key", {{"clip", c}, {"color", "#00ff00"}});
+    CHECK(bus.undoLabel() == "Change clip key");
+    const ChromaKey k = keyOf(Project::fromJson(p.toJson()).tracks[0].clips[0].params);
+    CHECK(k.tolerance == Catch::Approx(kDefaultKeyTolerance));
+    CHECK(k.softness == Catch::Approx(kDefaultKeySoftness));
+    // Green's chroma, as the shader measures it.
+    CHECK(k.chroma()[0] == Catch::Approx(-0.3854));
+    CHECK(k.chroma()[1] == Catch::Approx(-0.4542));
+    // Grey has none.
+    ChromaKey grey;
+    grey.rgb = {0.5f, 0.5f, 0.5f};
+    CHECK(grey.chroma()[0] == Catch::Approx(0.0).margin(1e-6));
+    CHECK(grey.chroma()[1] == Catch::Approx(0.0).margin(1e-6));
+    bus.execute("clip.set-key", {{"clip", c}, {"color", "none"}});
+    CHECK_FALSE(p.tracks[0].clips[0].params.contains("key"));
+    bus.undo();
+    CHECK_FALSE(keyOf(p.tracks[0].clips[0].params).none());
+    CHECK(!failure(bus, "clip.set-key", {{"clip", c}, {"color", "green"}}).empty());
+    CHECK(!failure(bus, "clip.set-key", {{"clip", c}, {"color", "#00ff00"}, {"tolerance", 0.0}}).empty());
+}
+
 TEST_CASE("a keyframe's ease says how the picture goes to the next one", "[core][timeline]")
 {
     Project p;
