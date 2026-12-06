@@ -1306,6 +1306,14 @@ ApplicationWindow {
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Zoom in where this recording was clicked (one undo step)")
                     }
+                    ToolButton {
+                        objectName: "keyCalloutsButton"
+                        text: qsTr("Key callouts")
+                        visible: window.selectedCursor !== null
+                        onClicked: project.run("clip.key-callouts", { clip: window.selectedCursor.id })
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Show the keyboard shortcuts pressed in this recording, such as Ctrl + S, as key caps (one undo step)")
+                    }
                     // How the selected recording's cursor is drawn; each change is one undo step.
                     RowLayout {
                         visible: window.selectedCursor !== null

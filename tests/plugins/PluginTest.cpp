@@ -233,3 +233,23 @@ TEST_CASE("the built-in title card and lower third draw their text once they are
     CHECK(shapes[2].x > shapes[1].x);
     CHECK(shapes[3].text == "Support lead");
 }
+
+TEST_CASE("the built-in keys callout draws a cap per key on one panel")
+{
+    const auto folder = std::filesystem::path(CAMAWESOME_BUILTIN_PLUGINS);
+    std::vector<Shape> shapes;
+    auto keys = Plugin::loadFolder(folder / "keys");
+    const int k = keys->addInstance(R"({"keys": "Ctrl + Shift + S"})");
+    REQUIRE(keys->render(k, 0.0, shapes));
+    CHECK(shapes.empty());
+    REQUIRE(keys->render(k, 0.5, shapes));
+    // The panel, then a cap and its name per key, with a "+" before each but the first.
+    REQUIRE(shapes.size() == 9);
+    CHECK(shapes[2].text == "Ctrl");
+    CHECK(shapes[3].text == "+");
+    CHECK(shapes[5].text == "Shift");
+    CHECK(shapes[8].text == "S");
+    CHECK(shapes[0].x < shapes[1].x);                   // the panel takes in the first cap
+    CHECK(shapes[0].x + shapes[0].w > shapes[7].x + shapes[7].w); // and the last
+    CHECK(shapes[8].x > shapes[2].x);
+}

@@ -5,6 +5,7 @@
 #include "PortableMode.hpp"
 
 #include "camawesome/core/AutoZoom.hpp"
+#include "camawesome/core/Keys.hpp"
 #include "camawesome/core/Cursor.hpp"
 #include "camawesome/core/Crop.hpp"
 #include "camawesome/core/Fillers.hpp"
@@ -244,6 +245,52 @@ void ProjectController::addProjectCommands()
              [this](const core::Json&) {
                  newProject();
                  return core::CommandResult{};
+             });
+    bus_.add({"clip.key-callouts", "Show the keyboard shortcuts pressed during the recording under a clip (its .input.jsonl) as "
+                                   "key-cap callouts on an overlay track, each up to `duration` seconds or until the next one, "
+                                   "as one undo step",
+              schema(R"({"type":"object","properties":{"clip":{"type":"string"},
+                         "duration":{"type":"number","minimum":0.3,"maximum":10,"default":1.5}},
+                         "required":["clip"],"additionalProperties":false})"),
+              false},
+             [this](const core::Json& a) {
+                 const std::string id = a["clip"].get<std::string>();
+                 const core::Clip* clip = nullptr;
+                 for (const auto& t : project_.tracks)
+                     for (const auto& c : t.clips)
+                         if (c.id == id) clip = &c;
+                 if (clip == nullptr) throw std::runtime_error("no clip " + id);
+                 const core::Media* m = project_.findMedia(clip->media);
+                 if (m == nullptr) throw std::runtime_error(id + " is not a recording");
+                 const QString logPath = inputLogFor(QString::fromStdString(m->path));
+                 QFile f(logPath);
+                 if (!f.open(QIODevice::ReadOnly)) throw std::runtime_error("no input saved with " + QFileInfo(logPath).fileName().toStdString());
+                 const core::Clip c = *clip;
+                 std::vector<core::KeyPress> keys;
+                 for (core::KeyPress& k : core::parseKeyPresses(f.readAll().toStdString())) // throws for a bad log
+                     if (k.t >= c.in && k.t < c.sourceEnd()) keys.push_back(std::move(k));
+                 const auto onTimeline = [&c](core::Micros t) { return c.start + static_cast<core::Micros>(std::llround(static_cast<double>(t - c.in) / c.speed)); };
+                 if (keys.empty()) throw std::runtime_error("no keyboard shortcuts were pressed in this part of the recording");
+                 const auto longest = static_cast<core::Micros>(std::llround(a.value("duration", 1.5) * 1e6));
+                 core::Json ids = core::Json::array();
+                 bus_.beginGroup("Key callouts");
+                 for (std::size_t i = 0; i < keys.size(); ++i) {
+                     const core::Micros start = onTimeline(keys[i].t);
+                     core::Micros end = std::min(start + longest, c.end());
+                     if (i + 1 < keys.size()) end = std::min(end, onTimeline(keys[i + 1].t)); // the next one takes over
+                     if (end - start < 100'000) continue; // pressed too fast after another to read
+                     const QVariant r = run(QStringLiteral("overlay.add"),
+                                            {{QStringLiteral("plugin"), QStringLiteral("keys")},
+                                             {QStringLiteral("start"), seconds(start)},
+                                             {QStringLiteral("duration"), seconds(end - start)},
+                                             {QStringLiteral("params"), QVariantMap{{QStringLiteral("keys"), QString::fromStdString(keys[i].label)}}}});
+                     if (r.isValid()) ids.push_back(r.toMap().value(QStringLiteral("id")).toString().toStdString());
+                 }
+                 bus_.endGroup();
+                 setError({});
+                 core::CommandResult r;
+                 r.value = {{"keys", keys.size()}, {"added", ids.size()}, {"callouts", ids}};
+                 return r;
              });
     bus_.add({"zoom.auto", "Add zooms where the recording under a clip was clicked (its .input.jsonl), as one undo step",
               schema(R"({"type":"object","properties":{"clip":{"type":"string"},"scale":{"type":"number","minimum":1.1,"maximum":8}},
@@ -924,6 +971,7 @@ QVariantList ProjectController::tracks() const
                                                                   : c.plugin == "highlight" ? tr("Highlight")
                                                                   : c.plugin == "arrow" ? tr("Arrow")
                                                                   : c.plugin == "blur" ? tr("Blur")
+                                                                  : c.plugin == "keys" ? QString::fromStdString(c.params.value("keys", std::string()))
                                                                   : !c.plugin.empty()
                                                                   ? QStringLiteral("\u201c%1\u201d").arg(QString::fromStdString(c.params.value("text", std::string())))
                                                                   : m != nullptr ? QFileInfo(QString::fromStdString(m->path)).fileName() : QString()},
