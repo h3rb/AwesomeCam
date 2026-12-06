@@ -14,7 +14,7 @@ namespace {
 
 class FfmpegRecording final : public Recording {
 public:
-    explicit FfmpegRecording(const std::string& path) : muxer_(std::make_shared<Muxer>(path)) {}
+    FfmpegRecording(const std::string& path, const RecordingOptions& options) : muxer_(std::make_shared<Muxer>(path, options)) {}
 
     ~FfmpegRecording() override
     {
@@ -64,9 +64,9 @@ private:
 
 } // namespace
 
-std::unique_ptr<Recording> createRecording(const std::string& path)
+std::unique_ptr<Recording> createRecording(const std::string& path, const RecordingOptions& options)
 {
-    return std::make_unique<FfmpegRecording>(path);
+    return std::make_unique<FfmpegRecording>(path, options);
 }
 
 } // namespace camawesome::media

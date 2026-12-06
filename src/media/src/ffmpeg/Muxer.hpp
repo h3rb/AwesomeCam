@@ -8,6 +8,8 @@ extern "C" {
 #include <libavformat/avformat.h>
 }
 
+#include "camawesome/media/Recording.hpp"
+
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -20,7 +22,7 @@ class VideoEncoder;
 
 class Muxer {
 public:
-    explicit Muxer(const std::string& path);
+    explicit Muxer(const std::string& path, const RecordingOptions& options = {});
     ~Muxer();
     Muxer(const Muxer&) = delete;
     Muxer& operator=(const Muxer&) = delete;
@@ -36,6 +38,7 @@ public:
 
 private:
     std::string path_;
+    bool crashSafe_ = true;
     AVFormatContext* format_ = nullptr;
     bool started_ = false;
     bool finished_ = false;

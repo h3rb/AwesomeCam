@@ -167,6 +167,7 @@ int main(int argc, char* argv[])
         o.pluginsDir = camawesome::app::ExportController::pluginsDir().toStdString();
         o.zooms = camawesome::core::zoomRegions(project.project());
         o.look = camawesome::core::lookOf(project.project().look);
+        o.markers = project.project().markers;
         try {
             int lastPercent = -1;
             const auto r = camawesome::render::exportTimeline(
