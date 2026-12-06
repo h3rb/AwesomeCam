@@ -23,7 +23,8 @@ struct MixClip {
     std::int64_t fadeInNs = 0;
     std::int64_t fadeOutNs = 0;
     double denoise = 0;          // noise removal strength, 0 (off) to 1 (Denoiser)
-    double speed = 1.0;          // 2 plays the file twice as fast (and higher, like a tape)
+    double speed = 1.0;          // 2 plays the file twice as fast
+    bool keepPitch = true;       // at another speed, voices keep their pitch (false: higher or lower, like a tape)
 };
 
 // Mixes the timeline's sound: every clip's audio at its place, with its noise removed if asked, its volume
