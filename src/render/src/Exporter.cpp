@@ -295,9 +295,12 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     // Recorded cursors, one parsed log per file. A log that cannot be read leaves its clip without one.
     std::map<std::string, std::shared_ptr<const core::CursorPath>> cursorPaths;
     std::map<std::size_t, std::shared_ptr<const core::CursorPath>> clipCursors;
+    std::vector<std::int64_t> clickNs; // click sounds, on the timeline
+    const bool sound = options.audio && !gif && !still;
     for (std::size_t i : videoClips) {
         const auto& c = clips[i];
-        if (c.cursorLog.empty() || !c.cursor.show) continue;
+        const bool ticks = sound && c.cursor.clickSound && c.audio;
+        if (c.cursorLog.empty() || (!c.cursor.show && !ticks)) continue;
         auto [it, fresh] = cursorPaths.try_emplace(c.cursorLog);
         if (fresh) {
             std::ifstream f(std::filesystem::path(std::u8string(c.cursorLog.begin(), c.cursorLog.end())), std::ios::binary);
@@ -308,7 +311,13 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             } catch (const std::exception&) {
             }
         }
-        if (it->second != nullptr && !it->second->empty()) clipCursors[i] = it->second;
+        if (it->second == nullptr || it->second->empty()) continue;
+        if (c.cursor.show) clipCursors[i] = it->second;
+        if (ticks) {
+            for (const core::Micros t : core::clickTimes(*it->second, c.startNs / 1000, c.inNs / 1000, c.durationNs / 1000, c.speed)) {
+                if (t * 1000 >= options.fromNs && t * 1000 < endNs) clickNs.push_back(t * 1000);
+            }
+        }
     }
     std::stable_sort(overlays.begin(), overlays.end(), [&](const Overlay& a, const Overlay& b) { return clips[a.clip].track < clips[b.clip].track; });
     std::vector<plugins::Shape> shapes;
@@ -349,7 +358,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
         eo.title = "Video";
         eo.offline = true;
         video = &recording->addVideo(eo, device.get());
-        if (!audioClips.empty()) {
+        if (!audioClips.empty() || !clickNs.empty()) {
             media::AudioTrackOptions ao;
             ao.title = "Mix";
             ao.codec = "aac";
@@ -375,6 +384,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
         for (std::size_t i : audioClips) ducked.push_back(clips[i].duck);
         mixer.setDucked(ducked);
     }
+    mixer.setClicks(clickNs);
     mixer.seek(options.fromNs);
     std::vector<float> mix;
     ExportResult result;

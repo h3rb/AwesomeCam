@@ -5,6 +5,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <map>
 #include <stdexcept>
 #include <vector>
@@ -166,4 +168,36 @@ TEST_CASE("the mixer plays a clip faster or slower", "[media][mixer]")
     out = mixed(s, 200);
     CHECK(out[2 * 101] == Catch::Approx(0.1 * (1000 + 50.5) / kRate).margin(1e-6));
     CHECK(out[2 * 101 + 1] == out[2 * 101]);
+}
+
+TEST_CASE("the mixer adds a tick at each click, wherever the block boundaries fall", "[media][mixer]")
+{
+    constexpr int kTickRate = 1000; // a sample a millisecond
+    AudioMixer mixer({}, kTickRate, 1);
+    mixer.setClicks({100'000'000, 20'000'000}); // 100 ms and 20 ms, out of order
+    const std::vector<float> tick = AudioMixer::clickSound(kTickRate);
+    REQUIRE(tick.size() == 15);
+    std::vector<float> out(200);
+    mixer.mix(out.data(), 7); // odd block sizes, so ticks straddle blocks
+    for (int at = 7; at < 200;) {
+        const int n = std::min(13, 200 - at);
+        mixer.mix(out.data() + at, n);
+        at += n;
+    }
+    for (int i = 0; i < 200; ++i) {
+        float want = 0;
+        if (i >= 20 && i < 35) want = tick[static_cast<std::size_t>(i - 20)];
+        if (i >= 100 && i < 115) want = tick[static_cast<std::size_t>(i - 100)];
+        CHECK(out[static_cast<std::size_t>(i)] == Catch::Approx(want).margin(1e-6));
+    }
+    float loudest = 0;
+    for (float v : AudioMixer::clickSound(48000)) loudest = std::max(loudest, std::abs(v));
+    CHECK(loudest > 0.2f);
+    CHECK(loudest <= AudioMixer::kClickGain);
+
+    // From a seek into the middle of a tick.
+    mixer.seek(25'000'000);
+    std::vector<float> rest(10);
+    mixer.mix(rest.data(), 10);
+    CHECK(rest[0] == Catch::Approx(tick[5]).margin(1e-6));
 }
