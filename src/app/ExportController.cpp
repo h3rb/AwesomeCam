@@ -153,7 +153,8 @@ void ExportController::setProject(ProjectController* project)
                  "framing":{"enum":["fit","fill"],"default":"fit"},
                  "focusX":{"type":"number","minimum":0,"maximum":1,"default":0.5},
                  "focusY":{"type":"number","minimum":0,"maximum":1,"default":0.5},
-                 "motionBlur":{"type":"boolean","default":false}},
+                 "motionBlur":{"type":"boolean","default":false},
+                 "loudness":{"type":"number","minimum":-40,"maximum":-5}},
                  "required":["path"],"additionalProperties":false})"),
              false},
             [this](const core::Json& a) {
@@ -173,6 +174,7 @@ void ExportController::setProject(ProjectController* project)
                 o.focusX = a.value("focusX", 0.5);
                 o.focusY = a.value("focusY", 0.5);
                 o.motionBlur = a.value("motionBlur", false);
+                o.loudness = a.value("loudness", 0.0);
                 QString why;
                 if (!begin(o, captions == "file" || captions == "both", &why)) throw std::runtime_error(why.toStdString());
                 core::CommandResult r;
@@ -277,6 +279,7 @@ bool ExportController::start(const QString& path, int width, int height, int fps
     o.motionBlur = motionBlur;
     o.fromNs = static_cast<std::int64_t>(std::max(0.0, fromSeconds_) * 1e9);
     if (toSeconds_ > fromSeconds_) o.toNs = static_cast<std::int64_t>(toSeconds_ * 1e9);
+    o.loudness = loudness_;
     QString why;
     if (!begin(o, captions == QStringLiteral("file") || captions == QStringLiteral("both"), &why)) {
         status_ = why;

@@ -7,6 +7,7 @@
 #include "camawesome/media/AudioReader.hpp"
 #include "camawesome/media/FrameSource.hpp"
 #include "camawesome/media/GifWriter.hpp"
+#include "camawesome/media/Loudness.hpp"
 #include "camawesome/media/Recording.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
 #include "camawesome/render/Accumulator.hpp"
@@ -77,6 +78,32 @@ std::shared_ptr<const media::DecodedFrame> frameAt(const ExportClip& clip, Video
     return s.current;
 }
 
+// Turns every clip up or down by the same amount so the mix from fromNs to endNs measures `target` LUFS
+// (integrated loudness, BS.1770): one pass of the mix to measure it, at most 20 dB either way. Silence, or a
+// cancel, leaves the clips as they are.
+void matchLoudness(std::vector<media::MixClip>& clips, const std::vector<bool>& ducked, double target, std::int64_t fromNs,
+                   std::int64_t endNs, const std::atomic<bool>* cancel)
+{
+    if (target >= 0 || clips.empty()) return;
+    media::AudioMixer mixer(clips, kRate, kChannels);
+    mixer.setDucked(ducked);
+    mixer.seek(fromNs);
+    media::LoudnessMeter meter(kRate, kChannels);
+    const std::int64_t total = (endNs - fromNs) * kRate / 1'000'000'000;
+    constexpr int kBlock = kRate / 10;
+    std::vector<float> buf(static_cast<std::size_t>(kBlock) * kChannels);
+    for (std::int64_t done = 0; done < total; done += kBlock) {
+        if (cancel != nullptr && cancel->load()) return;
+        const auto n = static_cast<int>(std::min<std::int64_t>(kBlock, total - done));
+        mixer.mix(buf.data(), n);
+        meter.add(buf.data(), static_cast<std::size_t>(n));
+    }
+    const double measured = meter.integrated();
+    if (!std::isfinite(measured)) return;
+    const double gain = std::pow(10.0, std::clamp(target - measured, -20.0, 20.0) / 20);
+    for (media::MixClip& c : clips) c.volume *= gain;
+}
+
 // Writes a little-endian integer of `bytes` bytes.
 void putLE(std::ofstream& f, std::uint32_t v, int bytes)
 {
@@ -108,6 +135,7 @@ ExportResult exportWav(const std::vector<ExportClip>& clips, const ExportOptions
         ducked.push_back(c.duck);
     }
     if (mixClips.empty()) throw std::runtime_error("nothing to hear: no clip in that range has sound");
+    matchLoudness(mixClips, ducked, options.loudness, options.fromNs, endNs, cancel);
     media::AudioMixer mixer(std::move(mixClips), kRate, kChannels);
     mixer.setDucked(ducked);
     mixer.seek(options.fromNs);
@@ -384,6 +412,11 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     for (std::size_t i : audioClips) {
         const auto& c = clips[i];
         mixClips.push_back({c.path, c.startNs, c.inNs, c.durationNs, c.volume, c.fadeInNs, c.fadeOutNs, c.denoise, c.speed});
+    }
+    if (audio != nullptr && options.loudness < 0) {
+        std::vector<bool> duck;
+        for (std::size_t i : audioClips) duck.push_back(clips[i].duck);
+        matchLoudness(mixClips, duck, options.loudness, options.fromNs, endNs, cancel);
     }
     media::AudioMixer mixer(std::move(mixClips), kRate, kChannels);
     {

@@ -73,6 +73,9 @@ struct ExportOptions {
     std::string encoder = "auto";
     std::int64_t bitrate = 0;   // 0: picked from the size and rate
     bool audio = true;          // false: video only
+    // Loudness to bring the sound to, in LUFS (-14 for YouTube, -16 for podcasts); 0 leaves it as mixed. The
+    // mix is measured first (ITU BS.1770) and every clip turned up or down by the same amount, at most 20 dB.
+    double loudness = 0;
     std::int64_t fromNs = 0;    // the part of the timeline to export
     std::int64_t toNs = -1;     // -1: to the end of the last clip
     std::string pluginsDir;     // folder holding the built-in plugins (callout/ ...); needed for plugin clips
