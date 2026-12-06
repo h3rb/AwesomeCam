@@ -33,6 +33,8 @@ class ExportController : public QObject {
     // The part of the timeline start() exports, in seconds: from fromSeconds to toSeconds (below 0: the end).
     Q_PROPERTY(double fromSeconds MEMBER fromSeconds_ NOTIFY rangeChanged)
     Q_PROPERTY(double toSeconds MEMBER toSeconds_ NOTIFY rangeChanged)
+    // The loudness start() brings the sound to, in LUFS (render::ExportOptions::loudness); 0: as mixed.
+    Q_PROPERTY(double loudness MEMBER loudness_ NOTIFY rangeChanged)
 
 public:
     explicit ExportController(QObject* parent = nullptr);
@@ -107,6 +109,7 @@ private:
     QString lastFile_;
     std::string srt_; // the captions file to write when the export finishes; empty: none
     double fromSeconds_ = 0;
+    double loudness_ = 0;
     double toSeconds_ = -1;
 };
 
