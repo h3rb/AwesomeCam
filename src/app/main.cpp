@@ -123,7 +123,11 @@ int main(int argc, char* argv[])
                                               QStringLiteral("WxH"), QStringLiteral("1920x1080"));
     const QCommandLineOption exportFpsOption(QStringLiteral("export-fps"), QStringLiteral("Export frame rate (default 60)."),
                                              QStringLiteral("fps"), QStringLiteral("60"));
-    parser.addOptions({exportOption, exportSizeOption, exportFpsOption});
+    const QCommandLineOption exportMaxOption(QStringLiteral("export-max-mb"),
+                                             QStringLiteral("Keep the exported video under this many megabytes (for sites "
+                                                            "with an upload limit), by picking its bitrate."),
+                                             QStringLiteral("MB"));
+    parser.addOptions({exportOption, exportSizeOption, exportFpsOption, exportMaxOption});
     const QCommandLineOption stripTestOption(QStringLiteral("strip-test"),
                                              QStringLiteral("Smoke test: drive the timeline strip with the mouse (select, split, trim, "
                                                             "move, delete, undo), print each step, save the window to <file> and exit."),
@@ -168,10 +172,18 @@ int main(int argc, char* argv[])
         o.zooms = camawesome::core::zoomRegions(project.project());
         o.look = camawesome::core::lookOf(project.project().look);
         o.markers = project.project().markers;
+        const auto clips = camawesome::app::ExportController::clipsOf(project.project());
+        if (parser.isSet(exportMaxOption)) {
+            std::int64_t end = 0;
+            for (const auto& c : clips) end = (std::max)(end, c.startNs + c.durationNs);
+            o.bitrate = camawesome::app::ExportController::bitrateForSize(
+                parser.value(exportMaxOption).toDouble(), static_cast<double>(end) / 1e9, o.audio,
+                camawesome::app::ExportController::bitrateFor("high", o.codec, o.width, o.height, o.fps));
+        }
         try {
             int lastPercent = -1;
             const auto r = camawesome::render::exportTimeline(
-                camawesome::app::ExportController::clipsOf(project.project()), o,
+                clips, o,
                 [&lastPercent](const camawesome::render::ExportProgress& p) {
                     const int percent = static_cast<int>(100 * p.frames / (std::max<std::int64_t>)(p.totalFrames, 1));
                     if (percent / 10 == lastPercent / 10) return;

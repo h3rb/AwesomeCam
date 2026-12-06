@@ -20,7 +20,7 @@ The **Record** tab is where a video starts.
 1. **Screen**: a whole display, a region of it (drag a rectangle), a single window, or none (sound and webcam only).
 2. **Frame rate**: 30, 60 or 120 fps. A warning appears when you ask for more than the display refreshes; 120 fps needs a 120 Hz display.
 3. **Microphones**: tick any number. Each one is recorded on its own track, so you can fix or mute one later.
-4. **Computer audio** records what the speakers play, on its own track. **Webcam** adds a camera on its own video track.
+4. **Computer audio** records what the speakers play, on its own track. **Webcam** records the camera with the screen, in the same file. When the recording goes on the timeline (or you add it with Add media…), the camera is copied into a file of its own beside it, "<name> webcam.mkv", and placed on a video track above the screen, in the bottom right corner. Move, resize or reshape it like any clip.
 5. **Save to** and the format: `mkv` keeps each microphone's name on its track, `mp4` plays in more apps. Both survive a crash mid-recording.
 6. Press **Record**. By default it counts down 3, 2, 1 first; it can also minimize the window until you stop.
 
@@ -72,6 +72,8 @@ Each of these is added at the playhead for 3 seconds, on a track of its own, and
 
 A selected video clip has **Motion** settings: position, size, opacity and rotation. Set them at different points of the clip (**Key** adds a keyframe at the playhead) and the clip moves between them, smoothly, steadily or in jumps (**Ease**). You can also drag the picture on the preview. **Presets** has a slow zoom in or out and a pan left or right over the whole clip.
 
+Pictures (PNG, JPEG, WebP, BMP, TIFF and animated GIF) work the same way: add one with **Add media…** and it goes on a track of its own, above the video, in a corner. Its see-through parts stay see-through, so a logo shows without a box round it, and an animated GIF plays over and over for as long as its clip. Place, size, turn and animate it with Motion.
+
 ### Transitions
 
 A selected video clip has **In** and **Out** transitions: dissolve, fade through black, slide, push and zoom.
@@ -92,6 +94,7 @@ Press **Export…** and choose:
 
 - **Shape**: landscape 16:9, or vertical 9:16 or square 1:1, either cropped to fill the frame or whole with bars.
 - **Frame rate**: 30, 60 or 120 fps.
+- **Quality**: smaller file, standard or high, or **Fit under a file size** for a chat or site with an upload limit. With that one, set **Largest file** (10 MB unless you change it) and the bitrate is picked so the whole video stays under it. A long video squeezed into a small size looks soft, so trim it or lower the size and frame rate first.
 - **Motion blur**: blur what moves, as a camera would. Slower to export.
 - **Captions**: in the picture, as a separate `.srt` file, both, or neither.
 
