@@ -120,3 +120,17 @@ TEST_CASE("a recording that is not 16:9 has its cursor drawn where its picture i
     CHECK(shapes[0].x == Approx(240 + 1440));
     CHECK(shapes[0].y2 - shapes[0].y == Approx(21.0)); // the arrow keeps its size
 }
+
+TEST_CASE("a clip hears the clicks in the part of the recording it shows, at their place on the timeline", "[core][cursor]")
+{
+    CursorPath path;
+    path.clicks = {{1'000'000, 0, 0}, {3'000'000, 0, 0}, {6'000'000, 0, 0}};
+    // Showing 2 s to 7 s of the recording at double speed (2.5 s on the timeline), from 10 s.
+    const auto at = clickTimes(path, 10'000'000, 2'000'000, 2'500'000, 2.0);
+    REQUIRE(at.size() == 2);
+    CHECK(at[0] == 10'500'000); // the click at 3 s, 1 s in at double speed
+    CHECK(at[1] == 12'000'000); // the click at 6 s
+    CHECK(clickTimes(path, 0, 0, 10'000'000).size() == 3);
+    CHECK(CursorStyle::fromParams(Json{{"clickSound", true}}).clickSound);
+    CHECK_FALSE(CursorStyle::fromParams(Json::object()).clickSound);
+}

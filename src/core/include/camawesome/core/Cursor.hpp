@@ -31,14 +31,16 @@ struct CursorPath {
 };
 
 // How a clip draws its recording's cursor: its params "cursor" (shown, default true), "cursorScale"
-// (default 1), "cursorSmooth" (seconds averaged, default 0), "clickRings" (default true) and
-// "cursorHighlight" (a soft yellow disc behind the pointer, default false).
+// (default 1), "cursorSmooth" (seconds averaged, default 0), "clickRings" (default true),
+// "cursorHighlight" (a soft yellow disc behind the pointer, default false) and "clickSound" (a tick in the
+// sound at each click, default false).
 struct CursorStyle {
     bool show = true;
     double scale = 1;
     double smooth = 0;
     bool rings = true;
     bool highlight = false;
+    bool clickSound = false;
     static CursorStyle fromParams(const Json& p)
     {
         CursorStyle s;
@@ -48,9 +50,24 @@ struct CursorStyle {
         s.smooth = std::clamp(p.value("cursorSmooth", 0.0), 0.0, 1.0);
         s.rings = p.value("clickRings", true);
         s.highlight = p.value("cursorHighlight", false);
+        s.clickSound = p.value("clickSound", false);
         return s;
     }
 };
+
+// When a clip showing [in, in + duration × speed) of a recording, from `start` on the timeline, hears its
+// clicks: the timeline time of each, in order.
+inline std::vector<Micros> clickTimes(const CursorPath& path, Micros start, Micros in, Micros duration, double speed = 1.0)
+{
+    std::vector<Micros> out;
+    if (speed <= 0) return out;
+    const auto end = in + static_cast<Micros>(std::llround(static_cast<double>(duration) * speed));
+    for (const Click& c : path.clicks) {
+        if (c.t < in || c.t >= end) continue;
+        out.push_back(start + static_cast<Micros>(std::llround(static_cast<double>(c.t - in) / speed)));
+    }
+    return out;
+}
 
 // The cursor positions and clicks of an input log. Throws std::invalid_argument for a file that is not one.
 inline CursorPath parseCursorPath(const std::string& text)

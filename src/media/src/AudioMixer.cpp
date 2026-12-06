@@ -236,9 +236,41 @@ void AudioMixer::mix(float* out, int frames)
             for (std::size_t c = 0; c < ch; ++c) out[k * ch + c] += static_cast<float>(ducked_[k * ch + c] * duckGain_);
         }
     }
+    // Ticks at the clicks that sound in this block.
+    if (!clicks_.empty()) {
+        const auto length = static_cast<std::int64_t>(click_.size());
+        for (auto it = std::lower_bound(clicks_.begin(), clicks_.end(), s0 - length + 1); it != clicks_.end() && *it < s1; ++it) {
+            for (std::int64_t k = std::max(*it, s0); k < std::min(*it + length, s1); ++k) {
+                const float v = click_[static_cast<std::size_t>(k - *it)];
+                for (std::size_t c = 0; c < ch; ++c) out[static_cast<std::size_t>(k - s0) * ch + c] += v;
+            }
+        }
+    }
     limiter_.process(out, static_cast<std::size_t>(frames));
     for (std::size_t i = 0; i < static_cast<std::size_t>(frames) * ch; ++i) out[i] = std::clamp(out[i], -1.0f, 1.0f);
     pos_ = s1;
+}
+
+void AudioMixer::setClicks(std::vector<std::int64_t> timelineNs)
+{
+    clicks_.clear();
+    for (std::int64_t ns : timelineNs) clicks_.push_back(toSamples(std::max<std::int64_t>(ns, 0), rate_));
+    std::sort(clicks_.begin(), clicks_.end());
+    if (!clicks_.empty() && click_.empty()) click_ = clickSound(rate_);
+}
+
+std::vector<float> AudioMixer::clickSound(int sampleRate)
+{
+    // Two quickly dying tones, like a mouse button: a body at 1.8 kHz and a snap at 4.2 kHz.
+    const auto n = static_cast<std::size_t>(kClickSeconds * sampleRate);
+    std::vector<float> out(n);
+    constexpr double kTau = 6.283185307179586;
+    for (std::size_t i = 0; i < n; ++i) {
+        const double t = static_cast<double>(i) / sampleRate;
+        const double v = std::sin(kTau * 1800 * t) * std::exp(-t / 0.002) + 0.5 * std::sin(kTau * 4200 * t) * std::exp(-t / 0.0012);
+        out[i] = static_cast<float>(v / 1.25 * kClickGain);
+    }
+    return out;
 }
 
 } // namespace camawesome::media

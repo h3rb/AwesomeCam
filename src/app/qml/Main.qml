@@ -1043,12 +1043,13 @@ ApplicationWindow {
                             model: [{ param: "show", key: "show", label: qsTr("Cursor"), tip: qsTr("Draw the recorded cursor") },
                                     { param: "smooth", key: "smooth", label: qsTr("Smooth"), tip: qsTr("Smooth the cursor's path (averaged over a quarter second)") },
                                     { param: "clickRings", key: "clickRings", label: qsTr("Click rings"), tip: qsTr("Show a ring at each click") },
-                                    { param: "highlight", key: "highlight", label: qsTr("Highlight"), tip: qsTr("Draw a soft yellow disc behind the pointer so viewers can find it") }]
+                                    { param: "highlight", key: "highlight", label: qsTr("Highlight"), tip: qsTr("Draw a soft yellow disc behind the pointer so viewers can find it") },
+                                    { param: "clickSound", key: "clickSound", label: qsTr("Click sound"), tip: qsTr("Add a click to the sound at each mouse click, in the preview and the export") }]
                             delegate: CheckBox {
                                 required property var modelData
                                 objectName: "cursor_" + modelData.param
                                 text: modelData.label
-                                enabled: modelData.param === "show" || (window.selectedCursor !== null && window.selectedCursor.show)
+                                enabled: modelData.param === "show" || modelData.param === "clickSound" || (window.selectedCursor !== null && window.selectedCursor.show)
                                 checked: window.selectedCursor !== null && (modelData.param === "smooth" ? window.selectedCursor.smooth > 0
                                                                                                         : window.selectedCursor[modelData.key] === true)
                                 onToggled: {
