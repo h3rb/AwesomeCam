@@ -7,6 +7,7 @@
 #include "camawesome/core/AutoZoom.hpp"
 #include "camawesome/core/Cursor.hpp"
 #include "camawesome/core/Crop.hpp"
+#include "camawesome/core/Fillers.hpp"
 #include "camawesome/core/Keyframes.hpp"
 #include "camawesome/core/Pauses.hpp"
 #include "camawesome/core/Transitions.hpp"
@@ -296,6 +297,41 @@ void ProjectController::addProjectCommands()
                  setError({});
                  core::CommandResult r;
                  r.value = {{"clicks", clicks.size()}, {"added", added}, {"skipped", skipped}, {"zooms", ids}};
+                 return r;
+             });
+    bus_.add({"captions.cut-fillers",
+              "Find filler words (um, uh, erm ...) in the captions' word timings and cut each out of the whole timeline, "
+              "with the short pause after it, as one undo step. `words` replaces the list of fillers. With dryRun, only "
+              "lists them. Needs captions with word timings (captions.transcribe)",
+              schema(R"({"type":"object","properties":{"words":{"type":"array","items":{"type":"string","minLength":1},"minItems":1},
+                         "dryRun":{"type":"boolean"}},"additionalProperties":false})"),
+              false},
+             [this](const core::Json& a) {
+                 std::vector<std::string> fillers = core::defaultFillers();
+                 if (a.contains("words")) fillers = a["words"].get<std::vector<std::string>>();
+                 const auto found = core::fillerCuts(project_, fillers);
+                 core::Json list = core::Json::array();
+                 core::Micros total = 0;
+                 int count = 0;
+                 for (const core::FillerCut& f : found) {
+                     list.push_back({{"from", seconds(f.from)}, {"to", seconds(f.to)}, {"words", f.words}});
+                     total += f.to - f.from;
+                     count += static_cast<int>(f.words.size());
+                 }
+                 core::CommandResult r;
+                 r.value = {{"cuts", list}, {"count", count}, {"seconds", seconds(total)}};
+                 if (a.value("dryRun", false) || found.empty()) return r;
+                 // Last first, so the earlier ones stay where they were found.
+                 bus_.beginGroup("Cut filler words");
+                 int cut = 0;
+                 for (auto it = found.rbegin(); it != found.rend(); ++it) {
+                     const QVariant done = run(QStringLiteral("timeline.cut"), {{QStringLiteral("from"), seconds(it->from)},
+                                                                               {QStringLiteral("to"), seconds(it->to)}});
+                     if (done.isValid()) ++cut;
+                 }
+                 bus_.endGroup();
+                 setError({});
+                 r.value["cut"] = cut;
                  return r;
              });
     bus_.add({"project.missing-media", "List media whose file is not where the project says",
