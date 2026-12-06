@@ -602,6 +602,27 @@ TEST_CASE("media.relink points media at a moved file, if it is long enough for i
     CHECK(p.media[0].duration == 10'000'000);
 }
 
+TEST_CASE("media.remove takes out a file no clip uses", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto used = bus.execute("media.add", {{"path", "C:/a.mkv"}, {"duration", 10.0}})["id"].get<std::string>();
+    const auto spare = bus.execute("media.add", {{"path", "C:/b.mkv"}, {"duration", 4.0}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {})["id"].get<std::string>();
+    bus.execute("clip.add", {{"track", t}, {"media", used}, {"start", 0.0}, {"duration", 2.0}});
+    bus.execute("clip.add", {{"track", t}, {"media", used}, {"start", 5.0}, {"duration", 2.0}});
+
+    CHECK(failure(bus, "media.remove", {{"media", used}}).find("used by 2 clips") != std::string::npos);
+    CHECK(failure(bus, "media.remove", {{"media", "m99"}}).find("no media m99") != std::string::npos);
+    bus.execute("media.remove", {{"media", spare}});
+    REQUIRE(p.media.size() == 1);
+    CHECK(p.media[0].id == used);
+    bus.undo();
+    REQUIRE(p.media.size() == 2);
+    CHECK(p.media[1].path == "C:/b.mkv");
+}
+
 TEST_CASE("overlay.add places a clip of any plugin by a plain name", "[core][timeline]")
 {
     Project p;

@@ -680,6 +680,72 @@ ApplicationWindow {
 
     AboutDialog { id: aboutDialog }
     ShortcutsDialog { id: shortcutsDialog }
+    // Media…: every file in the project, how many clips use it, and a way to put it at the playhead again.
+    Dialog {
+        id: mediaDialog
+        objectName: "mediaDialog"
+        title: qsTr("Media")
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 80, 640)
+        Overlay.modal: Rectangle { color: "#99000000" }
+        standardButtons: Dialog.Close
+        ColumnLayout {
+            width: mediaDialog.availableWidth
+            spacing: 8
+            Label {
+                visible: project.mediaFiles.length === 0
+                text: qsTr("No media yet. Add media… or record to bring some in.")
+            }
+            ListView {
+                id: mediaList
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(contentHeight, 360)
+                clip: true
+                model: project.mediaFiles
+                delegate: RowLayout {
+                    required property var modelData
+                    width: mediaList.width
+                    spacing: 8
+                    Label {
+                        Layout.fillWidth: true
+                        elide: Text.ElideMiddle
+                        text: modelData.name
+                        color: modelData.missing ? "#e07070" : palette.text
+                        ToolTip.visible: nameHover.hovered
+                        ToolTip.text: modelData.path
+                        HoverHandler { id: nameHover }
+                    }
+                    Label {
+                        text: (modelData.video ? (modelData.audio ? qsTr("video + sound") : qsTr("video")) : qsTr("sound"))
+                              + "  " + window.timecode(modelData.duration)
+                        opacity: 0.7
+                    }
+                    Label {
+                        text: modelData.missing ? qsTr("missing")
+                                                : modelData.uses === 0 ? qsTr("unused")
+                                                                       : qsTr("%n clip(s)", "", modelData.uses)
+                        opacity: 0.7
+                    }
+                    Button {
+                        text: qsTr("Add at playhead")
+                        enabled: !modelData.missing
+                        onClicked: project.placeMedia(modelData.id, preview.position)
+                    }
+                    Button {
+                        text: qsTr("Remove")
+                        enabled: modelData.uses === 0
+                        onClicked: project.run("media.remove", { media: modelData.id })
+                    }
+                }
+            }
+            Button {
+                text: qsTr("Remove unused")
+                enabled: project.mediaFiles.some(f => f.uses === 0)
+                onClicked: project.removeUnusedMedia()
+            }
+        }
+    }
 
     StackLayout {
         anchors.fill: parent
@@ -710,6 +776,11 @@ ApplicationWindow {
                     ToolButton { text: qsTr("Save as…"); onClicked: saveDialog.open() }
                     ToolSeparator {}
                     ToolButton { text: qsTr("Add media…"); onClicked: addDialog.open() }
+                    ToolButton {
+                        text: qsTr("Media (%1)…").arg(project.mediaFiles.length)
+                        enabled: project.mediaFiles.length > 0
+                        onClicked: mediaDialog.open()
+                    }
                     ToolButton {
                         text: qsTr("Split")
                         enabled: project.duration > 0
