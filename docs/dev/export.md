@@ -19,7 +19,7 @@ clips ─▶ VideoDecoder per clip ─▶ Compositor (QRhi, headless D3D11) ─�
 ## Running it
 
 - App: **Export…** in the Preview toolbar opens the export settings (shape, frame rate, motion blur, captions; kept between runs), then the file dialog. A progress bar and **Cancel export** show while it runs.
-- Headless: `camawesome --export out.mp4 [--export-size 1280x720] [--export-fps 30] project.camawesome` (or video files, one per track). It prints progress and a summary, then exits with 0, 1 for a failed export, or 2 for bad input.
+- Headless: `camawesome --export out.mp4 [--export-size 1280x720] [--export-fps 30] [--export-max-mb 10] project.camawesome` (or video files, one per track). It prints progress and a summary, then exits with 0, 1 for a failed export, or 2 for bad input.
 - Commands: `export.start {path, width, height, fps, codec, audio, from, to, captions, framing, focusX, focusY}`, `export.status`, `export.cancel` (see [commands](commands.md)). For example, `camawesome-cli call export.start '{"path":"C:/tmp/out.mp4"}'`.
 
 ## Measured (REMORSE, RTX, h264_nvenc)
@@ -43,7 +43,7 @@ In the app, the export settings pick Landscape 16:9, Vertical 9:16 (cropped or w
 
 ### One file per chapter
 
-`ExportController::chapterParts` cuts an export at every marker inside its range into one export per chapter, named `<file> - NN <chapter>.<ext>` (Intro before the first marker, else the marker's label or "Chapter N", with the characters Windows refuses dropped). A marker within half a second of the start names the first chapter instead of cutting, and one within half a second of the end or of the previous cut is skipped. `start()` does this when `splitChapters` is set (the dialog's **Chapters** box), and `export.start` with `chapters: true`: the first chapter starts and the rest wait in the same queue as the shapes, and `queueShapes` repeats every chapter in each shape.
+`ExportController::chapterParts` cuts an export at every marker inside its range into one export per chapter, named `<file> - NN <chapter>.<ext>` (Intro before the first marker, else the marker's label or "Chapter N", with the characters Windows refuses dropped). A marker within half a second of the start names the first chapter instead of cutting, and one within half a second of the end or of the previous cut is skipped. `start()` does this when `splitChapters` is set (the dialog's **Chapters** box), and `export.start` with `chapters: true`: the first chapter starts and the rest wait in the same queue as the shapes, and `queueShapes` repeats every chapter in each shape. With a size target (`quality: "size"`) every file of the queue, each chapter and shape, is fitted under it on its own.
 
 ## Motion blur
 
