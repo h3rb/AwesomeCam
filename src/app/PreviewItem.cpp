@@ -467,6 +467,7 @@ void PreviewItem::setCursors(const QVariantList& cursors)
         c.style.smooth = m.value(QStringLiteral("smooth"), 0.0).toDouble();
         c.style.rings = m.value(QStringLiteral("clickRings"), true).toBool();
         c.style.highlight = m.value(QStringLiteral("highlight"), false).toBool();
+        c.style.spotlight = m.value(QStringLiteral("spotlight"), false).toBool();
         // A muted track's clicks are silent too.
         c.style.clickSound = m.value(QStringLiteral("clickSound"), false).toBool() && !m.value(QStringLiteral("muted"), false).toBool();
         c.keyframes = keyframesFrom(m.value(QStringLiteral("keyframes")));
