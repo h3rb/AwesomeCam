@@ -26,6 +26,12 @@ The **Record** tab is where a video starts.
 
 **Ctrl+Shift+R** starts and stops recording from any app. The notification-area icon turns red while recording, and its menu can stop it too. When you stop, the recording is added to the end of the timeline (you can turn that off).
 
+### Instant replay
+
+To catch a moment you didn't know was coming, such as a bug or a great play, tick **Instant replay: Keep only the last** and pick 15 seconds, 30 seconds, 1 minute or 2 minutes, then press **Start replay**. CamAwesome records as usual but keeps only that last stretch, in memory, so it can run all session without filling the disk. When something worth keeping happens, press **Save replay** or **Ctrl+Shift+F9** from any app. The stretch is saved as "Replay" with the date and time in your recordings folder, and added to the timeline like a recording. Recording goes on, so you can save again later. **Stop** ends it; anything not saved is thrown away.
+
+A replay starts on the last keyframe before the stretch, so it can run up to a second or two longer than you picked. Webcam, microphones and computer audio are kept too; cursor data for auto-zoom is not.
+
 The choices on this tab are remembered for next time. If you plug in a microphone or camera, press **Refresh devices**.
 
 If the app or the computer stops while recording, the next start offers to repair the file. It keeps everything up to the last second or so.

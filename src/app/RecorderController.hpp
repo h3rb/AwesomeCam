@@ -33,6 +33,10 @@ class RecorderController : public QObject {
     Q_PROPERTY(bool recording READ recording NOTIFY recordingChanged)
     // True between stop() and the file being closed (encoders drain off the GUI thread).
     Q_PROPERTY(bool saving READ saving NOTIFY recordingChanged)
+    // Recording in instant replay mode: the last seconds are kept in memory, and saveReplay() writes them.
+    Q_PROPERTY(bool replay READ replay NOTIFY recordingChanged)
+    // True while saveReplay() writes its file.
+    Q_PROPERTY(bool savingReplay READ savingReplay NOTIFY replaySavingChanged)
     Q_PROPERTY(double seconds READ seconds NOTIFY statusChanged)
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY statusChanged)
     Q_PROPERTY(QString message READ message NOTIFY messageChanged)
@@ -54,6 +58,8 @@ public:
     void setOutputFolder(const QString& folder);
     bool recording() const { return recording_; }
     bool saving() const { return saving_; }
+    bool replay() const { return replay_; }
+    bool savingReplay() const { return savingReplay_; }
     double seconds() const { return seconds_; }
     QVariantList tracks() const { return tracks_; }
     QString message() const { return message_; }
@@ -65,10 +71,15 @@ public:
     Q_INVOKABLE void refresh();
     // config: target ("display", "window" or "none"), display (index), region ([x, y, width, height] in the
     // display's physical pixels; optional), window (handle as a string), fps,
-    // microphones (list of ids), systemAudio (bool), camera (id or ""), format ("mkv" or "mp4").
+    // microphones (list of ids), systemAudio (bool), camera (id or ""), format ("mkv" or "mp4"),
+    // replay (seconds; > 0: instant replay, nothing is written until saveReplay()).
     Q_INVOKABLE bool start(const QVariantMap& config);
     // Returns at once; recordingChanged fires again when the file is closed.
     Q_INVOKABLE void stop();
+    // Instant replay: writes the last seconds to "Replay <date time>" in the output folder, off the GUI
+    // thread; recording goes on. recordingFinished fires with the file. False when not in replay mode or a
+    // save is still running.
+    Q_INVOKABLE bool saveReplay();
     Q_INVOKABLE void recoverUnfinished();
 
 signals:
@@ -79,6 +90,7 @@ signals:
     void messageChanged();
     void lastFileChanged();
     void unfinishedChanged();
+    void replaySavingChanged();
     void projectChanged();
     // A recording was closed without an error; `path` is the finished file.
     void recordingFinished(const QString& path);
@@ -88,12 +100,17 @@ private:
     void setMessage(const QString& m);
     void scanUnfinished();
     void finishStop();
+    void finishReplay(const QString& path, double seconds, const QString& error);
 
     QVariantList displays_, windows_, microphones_, cameras_, tracks_;
     QString outputFolder_;
     bool recording_ = false;
     bool saving_ = false;
     std::thread stopper_;
+    bool replay_ = false;
+    bool savingReplay_ = false;
+    QString replayFormat_;
+    std::thread replaySaver_;
     double seconds_ = 0;
     QString message_;
     QString lastFile_;
