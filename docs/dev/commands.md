@@ -88,6 +88,7 @@ Tests: `tests/core/CommandBusTest.cpp`.
 | `clip.delete-keyframe` | `clip`, `at` (timeline seconds) or `all` | the clip |
 | `clip.motion-preset` | `clip`, `preset` (`zoom-in`, `zoom-out`, `pan-left`, `pan-right`), `amount` (default 0.15) | the clip, with two keyframes over its whole length in place of its old ones |
 | `clip.set-crop` | `clip` (a video clip), any of `left`, `top`, `right`, `bottom` (fractions of its width or height, 0 to 0.9 each, leaving at least 0.05) | the clip; what is left stays where it was, and all four 0 removes the crop |
+| `clip.set-flip` | `clip` (a video clip), any of `horizontal` (mirror left to right), `vertical` (upside down) | the clip; only the ones given change, and both false removes it. Saved in the clip's params as `flip` (`h`, `v` or `hv`); what a crop keeps is turned over where it stands. The cursor drawn from a recording's input log is not mirrored. In the app, the Flip box next to Shape |
 | `clip.set-shape` | `clip` (a video clip), `shape` (`rect`, `rounded` or `circle`: the middle square of what the crop leaves, as a circle) | the clip |
 | `project.set-look` | any of `padding` (each side, 0 to 0.3 of the frame), `radius` (corners, canvas pixels), `shadow`, `background` (`midnight`, `ocean`, `sunset`, `forest`, `graphite`, `paper` or `#rrggbb`) | the look; only the params given change |
 | `project.get` | none | the project document, plus `duration` |

@@ -624,6 +624,8 @@ QVariantList ProjectController::clips() const
                              {QStringLiteral("duration"), seconds(c.duration)},
                              {QStringLiteral("speed"), c.speed}};
             if (const QVariantList keys = keyframeList(c); !keys.isEmpty()) clip.insert(QStringLiteral("keyframes"), keys);
+            if (const core::Crop flip = core::cropOf(c.params); flip.flipH || flip.flipV)
+                clip.insert(QStringLiteral("flip"), QString(flip.flipH ? "h" : "") + (flip.flipV ? "v" : ""));
             if (const core::Crop crop = core::cropOf(c.params); !crop.none()) {
                 clip.insert(QStringLiteral("crop"), QVariantList{crop.left, crop.top, crop.right, crop.bottom});
             }
