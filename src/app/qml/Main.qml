@@ -451,6 +451,34 @@ ApplicationWindow {
         }
         if (best >= 0) preview.seek(best)
     }
+    // Up / Down: the playhead to the previous or next place a clip starts or ends, on any track.
+    function jumpToEdit(direction) {
+        const here = preview.position
+        let best = -1
+        for (const t of project.tracks) {
+            for (const c of t.clips) {
+                for (const at of [c.start, c.start + c.duration]) {
+                    if (direction > 0 && at > here + 0.001 && (best < 0 || at < best)) best = at
+                    if (direction < 0 && at < here - 0.001 && (best < 0 || at > best)) best = at
+                }
+            }
+        }
+        if (best >= 0) preview.seek(best)
+    }
+    // Alt+Left / Alt+Right: the selected clip a frame (1/60 s) earlier or later; with Shift, a second. One
+    // clip.move each; refused where it would overlap or go before 0.
+    function nudgeSelected(seconds) {
+        const id = timeline.selectedClip
+        if (id === "") return
+        for (const t of project.tracks) {
+            for (const c of t.clips) {
+                if (c.id !== id) continue
+                const start = Math.max(0, Math.round((c.start + seconds) * 1e6) / 1e6)
+                if (start !== c.start) project.run("clip.move", { clip: id, start: start })
+                return
+            }
+        }
+    }
     function setSound(params) {
         if (selectedSound === null) return false
         const r = project.run("clip.set-audio", Object.assign({ clip: selectedSound.id }, params))
@@ -2111,6 +2139,12 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Ctrl+M"; onActivated: window.addMarker() }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Ctrl+Left"; onActivated: window.jumpToMarker(-1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Ctrl+Right"; onActivated: window.jumpToMarker(1) }
+    Shortcut { enabled: tabs.currentIndex === 1 && !window.typing(); sequence: "Up"; onActivated: window.jumpToEdit(-1) }
+    Shortcut { enabled: tabs.currentIndex === 1 && !window.typing(); sequence: "Down"; onActivated: window.jumpToEdit(1) }
+    Shortcut { enabled: tabs.currentIndex === 1 && !window.typing(); sequence: "Alt+Left"; onActivated: window.nudgeSelected(-1 / 60) }
+    Shortcut { enabled: tabs.currentIndex === 1 && !window.typing(); sequence: "Alt+Right"; onActivated: window.nudgeSelected(1 / 60) }
+    Shortcut { enabled: tabs.currentIndex === 1 && !window.typing(); sequence: "Alt+Shift+Left"; onActivated: window.nudgeSelected(-1) }
+    Shortcut { enabled: tabs.currentIndex === 1 && !window.typing(); sequence: "Alt+Shift+Right"; onActivated: window.nudgeSelected(1) }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "S"; onActivated: window.splitClips() }
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "C"; onActivated: window.addCallout() }
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "N"; onActivated: window.addAnnotation("step") }
