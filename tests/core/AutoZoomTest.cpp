@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "camawesome/core/AutoZoom.hpp"
+#include "camawesome/core/Keys.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -53,4 +54,30 @@ TEST_CASE("clicks close in time and place share a zoom; zooms never overlap", "[
     // A zoom squeezed shorter than its eases is dropped.
     const auto squeezed = planZooms({{2'000'000, 100, 100}, {2'600'000, 1800, 1000}});
     CHECK(squeezed.size() == 1);
+}
+
+TEST_CASE("an input log's keyboard shortcuts read as labels, and typing never does", "[core][keys]")
+{
+    using namespace camawesome::core;
+    const std::string log = R"({"format":"camawesome-input/0","originX":0,"originY":0,"width":1920,"height":1080}
+{"t":3000000,"e":"key","x":5,"y":5,"k":83,"m":5}
+{"t":1000000,"e":"key","x":5,"y":5,"k":27,"m":0}
+{"t":2000000,"e":"key","x":5,"y":5,"k":65,"m":0}
+{"t":2500000,"e":"key","x":5,"y":5,"k":65,"m":4}
+{"t":4000000,"e":"key","x":5,"y":5,"k":37,"m":8}
+{"t":4500000,"e":"down","x":5,"y":5,"b":1}
+{"t":5000000,"e":"key","x":5,"y":5,"k":255,"m":1}
+)";
+    const auto keys = parseKeyPresses(log);
+    REQUIRE(keys.size() == 3); // "a" and Shift+A are typing; 255 has no name
+    CHECK(keys[0].t == 1'000'000);
+    CHECK(keys[0].label == "Esc");
+    CHECK(keys[1].label == "Ctrl + Shift + S");
+    CHECK(keys[2].label == "Win + \xE2\x86\x90");
+    CHECK(keyLabel(0x70 + 4, 0) == "F5");
+    CHECK(keyLabel(0x5A, kKeyAlt) == "Alt + Z");
+    CHECK(keyLabel(0x5A, kKeyShift).empty());
+    CHECK_THROWS(parseKeyPresses("{\"format\":\"other\"}\n"));
+    // The cursor and clicks still read past the key lines.
+    CHECK(parseClicks(log).size() == 1);
 }
