@@ -2235,7 +2235,8 @@ ApplicationWindow {
                 Item {
                     objectName: "pasteboardPan"
                     anchors.fill: parent
-                    visible: !preview.canvasRect.contains(Qt.point(0, 0)) || !preview.canvasRect.contains(Qt.point(width - 1, height - 1))
+                    readonly property rect f: preview.canvasRect
+                    visible: f.x > 0.5 || f.y > 0.5 || f.x + f.width < width - 0.5 || f.y + f.height < height - 0.5
                     DragHandler {
                         id: pasteboardDrag
                         target: null
@@ -2244,7 +2245,9 @@ ApplicationWindow {
                         // Only a drag that starts off the frame moves the view; on the frame, the editors have it.
                         onActiveChanged: if (active) {
                             last = centroid.position
-                            onFrame = preview.canvasRect.contains(centroid.pressPosition)
+                            const f = preview.canvasRect
+                            const p = centroid.pressPosition
+                            onFrame = p.x >= f.x && p.y >= f.y && p.x < f.x + f.width && p.y < f.y + f.height
                         }
                         onCentroidChanged: if (active && !onFrame) {
                             preview.panBy(centroid.position.x - last.x, centroid.position.y - last.y)
