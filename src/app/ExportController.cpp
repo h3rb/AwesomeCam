@@ -83,11 +83,11 @@ std::vector<render::ExportClip> ExportController::clipsOf(const core::Project& p
             // A hidden track keeps its place in the length but draws nothing; a muted one is silent.
             e.video = track.kind == "video" && m->video && !track.hidden;
             // Projects saved before the probe looked for sound say audio: false; the exporter checks each file.
-            e.audio = !track.muted;
+            e.audio = !track.muted && !c.freeze; // a freeze frame is silent
             e.startNs = c.start * kNsPerUs;
             e.inNs = c.in * kNsPerUs;
             e.durationNs = c.duration * kNsPerUs;
-            e.speed = c.speed;
+            e.speed = c.freeze ? 0.0 : c.speed; // one frame throughout
             e.volume = c.volume;
             e.duck = c.duck;
             e.fadeInNs = c.fadeIn * kNsPerUs;
