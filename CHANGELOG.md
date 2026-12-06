@@ -6,6 +6,21 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Added
 
+- Caption style: small, medium or large text, at the top or bottom, on a dark box or over a shadow, white or yellow (Captions… → Caption style).
+- A clip's picture can be rounded or a circle: put a webcam on a second track and set it to Circle for a webcam bubble.
+- Title cards and lower thirds (a name and a line under it), from the Annotate menu.
+- Duck: a sound clip marked Duck turns down by itself while other sound is heard, for music under a voice-over.
+- Crop a video clip's edges; what is left stays where it was.
+- Cursor highlight: a soft yellow disc behind the recorded pointer.
+- Separate audio: move a video clip's sound onto its own audio track.
+- Export only part of the timeline: mark it with I and O, then tick Part in the Export dialog.
+- Cut pauses: find the silences in a clip's speech and cut them out of the whole timeline in one step.
+- Clip speed, from 25% to 1600%.
+- Timeline markers (Ctrl+M, Ctrl+Left and Ctrl+Right), and copy them as YouTube chapters.
+- Ripple delete (Shift+Delete): delete a clip and close the gap it leaves.
+- Pictures (PNG, JPEG, BMP, WebP, TIFF) on the timeline, 5 s long to start with.
+- Hide, mute and rename tracks.
+- Duplicate, copy and paste clips.
 - Export an animated GIF (no sound; small, medium or large, 10 to 20 fps), and save the frame at the playhead as a PNG or JPEG.
 - An app icon for the program, its window, the portable launcher and the installer.
 - The window opens where it was last time, maximized or not.
@@ -61,9 +76,14 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Changed
 
+- Callouts, step numbers, highlights, arrows and plugin clips fade out over their last 0.3 s instead of vanishing.
 - Data lives in `%APPDATA%\CamAwesome` instead of `%APPDATA%\Entergalactic LC\CamAwesome`; settings, autosaves, plugins and speech models move over on the first start.
 - Callouts and annotations added at a paused playhead show right away.
 - The window title marks unsaved changes in a project that was never saved ("Untitled *").
 - The Windows package no longer carries DLLs the app doesn't use (FFmpeg's avdevice and avfilter, Direct3D shader compilers, software OpenGL); it is about 77 MB smaller.
 - The export mix is limited instead of clipped when it gets too loud.
 - Recordings carry a keyframe every second instead of every two, so the editor can show any frame of them quickly.
+
+### Fixed
+
+- Footage that is not 16:9 (region and window recordings, phone videos, 4:3 webcams, photos) keeps its shape instead of being stretched, and its recorded cursor stays on it.
