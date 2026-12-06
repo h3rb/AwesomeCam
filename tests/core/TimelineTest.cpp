@@ -953,3 +953,38 @@ TEST_CASE("closing a track's gaps moves its clips up against each other, and not
     bus.undo();
     CHECK(p.tracks[0].clips[3].start == 9'500'000);
 }
+
+TEST_CASE("a track can be moved to the front or back and deleted with its clips, undoably", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "a.mkv"}, {"duration", 10.0}})["id"].get<std::string>();
+    const auto a = bus.execute("track.add", {{"name", "A"}})["id"].get<std::string>();
+    const auto b = bus.execute("track.add", {{"name", "B"}})["id"].get<std::string>();
+    const auto c = bus.execute("track.add", {{"name", "C"}})["id"].get<std::string>();
+    bus.execute("clip.add", {{"track", b}, {"media", m}, {"start", 0.0}});
+
+    bus.execute("track.move", {{"track", a}, {"by", 1}});
+    CHECK(bus.undoLabel() == "Move track");
+    CHECK(p.tracks[0].id == b);
+    CHECK(p.tracks[1].id == a);
+    bus.execute("track.move", {{"track", c}, {"to", 0}});
+    CHECK(p.tracks[0].id == c);
+    CHECK(p.tracks[2].id == a);
+    CHECK(failure(bus, "track.move", {{"track", c}, {"by", -1}}).find("already there") != std::string::npos);
+    CHECK(failure(bus, "track.move", {{"track", c}}).find("either") != std::string::npos);
+    bus.undo();
+    CHECK(p.tracks[2].id == c);
+
+    const Json r = bus.execute("track.delete", {{"track", b}});
+    CHECK(r["clipsDeleted"] == 1);
+    CHECK(bus.undoLabel() == "Delete track");
+    REQUIRE(p.tracks.size() == 2);
+    CHECK(p.tracks[0].id == a);
+    bus.undo();
+    REQUIRE(p.tracks.size() == 3);
+    CHECK(p.tracks[0].id == b);
+    CHECK(p.tracks[0].clips.size() == 1);
+    CHECK(failure(bus, "track.delete", {{"track", "t99"}}).find("no track") != std::string::npos);
+}
