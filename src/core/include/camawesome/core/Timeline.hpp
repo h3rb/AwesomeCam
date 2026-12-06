@@ -44,6 +44,8 @@ struct Clip {
     Micros fadeOut = 0;
     // Noise removal: 0 off, up to 1 (strongest). Saved only when on.
     double denoise = 0;
+    // Voice clarity (rumble out, mud down, presence up): 0 off, up to 1. Saved only when on.
+    double clarity = 0;
     // Media clips: how fast the media plays, 2 being twice as fast (and half as long on the timeline).
     // Saved only when not 1.
     double speed = 1.0;
