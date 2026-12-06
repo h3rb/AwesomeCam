@@ -467,7 +467,8 @@ void addTimelineCommands(CommandBus& bus, Project& p)
              schema(R"({"type":"object","properties":{"track":{"type":"string"}},"required":["track"],"additionalProperties":false})")},
             [&p](const Json& a) {
                 CommandResult r = changing(p, [&] {
-                    const Track& t = trackById(p, a["track"].get<std::string>());
+                    const std::string id = a["track"].get<std::string>();
+                    const Track& t = trackById(p, id);
                     const auto it = std::find_if(p.tracks.begin(), p.tracks.end(), [&](const Track& x) { return &x == &t; });
                     const std::size_t clips = it->clips.size();
                     p.tracks.erase(it);
@@ -482,7 +483,8 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                         "by":{"enum":[-1,1]}},"required":["track"],"additionalProperties":false})")},
             [&p](const Json& a) {
                 CommandResult r = changing(p, [&] {
-                    const Track& t = trackById(p, a["track"].get<std::string>());
+                    const std::string id = a["track"].get<std::string>();
+                    const Track& t = trackById(p, id);
                     const auto from = static_cast<std::size_t>(&t - p.tracks.data());
                     if (a.contains("to") == a.contains("by")) refuse("give either to or by");
                     std::int64_t to = a.contains("to") ? a["to"].get<std::int64_t>() : static_cast<std::int64_t>(from) + a["by"].get<int>();
