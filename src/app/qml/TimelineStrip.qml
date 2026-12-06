@@ -212,14 +212,19 @@ Rectangle {
                     MouseArea {
                         anchors.fill: parent
                         hoverEnabled: true
-                        onDoubleClicked: {
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.RightButton) trackMenu.openFor(row.modelData, trackName)
+                        }
+                        onDoubleClicked: mouse => {
+                            if (mouse.button !== Qt.LeftButton) return
                             nameField.text = row.modelData.name
                             nameField.visible = true
                             nameField.forceActiveFocus()
                             nameField.selectAll()
                         }
                         ToolTip.visible: containsMouse
-                        ToolTip.text: qsTr("Double-click to rename")
+                        ToolTip.text: qsTr("Double-click to rename; right-click for more")
                     }
                 }
                 TextField {
@@ -621,6 +626,22 @@ Rectangle {
                                       .arg(strip.timeLabel(marker.modelData.at, 0.1))
                 }
             }
+        }
+    }
+
+    // Right-click a track's name.
+    Menu {
+        id: trackMenu
+        objectName: "trackMenu"
+        property var target: null
+        function openFor(t, item) {
+            target = t
+            popup(item, 0, item.height)
+        }
+        MenuItem {
+            text: qsTr("Close gaps")
+            objectName: "closeGaps"
+            onTriggered: strip.runLater("track.close-gaps", { track: trackMenu.target.id })
         }
     }
 

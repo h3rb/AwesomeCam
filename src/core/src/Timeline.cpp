@@ -436,6 +436,33 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 return r;
             });
 
+    bus.add({"track.close-gaps", "Close the gaps between a track's clips: each clip moves earlier to start where the one "
+                                 "before it ends. The first clip stays where it is; other tracks do not move",
+             schema(R"({"type":"object","properties":{"track":{"type":"string"}},"required":["track"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                CommandResult r = changing(p, [&] {
+                    Track& t = trackById(p, a["track"].get<std::string>());
+                    std::vector<Clip*> order;
+                    for (Clip& c : t.clips) order.push_back(&c);
+                    std::stable_sort(order.begin(), order.end(), [](const Clip* x, const Clip* y) { return x->start < y->start; });
+                    int moved = 0;
+                    Micros before = 0; // where the track ended, so the time closed is how much earlier it ends now
+                    for (const Clip* c : order) before = std::max(before, c->end());
+                    Micros end = order.empty() ? 0 : order.front()->start;
+                    for (Clip* c : order) {
+                        if (c->start > end) {
+                            c->start = end;
+                            ++moved;
+                        }
+                        end = std::max(end, c->end());
+                    }
+                    if (moved == 0) refuse("this track has no gaps between its clips");
+                    return Json{{"moved", moved}, {"closed", toSeconds(before - end)}};
+                });
+                r.label = "Close gaps";
+                return r;
+            });
+
     bus.add({"clip.add", "Add clip",
              schema(R"({"type":"object","properties":{"track":{"type":"string"},"media":{"type":"string"},
                         "start":{"type":"number","minimum":0},"in":{"type":"number","minimum":0,"default":0},
