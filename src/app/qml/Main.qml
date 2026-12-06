@@ -233,6 +233,8 @@ ApplicationWindow {
             Label { text: qsTr("Shape"); visible: !exportOptions.wav }
             // Landscape as edited, or vertical and square for phones and feeds.
             ComboBox {
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("The shape and size of the video. The project frame is what you see in the preview; the others crop the picture to fill the frame, show all of it with bars, or follow the recorded cursor")
                 id: exportShape
                 objectName: "exportShape"
                 visible: !exportOptions.wav
@@ -263,6 +265,8 @@ ApplicationWindow {
 
             Label { text: qsTr("GIF size"); visible: exportOptions.gif }
             ComboBox {
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("How wide the GIF is (the longer side, for a tall one). Smaller loads faster in chats and docs")
                 id: gifWidth
                 objectName: "gifWidth"
                 visible: exportOptions.gif
@@ -273,6 +277,8 @@ ApplicationWindow {
             }
             Label { text: qsTr("GIF frame rate"); visible: exportOptions.gif }
             ComboBox {
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Frames per second in the GIF. Fewer makes a smaller file; motion looks less smooth")
                 id: gifFps
                 objectName: "gifFps"
                 visible: exportOptions.gif
@@ -308,6 +314,8 @@ ApplicationWindow {
             }
             Label { text: qsTr("Quality"); visible: !exportOptions.gif && !exportOptions.wav }
             ComboBox {
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("How many bits the video gets: smaller file, standard, high, or picked so the file fits under a size")
                 id: exportQuality
                 objectName: "exportQuality"
                 visible: !exportOptions.gif && !exportOptions.wav
@@ -351,6 +359,8 @@ ApplicationWindow {
 
             Label { text: qsTr("Captions"); visible: !exportOptions.wav }
             ComboBox {
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Captions drawn into the picture, saved beside it as an .srt file that players and sites can turn on and off, both, or neither")
                 id: exportCaptions
                 objectName: "exportCaptions"
                 visible: !exportOptions.wav
@@ -780,8 +790,8 @@ ApplicationWindow {
                     color: "#fecaca"
                     text: qsTr("CamAwesome crashed last time. A crash report was saved on this computer; nothing was sent. Attach it to a bug report to help fix it.")
                 }
-                Button { text: qsTr("Show report"); onClicked: crashReports.openFolder() }
-                Button { text: qsTr("Dismiss"); onClicked: crashReports.dismiss() }
+                Button { icon.source: Ui.icon("about"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; display: AbstractButton.TextBesideIcon; ToolTip.visible: hovered; ToolTip.text: qsTr("Open the folder with the crash report CamAwesome saved. Nothing is sent anywhere"); text: qsTr("Show report"); onClicked: crashReports.openFolder() }
+                Button { icon.source: Ui.icon("close"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; display: AbstractButton.TextBesideIcon; ToolTip.visible: hovered; ToolTip.text: qsTr("Hide this notice; the report stays in its folder"); text: qsTr("Dismiss"); onClicked: crashReports.dismiss() }
             }
         }
         // Unsaved changes from a run that crashed or was killed: offered once, newest first.
@@ -806,13 +816,18 @@ ApplicationWindow {
                                 .arg(recoveryBanner.item.file !== "" ? recoveryBanner.item.file.split("/").pop() : qsTr("an unsaved project"))
                 }
                 Button {
+                    icon.source: Ui.icon("check")
+                    icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                    display: AbstractButton.TextBesideIcon
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Bring back the unsaved work from before the app stopped, with its undo history")
                     text: qsTr("Recover")
                     onClicked: {
                         timeline.selectedClip = ""
                         if (project.recover(recoveryBanner.item.path)) tabs.currentIndex = 1
                     }
                 }
-                Button { text: qsTr("Discard"); onClicked: project.discardRecovery(recoveryBanner.item.path) }
+                Button { icon.source: Ui.icon("delete"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; display: AbstractButton.TextBesideIcon; ToolTip.visible: hovered; ToolTip.text: qsTr("Throw the unsaved work away and start fresh. This cannot be undone"); text: qsTr("Discard"); onClicked: project.discardRecovery(recoveryBanner.item.path) }
             }
         }
         // Media files that are not where the project says: locate one, and others in the same folder follow.
@@ -838,6 +853,11 @@ ApplicationWindow {
                           : qsTr("Can't find %1 and %n other media file(s)", "", project.missingMedia.length - 1).arg(missingBanner.item.name)
                 }
                 Button {
+                    icon.source: Ui.icon("locate")
+                    icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                    display: AbstractButton.TextBesideIcon
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Find where this file went; any other missing files in the same new folder are found with it")
                     text: qsTr("Locate %1…").arg(missingBanner.item !== null ? missingBanner.item.name : "")
                     onClicked: relinkDialog.open()
                 }
@@ -856,10 +876,13 @@ ApplicationWindow {
                 id: tabs
                 Layout.fillWidth: true
                 currentIndex: window.initialFiles.length > 0 ? 1 : 0
-                TabButton { text: qsTr("Record") }
-                TabButton { text: qsTr("Preview") }
+                TabButton { text: qsTr("Record"); icon.source: Ui.icon("record"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; ToolTip.visible: hovered; ToolTip.text: qsTr("Record the screen, microphones, computer sound and webcam") }
+                TabButton { text: qsTr("Preview"); icon.source: Ui.icon("preview"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; ToolTip.visible: hovered; ToolTip.text: qsTr("Edit on the timeline, see the result and export it") }
             }
             ToolButton {
+                icon.source: Ui.icon("shortcuts")
+                icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                display: Ui.display
                 objectName: "shortcutsButton"
                 text: qsTr("Shortcuts")
                 onClicked: shortcutsDialog.open()
@@ -867,6 +890,49 @@ ApplicationWindow {
                 ToolTip.text: qsTr("Keyboard shortcuts (F1)")
             }
             ToolButton {
+                icon.source: Ui.icon("settings")
+                icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                display: Ui.display
+                objectName: "preferencesButton"
+                text: qsTr("Preferences")
+                onClicked: preferencesDialog.open()
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("How CamAwesome looks: buttons with an icon and a label, or the icon alone")
+                Dialog {
+                    id: preferencesDialog
+                    objectName: "preferencesDialog"
+                    parent: Overlay.overlay
+                    anchors.centerIn: parent
+                    title: qsTr("Preferences")
+                    modal: true
+                    Overlay.modal: Rectangle { color: "#99000000" }
+                    standardButtons: Dialog.Close
+                    ColumnLayout {
+                        spacing: 6
+                        Label { text: qsTr("Buttons"); font.bold: true }
+                        RadioButton {
+                            objectName: "iconsAndLabels"
+                            text: qsTr("Icon and label")
+                            checked: !Ui.iconsOnly
+                            onToggled: if (checked) Ui.setIconsOnly(false)
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Each button shows its icon and what it does: easiest to learn")
+                        }
+                        RadioButton {
+                            objectName: "iconsOnly"
+                            text: qsTr("Icon only")
+                            checked: Ui.iconsOnly
+                            onToggled: if (checked) Ui.setIconsOnly(true)
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Buttons show just their icon, so the toolbar fits in one row; hover over one to see what it does. Buttons that show a state, such as Agents: on, keep their label")
+                        }
+                    }
+                }
+            }
+            ToolButton {
+                icon.source: Ui.icon("about")
+                icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                display: Ui.display
                 objectName: "aboutButton"
                 text: qsTr("About")
                 onClicked: aboutDialog.open()
@@ -926,11 +992,21 @@ ApplicationWindow {
                         opacity: 0.7
                     }
                     Button {
+                        icon.source: Ui.icon("add-media")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: AbstractButton.TextBesideIcon
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Put this file on the timeline again, at the playhead")
                         text: qsTr("Add at playhead")
                         enabled: !modelData.missing
                         onClicked: project.placeMedia(modelData.id, preview.position)
                     }
                     Button {
+                        icon.source: Ui.icon("remove")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: AbstractButton.TextBesideIcon
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Take this unused file out of the project. The file itself stays on disk")
                         text: qsTr("Remove")
                         enabled: modelData.uses === 0
                         onClicked: project.run("media.remove", { media: modelData.id })
@@ -938,6 +1014,11 @@ ApplicationWindow {
                 }
             }
             Button {
+                icon.source: Ui.icon("delete")
+                icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                display: AbstractButton.TextBesideIcon
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Take every file no clip uses out of the project. The files stay on disk")
                 text: qsTr("Remove unused")
                 enabled: project.mediaFiles.some(f => f.uses === 0)
                 onClicked: project.removeUnusedMedia()
@@ -968,18 +1049,26 @@ ApplicationWindow {
                 Flow {
                     width: parent.width
                     spacing: 4
-                    ToolButton { text: qsTr("New"); onClicked: window.askNew() }
-                    ToolButton { text: qsTr("Open…"); onClicked: window.askOpen() }
-                    ToolButton { text: qsTr("Save"); onClicked: window.saveProject() }
-                    ToolButton { text: qsTr("Save as…"); onClicked: saveDialog.open() }
+                    ToolButton { icon.source: Ui.icon("new"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; display: Ui.display; ToolTip.visible: hovered; ToolTip.text: qsTr("Start a new, empty project (Ctrl+N). If this one has unsaved changes, you are asked first"); text: qsTr("New"); onClicked: window.askNew() }
+                    ToolButton { icon.source: Ui.icon("open"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; display: Ui.display; ToolTip.visible: hovered; ToolTip.text: qsTr("Open a saved .camawesome project (Ctrl+O). If this one has unsaved changes, you are asked first"); text: qsTr("Open…"); onClicked: window.askOpen() }
+                    ToolButton { icon.source: Ui.icon("save"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; display: Ui.display; ToolTip.visible: hovered; ToolTip.text: qsTr("Save the project (Ctrl+S). The media stays where it is; the project remembers where"); text: qsTr("Save"); onClicked: window.saveProject() }
+                    ToolButton { icon.source: Ui.icon("save-as"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; display: Ui.display; ToolTip.visible: hovered; ToolTip.text: qsTr("Save the project under another name or in another folder (Ctrl+Shift+S)"); text: qsTr("Save as…"); onClicked: saveDialog.open() }
                     ToolSeparator {}
-                    ToolButton { text: qsTr("Add media…"); onClicked: addDialog.open() }
+                    ToolButton { icon.source: Ui.icon("add-media"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; display: Ui.display; ToolTip.visible: hovered; ToolTip.text: qsTr("Bring in video, sound and picture files, each on a track of its own (Ctrl+I). You can also drop files on the picture"); text: qsTr("Add media…"); onClicked: addDialog.open() }
                     ToolButton {
+                        icon.source: Ui.icon("media")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: AbstractButton.TextBesideIcon
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Every file in the project: how many clips use it and whether it is missing. Put one on the timeline again or remove unused ones")
                         text: qsTr("Media (%1)…").arg(project.mediaFiles.length)
                         enabled: project.mediaFiles.length > 0
                         onClicked: mediaDialog.open()
                     }
                     ToolButton {
+                        icon.source: Ui.icon("split")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
                         text: qsTr("Split")
                         enabled: project.duration > 0
                         onClicked: window.splitClips()
@@ -988,6 +1077,9 @@ ApplicationWindow {
                                                                    : qsTr("Split the clips under the playhead (S)")
                     }
                     ToolButton {
+                        icon.source: Ui.icon("delete")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
                         text: qsTr("Delete")
                         enabled: timeline.selectedClip !== ""
                         onClicked: window.deleteSelected()
@@ -995,6 +1087,9 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Delete the selected clip (Delete). Shift+Delete also closes the gap it leaves")
                     }
                     ToolButton {
+                        icon.source: Ui.icon("cut")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
                         objectName: "cutRangeButton"
                         text: qsTr("Cut range")
                         visible: window.hasRange
@@ -1003,6 +1098,9 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Cut the part marked with I and O out of every track and close the gap (Ctrl+Shift+X)")
                     }
                     ToolButton {
+                        icon.source: Ui.icon("insert-time")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
                         objectName: "insertTimeButton"
                         text: qsTr("Insert time…")
                         enabled: project.duration > 0 && preview.position < project.duration
@@ -1022,6 +1120,8 @@ ApplicationWindow {
                             RowLayout {
                                 Label { text: qsTr("Seconds to put in at %1").arg(window.timecode(preview.position)) }
                                 SpinBox {
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("How much time to put in, in seconds")
                                     id: insertSeconds
                                     objectName: "insertSeconds"
                                     // Tenths of a second.
@@ -1037,6 +1137,9 @@ ApplicationWindow {
                         }
                     }
                     ToolButton {
+                        icon.source: Ui.icon("caption")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
                         text: qsTr("Caption")
                         enabled: project.tracks.length > 0
                         onClicked: window.addCaption()
@@ -1045,6 +1148,9 @@ ApplicationWindow {
                     }
                     // No speech model yet: offer the base English one (the button below needs one).
                     ToolButton {
+                        icon.source: Ui.icon("download")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: AbstractButton.TextBesideIcon
                         objectName: "speechModelButton"
                         text: project.modelDownloading ? qsTr("Downloading speech model %1% (stop)").arg(project.modelProgress)
                                                        : qsTr("Get speech model (142 MB)")
@@ -1056,6 +1162,9 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Download whisper's base English model once, to transcribe speech on this computer")
                     }
                     ToolButton {
+                        icon.source: Ui.icon("transcribe")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: project.transcribing ? AbstractButton.TextBesideIcon : Ui.display
                         objectName: "transcribeButton"
                         text: project.transcribing ? qsTr("Transcribing %1% (stop)").arg(project.transcribeProgress) : qsTr("Transcribe")
                         visible: project.transcribeAvailable && project.speechModel !== ""
@@ -1066,6 +1175,11 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Turn the selected clip's speech into captions, on this computer")
                     }
                     ToolButton {
+                        icon.source: Ui.icon("captions")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Open or save .srt caption files, cut filler words out, and set how captions look")
                         text: qsTr("Captions…")
                         onClicked: captionsMenu.open()
                         Dialog {
@@ -1157,6 +1271,9 @@ ApplicationWindow {
                         }
                     }
                     ToolButton {
+                        icon.source: Ui.icon("callout")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
                         text: qsTr("Callout")
                         enabled: project.tracks.length > 0
                         onClicked: window.addCallout()
@@ -1164,6 +1281,9 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Add a callout at the playhead, 3 s long, on the Callouts track (C)")
                     }
                     ToolButton {
+                        icon.source: Ui.icon("annotate")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
                         id: annotateButton
                         text: qsTr("Annotate \u25BE")
                         enabled: project.tracks.length > 0
@@ -1184,6 +1304,9 @@ ApplicationWindow {
                     }
                     // The user's own plugins (plugins.install): add one at the playhead for 3 s, or add a plugin folder.
                     ToolButton {
+                        icon.source: Ui.icon("plugins")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
                         objectName: "pluginsButton"
                         text: qsTr("Plugins \u25BE")
                         enabled: project.tracks.length > 0
@@ -1221,6 +1344,9 @@ ApplicationWindow {
                         }
                     }
                     ToolButton {
+                        icon.source: Ui.icon("zoom")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
                         text: qsTr("Zoom")
                         enabled: project.tracks.length > 0
                         onClicked: window.addZoom()
@@ -1229,6 +1355,9 @@ ApplicationWindow {
                     }
                     ToolSeparator {}
                     ToolButton {
+                        icon.source: Ui.icon("undo")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
                         text: qsTr("Undo")
                         enabled: project.canUndo
                         onClicked: project.undo()
@@ -1236,6 +1365,9 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Undo %1 (Ctrl+Z)").arg(project.undoText)
                     }
                     ToolButton {
+                        icon.source: Ui.icon("redo")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
                         text: qsTr("Redo")
                         enabled: project.canRedo
                         onClicked: project.redo()
@@ -1243,6 +1375,9 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Redo %1 (Ctrl+Y)").arg(project.redoText)
                     }
                     ToolButton {
+                        icon.source: Ui.icon("guides")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
                         objectName: "guidesButton"
                         text: qsTr("Guides ▾")
                         font.bold: guides.thirds || guides.safe || guides.vertical || guides.square
@@ -1355,6 +1490,9 @@ ApplicationWindow {
                     }
                     ToolSeparator {}
                     ToolButton {
+                        icon.source: Ui.icon("export")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
                         text: qsTr("Export…")
                         visible: !exporter.exporting
                         enabled: project.duration > 0
@@ -1367,6 +1505,9 @@ ApplicationWindow {
                                       .arg(exportBlur.checked ? qsTr(", motion blur") : "")
                     }
                     ToolButton {
+                        icon.source: Ui.icon("save-frame")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
                         objectName: "saveFrame"
                         text: qsTr("Save frame…")
                         visible: !exporter.exporting
@@ -1376,6 +1517,9 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Save the picture at the playhead as a PNG or JPEG, 1920 x 1080, as the export draws it")
                     }
                     ToolButton {
+                        icon.source: Ui.icon("marker-frames")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
                         objectName: "saveMarkerFrames"
                         text: qsTr("Marker frames…")
                         visible: !exporter.exporting && project.markers.length > 0
@@ -1390,6 +1534,11 @@ ApplicationWindow {
                         value: exporter.progress
                     }
                     ToolButton {
+                        icon.source: Ui.icon("cancel")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: AbstractButton.TextBesideIcon
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Stop the export, and any shapes or chapters queued after it. The file keeps what was rendered so far")
                         visible: exporter.exporting
                         text: qsTr("Cancel export")
                         onClicked: exporter.cancel()
@@ -1417,6 +1566,9 @@ ApplicationWindow {
                     }
                     ToolSeparator {}
                     ToolButton {
+                        icon.source: Ui.icon("agents")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: AbstractButton.TextBesideIcon
                         text: agent.listening ? (agent.clients > 0 ? qsTr("Agents: %1 connected").arg(agent.clients) : qsTr("Agents: on"))
                                               : qsTr("Agents: off")
                         checkable: true
@@ -1534,8 +1686,11 @@ ApplicationWindow {
                         anchors.centerIn: parent
                         spacing: 0
                         ToolButton {
+                            icon.source: Ui.icon("zoom-out")
+                            icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                            display: AbstractButton.IconOnly
                             objectName: "viewZoomOut"
-                            text: "−"
+                            text: qsTr("Zoom out")
                             font.pixelSize: 16
                             enabled: preview.viewScale > 0.1001
                             onClicked: preview.zoomAt(1 / 1.25, preview.width / 2, preview.height / 2)
@@ -1552,8 +1707,11 @@ ApplicationWindow {
                             ToolTip.text: qsTr("How large the view is, 100% being the whole frame as large as fits. Click to fit the frame again. Ctrl+Shift+1")
                         }
                         ToolButton {
+                            icon.source: Ui.icon("zoom-in")
+                            icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                            display: AbstractButton.IconOnly
                             objectName: "viewZoomIn"
-                            text: "+"
+                            text: qsTr("Zoom in")
                             font.pixelSize: 16
                             enabled: preview.viewScale < 7.999
                             onClicked: preview.zoomAt(1.25, preview.width / 2, preview.height / 2)
@@ -1926,12 +2084,17 @@ ApplicationWindow {
                         Layout.topMargin: 6
                         spacing: 12
                         Button {
+                            icon.source: Ui.icon("record")
+                            icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                            display: AbstractButton.TextBesideIcon
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Go to the Record tab to record the screen, microphones, computer sound and webcam")
                             text: qsTr("Record…")
                             highlighted: true
                             onClicked: tabs.currentIndex = 0
                         }
-                        Button { text: qsTr("Add media…"); onClicked: addDialog.open() }
-                        Button { text: qsTr("Open project…"); onClicked: window.askOpen() }
+                        Button { text: qsTr("Add media…"); icon.source: Ui.icon("add-media"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; onClicked: addDialog.open(); ToolTip.visible: hovered; ToolTip.text: qsTr("Bring in video, sound and picture files, each on a track of its own (Ctrl+I)") }
+                        Button { icon.source: Ui.icon("open"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; display: AbstractButton.TextBesideIcon; ToolTip.visible: hovered; ToolTip.text: qsTr("Open a saved .camawesome project"); text: qsTr("Open project…"); onClicked: window.askOpen() }
                     }
                     Label {
                         Layout.alignment: Qt.AlignHCenter
@@ -2056,6 +2219,9 @@ ApplicationWindow {
                     }
                     ToolSeparator {}
                     ToolButton {
+                        icon.source: Ui.icon("auto-zoom")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
                         objectName: "autoZoomButton"
                         text: qsTr("Auto zoom")
                         visible: window.selectedClicks !== null
@@ -2064,6 +2230,9 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Zoom in where this recording was clicked (one undo step)")
                     }
                     ToolButton {
+                        icon.source: Ui.icon("key-callouts")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
                         objectName: "keyCalloutsButton"
                         text: qsTr("Key callouts")
                         visible: window.selectedCursor !== null
@@ -2104,6 +2273,8 @@ ApplicationWindow {
                         spacing: 4
                         Label { text: qsTr("Scale") }
                         SpinBox {
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("How far the zoom goes in: 2x shows half the width of the picture")
                             id: zoomScale
                             objectName: "zoomScaleBox"
                             // Hundredths: 1.1x to 8x.
@@ -2120,6 +2291,9 @@ ApplicationWindow {
                     }
                     // Edit by transcript: take the selected caption's words out of the video, closing the gap.
                     ToolButton {
+                        icon.source: Ui.icon("cut")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
                         objectName: "cutCaptionButton"
                         visible: window.selectedCaption !== null
                         text: qsTr("Cut out")
@@ -2175,6 +2349,9 @@ ApplicationWindow {
                         }
                     }
                     ToolButton {
+                        icon.source: Ui.icon("cut-word")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
                         objectName: "cutWordsButton"
                         visible: captionWords.visible
                         enabled: window.wordFrom >= 0
@@ -2197,6 +2374,8 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Remove the picked words' time from every track and close the gap (one undo step)")
                     }
                     TextField {
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("The caption's words. Enter keeps them (one undo step)")
                         id: captionText
                         objectName: "captionText"
                         visible: window.selectedCaption !== null
@@ -2212,6 +2391,8 @@ ApplicationWindow {
                     }
                     // The selected step number's label: usually a number, a letter works too. One undo step per edit.
                     TextField {
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("The step's label: usually a number, a letter works too")
                         id: stepText
                         objectName: "stepText"
                         visible: window.selectedAnnotation !== null && window.selectedAnnotation.plugin === "step"
@@ -2227,6 +2408,8 @@ ApplicationWindow {
                         }
                     }
                     TextField {
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("The words in the callout. Enter keeps them (one undo step)")
                         id: calloutText
                         visible: window.selectedCallout !== null
                         Layout.preferredWidth: 220
@@ -2242,6 +2425,8 @@ ApplicationWindow {
                     // A title card's or lower third's two lines. Each finished edit is one undo step. Typed letters
                     // go to the box, not to the single-key shortcuts (N, H, A...).
                     TextField {
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("The title's words, or the name on a lower third")
                         id: titleText
                         objectName: "titleText"
                         readonly property var title: window.selectedTitle
@@ -2255,6 +2440,8 @@ ApplicationWindow {
                                                project.run("annotation.set", { clip: title.id, params: { text: text } })
                     }
                     TextField {
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("The second line: a subtitle, or the person's role on a lower third")
                         id: titleSub
                         objectName: "titleSubtitle"
                         readonly property var title: window.selectedTitle
@@ -2300,15 +2487,21 @@ ApplicationWindow {
                         }
                         Label { text: qsTr("Motion") }
                         ToolButton {
-                            text: "\u25C0"
+                            icon.source: Ui.icon("key-prev")
+                            icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                            display: AbstractButton.IconOnly
+                            text: qsTr("Previous keyframe")
                             enabled: motionRow.keys.length > 0
                             onClicked: motionRow.seekKey(-1)
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Go to the keyframe before the playhead")
                         }
                         ToolButton {
+                            icon.source: Ui.icon("keyframe")
+                            icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                            display: Ui.display
                             objectName: "keyframeButton"
-                            text: motionRow.onKey >= 0 ? qsTr("\u25C6 Remove") : qsTr("\u25C7 Key")
+                            text: motionRow.onKey >= 0 ? qsTr("Remove key") : qsTr("Key")
                             enabled: motionRow.inside
                             onClicked: {
                                 if (motionRow.onKey >= 0)
@@ -2321,13 +2514,19 @@ ApplicationWindow {
                                                                : qsTr("Add a keyframe at the playhead with the picture as it is now")
                         }
                         ToolButton {
-                            text: "\u25B6"
+                            icon.source: Ui.icon("key-next")
+                            icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                            display: AbstractButton.IconOnly
+                            text: qsTr("Next keyframe")
                             enabled: motionRow.keys.length > 0
                             onClicked: motionRow.seekKey(1)
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Go to the keyframe after the playhead")
                         }
                         ToolButton {
+                            icon.source: Ui.icon("presets")
+                            icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                            display: Ui.display
                             objectName: "motionPresetButton"
                             text: qsTr("Presets \u25BE")
                             onClicked: motionPresetMenu.open()
@@ -2442,6 +2641,9 @@ ApplicationWindow {
                             ToolTip.text: qsTr("Make a green or blue backdrop see-through, so the tracks below show behind the person")
                         }
                         ToolButton {
+                            icon.source: Ui.icon("crop")
+                            icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                            display: AbstractButton.TextBesideIcon
                             objectName: "cropButton"
                             readonly property var crop: window.selectedVideo !== null && window.selectedVideo.crop !== undefined
                                                         ? window.selectedVideo.crop : null
@@ -2484,6 +2686,8 @@ ApplicationWindow {
                                                 Layout.preferredWidth: 60
                                             }
                                             SpinBox {
+                                                ToolTip.visible: hovered
+                                                ToolTip.text: qsTr("How much of this edge to cut away, in percent of the picture")
                                                 id: edgeBox
                                                 objectName: "crop_" + parent.index
                                                 from: 0
@@ -2498,6 +2702,9 @@ ApplicationWindow {
                             }
                         }
                         ToolButton {
+                            icon.source: Ui.icon("colour")
+                            icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                            display: AbstractButton.TextBesideIcon
                             objectName: "colorButton"
                             readonly property var adjust: window.selectedVideo !== null && window.selectedVideo.adjust !== undefined
                                                           ? window.selectedVideo.adjust : null
@@ -2541,6 +2748,8 @@ ApplicationWindow {
                                                 Layout.preferredWidth: 80
                                             }
                                             Slider {
+                                                ToolTip.visible: hovered
+                                                ToolTip.text: qsTr("-100 to 100; 0 is as recorded")
                                                 id: colorSlider
                                                 objectName: "color_" + parent.index
                                                 from: -100
@@ -2650,6 +2859,8 @@ ApplicationWindow {
                                                   : qsTr("How the clip goes out to what is below it (black on the first track), unless the next clip has a transition in")
                                 }
                                 SpinBox {
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("How long the transition takes, in seconds")
                                     id: transitionLength
                                     visible: transitionType.current !== "none"
                                     readonly property real current: window.selectedVideo !== null && window.selectedVideo[transitionRow.modelData.length] !== undefined
@@ -2692,6 +2903,9 @@ ApplicationWindow {
                         }
                         // Hold the picture at the playhead for 2 s: one clip.freeze step.
                         ToolButton {
+                            icon.source: Ui.icon("freeze")
+                            icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                            display: Ui.display
                             objectName: "freezeFrame"
                             readonly property var video: window.selectedVideo
                             visible: video !== null
@@ -2707,6 +2921,9 @@ ApplicationWindow {
                         visible: window.selectedSound !== null
                         spacing: 4
                         ToolButton {
+                            icon.source: Ui.icon("separate-audio")
+                            icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                            display: Ui.display
                             objectName: "separateAudio"
                             text: qsTr("Separate audio")
                             visible: window.selectedVideo !== null && window.selectedSound !== null && window.selectedSound.volume > 0
@@ -2735,6 +2952,9 @@ ApplicationWindow {
                         }
                         Label { text: Math.round(volumeSlider.value * 100) + "%"; Layout.preferredWidth: 38 }
                         ToolButton {
+                            icon.source: Ui.icon("normalize")
+                            icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                            display: Ui.display
                             objectName: "normalizeButton"
                             text: qsTr("Normalize")
                             onClicked: if (window.selectedSound !== null) project.run("clip.normalize", { clip: window.selectedSound.id })
@@ -2750,6 +2970,9 @@ ApplicationWindow {
                                 Label { text: fadeRow.modelData.label }
                                 SpinBox {
                                     id: fade
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: fadeRow.modelData.param === "fadeIn" ? qsTr("Seconds the sound takes to come up from silence at the clip's start")
+                                                                                       : qsTr("Seconds the sound takes to go down to silence at the clip's end")
                                     objectName: fadeRow.modelData.param + "Box"
                                     readonly property real current: window.selectedSound !== null ? window.selectedSound[fadeRow.modelData.param] : 0
                                     // Tenths of a second.
@@ -2814,6 +3037,9 @@ ApplicationWindow {
                         }
                         // Cut pauses: looks first (dryRun), then asks.
                         ToolButton {
+                            icon.source: Ui.icon("pauses")
+                            icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                            display: Ui.display
                             objectName: "cutPauses"
                             text: qsTr("Cut pauses…")
                             onClicked: {
@@ -2881,6 +3107,9 @@ ApplicationWindow {
                     spacing: 8
 
                     Button {
+                        icon.source: Ui.icon(preview.playing ? "pause" : "play")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
                         text: preview.playing ? qsTr("Pause") : qsTr("Play")
                         enabled: preview.duration > 0
                         onClicked: preview.playing ? preview.pause() : preview.play()
@@ -2888,6 +3117,9 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Play or pause (Space). Home and End jump to the start and the end.")
                     }
                     Button {
+                        icon.source: Ui.icon("loop")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: AbstractButton.TextBesideIcon // the ✓ says whether it is on
                         objectName: "loopButton"
                         // The style draws a checked button much like any other: say it.
                         text: window.looping ? qsTr("Loop ✓") : qsTr("Loop")
@@ -2899,7 +3131,10 @@ ApplicationWindow {
                                                       : qsTr("Play the whole timeline over and over; mark a part with I and O to loop just that (L)")
                     }
                     Button {
-                        text: preview.muted ? "🔇" : "🔊"
+                        icon.source: Ui.icon(preview.muted ? "sound-off" : "sound-on")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: AbstractButton.IconOnly
+                        text: preview.muted ? qsTr("Sound off") : qsTr("Sound on")
                         checkable: true
                         checked: preview.muted
                         onToggled: preview.muted = checked
@@ -2907,20 +3142,29 @@ ApplicationWindow {
                         ToolTip.text: preview.muted ? qsTr("Sound off (M)") : (preview.audioStatus !== "" ? qsTr("Sound on: %1 (M)").arg(preview.audioStatus) : qsTr("Sound on (M)"))
                     }
                     Button {
-                        text: "◀"
+                        icon.source: Ui.icon("frame-back")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: AbstractButton.IconOnly
+                        text: qsTr("Previous frame")
                         enabled: preview.duration > 0
                         onClicked: preview.stepFrames(-1)
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Previous frame (Left arrow)")
                     }
                     Button {
-                        text: "▶"
+                        icon.source: Ui.icon("frame-forward")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: AbstractButton.IconOnly
+                        text: qsTr("Next frame")
                         enabled: preview.duration > 0
                         onClicked: preview.stepFrames(1)
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Next frame (Right arrow)")
                     }
                     Button {
+                        icon.source: Ui.icon("snap")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: AbstractButton.TextBesideIcon // the ✓ says whether it is on
                         id: snapButton
                         objectName: "snapButton"
                         // The style draws a checked button much like any other: say it.
@@ -2936,6 +3180,8 @@ ApplicationWindow {
                                               : qsTr("Snapping is off: clips land where you let go. Click to turn it on")
                     }
                     Slider {
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Drag to move the playhead through the timeline")
                         id: scrubber
                         Layout.fillWidth: true
                         from: 0
