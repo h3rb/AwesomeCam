@@ -331,12 +331,19 @@ void ProjectController::addProjectCommands()
                  if (a.contains("margin")) o.margin = a["margin"].get<double>();
                  if (a.contains("threshold")) o.thresholdDb = a["threshold"].get<double>();
                  const core::Clip c = *clip;
-                 const auto found = core::findPauses(*peaks, Waveforms::kPeaksPerSecond, c.in, c.in + c.duration, o);
+                 // Found in the file, timed on the timeline: a clip at 200% shows a 1 s pause in 0.5 s, so the
+                 // lengths asked for are scaled to the file first.
+                 o.minPause *= c.speed;
+                 o.margin *= c.speed;
+                 const auto onTimeline = [&c](core::Micros source) {
+                     return c.start + static_cast<core::Micros>(std::llround(static_cast<double>(source - c.in) / c.speed));
+                 };
+                 const auto found = core::findPauses(*peaks, Waveforms::kPeaksPerSecond, c.in, c.sourceEnd(), o);
                  core::Json list = core::Json::array();
                  core::Micros total = 0;
                  for (const core::Pause& p : found) {
-                     list.push_back({{"from", seconds(c.start + p.from - c.in)}, {"to", seconds(c.start + p.to - c.in)}});
-                     total += p.to - p.from;
+                     list.push_back({{"from", seconds(onTimeline(p.from))}, {"to", seconds(onTimeline(p.to))}});
+                     total += onTimeline(p.to) - onTimeline(p.from);
                  }
                  core::CommandResult r;
                  r.value = {{"pauses", list}, {"count", found.size()}, {"seconds", seconds(total)}};
@@ -345,8 +352,8 @@ void ProjectController::addProjectCommands()
                  bus_.beginGroup("Cut pauses");
                  int cut = 0;
                  for (auto it = found.rbegin(); it != found.rend(); ++it) {
-                     const QVariant done = run(QStringLiteral("timeline.cut"), {{QStringLiteral("from"), seconds(c.start + it->from - c.in)},
-                                                                               {QStringLiteral("to"), seconds(c.start + it->to - c.in)}});
+                     const QVariant done = run(QStringLiteral("timeline.cut"), {{QStringLiteral("from"), seconds(onTimeline(it->from))},
+                                                                               {QStringLiteral("to"), seconds(onTimeline(it->to))}});
                      if (done.isValid()) ++cut;
                  }
                  bus_.endGroup();
