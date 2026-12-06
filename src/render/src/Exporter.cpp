@@ -77,6 +77,111 @@ std::shared_ptr<const media::DecodedFrame> frameAt(const ExportClip& clip, Video
     return s.current;
 }
 
+// Writes a little-endian integer of `bytes` bytes.
+void putLE(std::ofstream& f, std::uint32_t v, int bytes)
+{
+    for (int i = 0; i < bytes; ++i) f.put(static_cast<char>((v >> (8 * i)) & 0xff));
+}
+
+// The sound only: the timeline's mix, as the video export would hear it, written as a 16-bit PCM WAV file.
+// No GPU and no picture; a chunk of 1/fps seconds counts as one frame for progress.
+ExportResult exportWav(const std::vector<ExportClip>& clips, const ExportOptions& options, std::int64_t endNs,
+                       const std::function<void(const ExportProgress&)>& progress, const std::atomic<bool>* cancel)
+{
+    const auto wallStart = std::chrono::steady_clock::now();
+    std::vector<media::MixClip> mixClips;
+    std::vector<bool> ducked;
+    std::map<std::string, bool> hasSound;
+    for (const auto& c : clips) {
+        if (!c.audio || !c.plugin.empty() || c.durationNs <= 0) continue;
+        if (c.startNs + c.durationNs <= options.fromNs || c.startNs >= endNs) continue;
+        auto [it, fresh] = hasSound.try_emplace(c.path, false);
+        if (fresh) {
+            try {
+                it->second = media::AudioReader::open(c.path, kRate, kChannels)->streams() > 0;
+            } catch (const std::exception&) {
+                it->second = false;
+            }
+        }
+        if (!it->second) continue;
+        mixClips.push_back({c.path, c.startNs, c.inNs, c.durationNs, c.volume, c.fadeInNs, c.fadeOutNs, c.denoise, c.speed});
+        ducked.push_back(c.duck);
+    }
+    if (mixClips.empty()) throw std::runtime_error("nothing to hear: no clip in that range has sound");
+    media::AudioMixer mixer(std::move(mixClips), kRate, kChannels);
+    mixer.setDucked(ducked);
+    mixer.seek(options.fromNs);
+
+    const std::int64_t spanNs = endNs - options.fromNs;
+    const std::int64_t totalSamples = spanNs * kRate / 1'000'000'000;
+    const std::uint64_t dataBytes = static_cast<std::uint64_t>(totalSamples) * kChannels * 2;
+    if (dataBytes > 0xFFFF'FF00ull) throw std::runtime_error("too long for one WAV file (over 4 GB)");
+    const std::int64_t totalFrames = std::max<std::int64_t>(1, (spanNs * options.fps + 999'999'999) / 1'000'000'000);
+
+    std::ofstream f(std::filesystem::path(std::u8string(options.path.begin(), options.path.end())), std::ios::binary | std::ios::trunc);
+    if (!f) throw std::runtime_error("cannot write " + options.path);
+    // The header, with the sizes filled in again at the end (a cancelled export is shorter).
+    const auto header = [&](std::uint32_t bytes) {
+        f.seekp(0);
+        f.write("RIFF", 4);
+        putLE(f, 36 + bytes, 4);
+        f.write("WAVEfmt ", 8);
+        putLE(f, 16, 4);
+        putLE(f, 1, 2); // PCM
+        putLE(f, kChannels, 2);
+        putLE(f, kRate, 4);
+        putLE(f, kRate * kChannels * 2, 4);
+        putLE(f, kChannels * 2, 2);
+        putLE(f, 16, 2);
+        f.write("data", 4);
+        putLE(f, bytes, 4);
+    };
+    header(static_cast<std::uint32_t>(dataBytes));
+
+    ExportResult result;
+    result.path = options.path;
+    result.encoder = "wav";
+    result.backend = "CPU";
+    std::vector<float> mix;
+    std::vector<char> pcm;
+    std::int64_t written = 0;
+    std::int64_t samples = 0;
+    for (std::int64_t k = 0; k < totalFrames; ++k) {
+        if (cancel != nullptr && cancel->load()) {
+            result.cancelled = true;
+            break;
+        }
+        const std::int64_t s0 = std::min(totalSamples, k * kRate / options.fps);
+        const std::int64_t s1 = std::min(totalSamples, (k + 1) * kRate / options.fps);
+        const auto n = static_cast<std::size_t>(s1 - s0);
+        mix.resize(n * kChannels);
+        if (n > 0) mixer.mix(mix.data(), static_cast<int>(n));
+        pcm.resize(mix.size() * 2);
+        for (std::size_t i = 0; i < mix.size(); ++i) {
+            const auto v = static_cast<std::int16_t>(std::lround(std::clamp(mix[i], -1.0f, 1.0f) * 32767.0f));
+            pcm[2 * i] = static_cast<char>(v & 0xff);
+            pcm[2 * i + 1] = static_cast<char>((v >> 8) & 0xff);
+        }
+        f.write(pcm.data(), static_cast<std::streamsize>(pcm.size()));
+        samples = s1;
+        ++written;
+        if (progress) {
+            ExportProgress pr;
+            pr.frames = written;
+            pr.totalFrames = totalFrames;
+            pr.elapsedS = std::chrono::duration<double>(std::chrono::steady_clock::now() - wallStart).count();
+            progress(pr);
+        }
+    }
+    header(static_cast<std::uint32_t>(samples * kChannels * 2));
+    f.close();
+    if (!f) throw std::runtime_error("could not finish writing " + options.path);
+    result.frames = written;
+    result.durationS = static_cast<double>(samples) / kRate;
+    result.elapsedS = std::chrono::duration<double>(std::chrono::steady_clock::now() - wallStart).count();
+    return result;
+}
+
 } // namespace
 #endif
 
@@ -94,7 +199,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     if (options.width < 16 || options.height < 16 || options.fps < 1 || options.fps > 240) {
         throw std::runtime_error("bad export size or frame rate");
     }
-    // What the file's extension asks for: a video, an animated GIF, or one picture (the frame at fromNs).
+    // What the file's extension asks for: a video, an animated GIF, one picture (the frame at fromNs) or the sound only.
     std::string extension = std::filesystem::path(std::u8string(options.path.begin(), options.path.end())).extension().string();
     for (char& ch : extension) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     const bool gif = extension == ".gif";
@@ -106,6 +211,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     }
     const std::int64_t spanNs = endNs - options.fromNs;
     if (spanNs <= 0) throw std::runtime_error("nothing to export: the timeline is empty");
+    if (extension == ".wav") return exportWav(clips, options, endNs, progress, cancel);
     const std::int64_t totalFrames = still ? 1 : std::max<std::int64_t>(1, (spanNs * options.fps + 999'999'999) / 1'000'000'000);
     const int width = options.width & ~1;
     const int height = options.height & ~1;
