@@ -100,6 +100,7 @@ Json clipJson(const Clip& c)
     if (c.fadeIn != 0) j["fadeIn"] = toSeconds(c.fadeIn);
     if (c.fadeOut != 0) j["fadeOut"] = toSeconds(c.fadeOut);
     if (c.denoise != 0) j["denoise"] = c.denoise;
+    if (c.clarity != 0) j["clarity"] = c.clarity;
     if (c.speed != 1.0) j["speed"] = c.speed;
     if (c.freeze) j["freeze"] = true;
     return j;
@@ -348,6 +349,7 @@ Project Project::fromJson(const Json& j)
                 if (c.contains("fadeIn")) clip.fadeIn = toMicros(c.at("fadeIn"));
                 if (c.contains("fadeOut")) clip.fadeOut = toMicros(c.at("fadeOut"));
                 clip.denoise = std::clamp(c.value("denoise", 0.0), 0.0, 1.0);
+                clip.clarity = std::clamp(c.value("clarity", 0.0), 0.0, 1.0);
                 clip.speed = std::clamp(c.value("speed", 1.0), kMinSpeed, kMaxSpeed);
                 clip.freeze = clip.plugin.empty() && c.value("freeze", false);
                 place(t, std::move(clip));
@@ -1033,7 +1035,8 @@ void addTimelineCommands(CommandBus& bus, Project& p)
     bus.add({"clip.set-audio", "Change a clip's volume (1 as recorded, 0 silent, up to 4), its fade in and fade out (seconds) or its noise removal (0 off, up to 1)",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"volume":{"type":"number","minimum":0,"maximum":4},
                         "fadeIn":{"type":"number","minimum":0},"fadeOut":{"type":"number","minimum":0},
-                        "denoise":{"type":"number","minimum":0,"maximum":1},"duck":{"type":"boolean"}},
+                        "denoise":{"type":"number","minimum":0,"maximum":1},"duck":{"type":"boolean"},
+                        "clarity":{"type":"number","minimum":0,"maximum":1}},
                         "required":["clip"],"additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {
@@ -1044,6 +1047,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     if (fadeIn + fadeOut > c.duration) refuse("the fades are longer than the clip (" + std::to_string(toSeconds(c.duration)) + " s)");
                     if (a.contains("volume")) c.volume = a["volume"].get<double>();
                     if (a.contains("denoise")) c.denoise = a["denoise"].get<double>();
+                    if (a.contains("clarity")) c.clarity = a["clarity"].get<double>();
                     if (a.contains("duck")) c.duck = a["duck"].get<bool>();
                     c.fadeIn = fadeIn;
                     c.fadeOut = fadeOut;
@@ -1073,6 +1077,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     video.fadeIn = 0;
                     video.fadeOut = 0;
                     video.denoise = 0;
+                    video.clarity = 0;
                     Track* target = nullptr;
                     for (auto& t : p.tracks) {
                         if (t.kind != "audio") continue;

@@ -2030,6 +2030,23 @@ ApplicationWindow {
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Take steady background noise (fans, hum, hiss) out of the selected clip's sound, in the preview and in exports")
                         }
+                        // Voice clarity: an EQ for speech (rumble out, mud down, presence up).
+                        ComboBox {
+                            id: clarityBox
+                            objectName: "clarityBox"
+                            Layout.preferredWidth: 140
+                            textRole: "text"
+                            model: [
+                                { text: qsTr("Voice: as is"), value: 0 },
+                                { text: qsTr("Voice: clearer"), value: 0.5 },
+                                { text: qsTr("Voice: clearest"), value: 1 }
+                            ]
+                            readonly property real current: window.selectedSound !== null && window.selectedSound.clarity !== undefined ? window.selectedSound.clarity : 0
+                            currentIndex: current <= 0 ? 0 : current < 0.75 ? 1 : 2
+                            onActivated: index => window.setSound({ clarity: model[index].value })
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Make a voice easier to follow: rumble taken out, boominess turned down and the consonants brought forward")
+                        }
                         // Cut pauses: looks first (dryRun), then asks.
                         ToolButton {
                             objectName: "cutPauses"

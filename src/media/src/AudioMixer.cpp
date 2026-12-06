@@ -3,6 +3,7 @@
 #include "camawesome/media/AudioMixer.hpp"
 
 #include "camawesome/media/Denoiser.hpp"
+#include "camawesome/media/VoiceClarity.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -151,6 +152,7 @@ struct AudioMixer::Source {
     bool duck = false;      // turned down while the others are heard (setDucked)
     std::vector<float> noise; // the clip's noise profile, measured once
     std::unique_ptr<Denoiser> denoiser;
+    std::unique_ptr<VoiceClarity> clarity;
     // Speed other than 1: the file's frames read so far and not yet passed, from frame bufStart (counted
     // from the clip's in point).
     std::vector<float> buf;
@@ -222,11 +224,13 @@ void AudioMixer::open(Source& s)
         }
         if (!s.noise.empty()) s.denoiser = std::make_unique<Denoiser>(channels_, s.noise, s.clip.denoise);
     }
+    if (s.reader && s.clip.clarity > 0 && !s.clarity) s.clarity = std::make_unique<VoiceClarity>(rate_, channels_, s.clip.clarity);
 }
 
 void AudioMixer::seekSource(Source& s, std::int64_t a)
 {
     std::int64_t at = s.clip.inNs + (a - s.start) * 1'000'000'000 / rate_;
+    if (s.clarity) s.clarity->reset();
     if (s.clip.speed != 1.0) {
         const double p = static_cast<double>(a - s.start) * s.clip.speed;
         s.bufStart = static_cast<std::int64_t>(std::floor(p));
@@ -251,6 +255,7 @@ void AudioMixer::readSource(Source& s, float* out, int frames)
 {
     s.reader->read(out, frames);
     if (s.denoiser) s.denoiser->process(out, out, static_cast<std::size_t>(frames));
+    if (s.clarity) s.clarity->process(out, static_cast<std::size_t>(frames));
 }
 
 void AudioMixer::readFaster(Source& s, std::int64_t from, std::int64_t to)

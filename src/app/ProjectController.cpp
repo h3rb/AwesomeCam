@@ -755,6 +755,7 @@ QVariantList ProjectController::sounds() const
                                    {QStringLiteral("duck"), c.duck},
                                    {QStringLiteral("fadeOut"), seconds(c.fadeOut)},
                                    {QStringLiteral("denoise"), c.denoise},
+                                   {QStringLiteral("clarity"), c.clarity},
                                    {QStringLiteral("muted"), track.muted}});
         }
     }
@@ -941,6 +942,7 @@ QVariantList ProjectController::tracks() const
                                      {QStringLiteral("duck"), c.duck},
                                      {QStringLiteral("fadeOut"), seconds(c.fadeOut)},
                                      {QStringLiteral("denoise"), c.denoise},
+                                     {QStringLiteral("clarity"), c.clarity},
                                      {QStringLiteral("start"), seconds(c.start)},
                                      {QStringLiteral("duration"), seconds(c.duration)},
                                      {QStringLiteral("keyframes"), keyframeList(c)}});

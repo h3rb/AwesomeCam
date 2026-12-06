@@ -411,7 +411,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     std::vector<media::MixClip> mixClips;
     for (std::size_t i : audioClips) {
         const auto& c = clips[i];
-        mixClips.push_back({c.path, c.startNs, c.inNs, c.durationNs, c.volume, c.fadeInNs, c.fadeOutNs, c.denoise, c.speed});
+        mixClips.push_back({c.path, c.startNs, c.inNs, c.durationNs, c.volume, c.fadeInNs, c.fadeOutNs, c.clarity, c.denoise, c.speed});
     }
     if (audio != nullptr && options.loudness < 0) {
         std::vector<bool> duck;
