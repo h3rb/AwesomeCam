@@ -6,6 +6,31 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Added
 
+- Key callouts: the keyboard shortcuts pressed while recording (Ctrl, Alt or Windows with a key, F-keys, Esc; never typing) shown as key caps.
+- Voice clarity on any sound clip: rumble out, boominess down, consonants forward.
+- Media list (Media�): every file in the project, how many clips use it, add one at the playhead again, remove the unused ones.
+- Bring an export's sound to a loudness target (-14 LUFS for YouTube and the like).
+- Cut filler words ("um", "uh" and others you choose) found in the captions, in one step.
+- Sped-up and slowed-down sound keeps its pitch (it can still go up and down like a tape).
+- Plain MP4 exports carry the markers as chapters.
+- Loop playback of the marked part or the whole timeline (L).
+- Turn timeline snapping off and on.
+- Insert time at the playhead, and cut the marked range from every track (Ctrl+Shift+X).
+- Cursor spotlight: dim everything but a circle round the pointer.
+- Mirror a clip's picture or turn it upside down.
+- Brightness, contrast and saturation per clip.
+- Choose the codec (H.264 or HEVC) and quality of an export.
+- Remove a green screen behind a webcam.
+- Click sounds at a recording's mouse clicks.
+- Delete and reorder tracks.
+- Snap clip moves and trims to markers.
+- Normalize a clip's volume.
+- Export progress on the taskbar button.
+- Jump between edits and nudge clips from the keyboard.
+- A border round a clip's picture.
+- Freeze frames.
+- Close the gaps between a track's clips.
+- Export the sound only, as a WAV file.
 - Caption style: small, medium or large text, at the top or bottom, on a dark box or over a shadow, white or yellow (Captions… → Caption style).
 - A clip's picture can be rounded or a circle: put a webcam on a second track and set it to Circle for a webcam bubble.
 - Title cards and lower thirds (a name and a line under it), from the Annotate menu.
