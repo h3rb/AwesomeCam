@@ -47,16 +47,19 @@ void Waveforms::request(const QString& path, double durationS)
         workers_.emplace_back([this, path, total] {
             auto result = std::make_shared<std::vector<float>>();
             try {
-                auto reader = media::AudioReader::open(path.toStdString(), kRate, 1);
+                // Stereo, and the louder channel: a mono mix of a two-channel recording reads up to 3 dB
+                // louder than either channel, and Normalize must see the real peak.
+                constexpr std::size_t kChannels = 2;
+                auto reader = media::AudioReader::open(path.toStdString(), kRate, static_cast<int>(kChannels));
                 if (reader->streams() > 0) {
                     result->reserve(static_cast<std::size_t>(total));
-                    std::vector<float> chunk(static_cast<std::size_t>(kFramesPerPeak) * kPeaksPerSecond);
+                    std::vector<float> chunk(static_cast<std::size_t>(kFramesPerPeak) * kPeaksPerSecond * kChannels);
+                    const std::size_t perPeak = static_cast<std::size_t>(kFramesPerPeak) * kChannels;
                     while (static_cast<std::int64_t>(result->size()) < total && !stop_) {
-                        reader->read(chunk.data(), static_cast<int>(chunk.size()));
-                        for (std::size_t i = 0; i < chunk.size() && static_cast<std::int64_t>(result->size()) < total;
-                             i += kFramesPerPeak) {
+                        reader->read(chunk.data(), static_cast<int>(chunk.size() / kChannels));
+                        for (std::size_t i = 0; i < chunk.size() && static_cast<std::int64_t>(result->size()) < total; i += perPeak) {
                             float peak = 0;
-                            for (std::size_t k = i; k < i + kFramesPerPeak; ++k) peak = (std::max)(peak, std::fabs(chunk[k]));
+                            for (std::size_t k = i; k < i + perPeak; ++k) peak = (std::max)(peak, std::fabs(chunk[k]));
                             result->push_back((std::min)(peak, 1.0f));
                         }
                     }

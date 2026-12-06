@@ -1629,6 +1629,13 @@ ApplicationWindow {
                             ToolTip.text: qsTr("Volume of the selected clip in exports (100% is as recorded)")
                         }
                         Label { text: Math.round(volumeSlider.value * 100) + "%"; Layout.preferredWidth: 38 }
+                        ToolButton {
+                            objectName: "normalizeButton"
+                            text: qsTr("Normalize")
+                            onClicked: if (window.selectedSound !== null) project.run("clip.normalize", { clip: window.selectedSound.id })
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Set the volume so the loudest moment of this clip is just under full scale (-1 dB): quiet recordings come up, loud ones come down")
+                        }
                         Repeater {
                             model: [{ param: "fadeIn", label: qsTr("Fade in") }, { param: "fadeOut", label: qsTr("out") }]
                             delegate: RowLayout {

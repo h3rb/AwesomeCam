@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "camawesome/core/Pauses.hpp"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
 
 using namespace camawesome::core;
 
@@ -49,4 +52,17 @@ TEST_CASE("steady sound has no pauses to find", "[core][pauses]")
     const std::vector<float> flat(1000, 0.2f);
     CHECK(findPauses(flat, 100, 0, 10'000'000).empty());
     CHECK(pauseThreshold({}) == 0);
+}
+
+TEST_CASE("normalizing finds the loudest peak of a clip's part and the gain that brings it to the target", "[core][pauses]")
+{
+    std::vector<float> peaks(1000, 0.1f);
+    peaks[250] = 0.5f; // at 2.5 s
+    CHECK(loudestPeak(peaks, 100, 0, 10'000'000) == 0.5f);
+    CHECK(loudestPeak(peaks, 100, 3'000'000, 10'000'000) == 0.1f); // the part after it
+    CHECK(normalizeGain(0.5f) == Catch::Approx(std::pow(10.0, -1.0 / 20) / 0.5));
+    CHECK(normalizeGain(0.5f, 0.0) == Catch::Approx(2.0));
+    CHECK(normalizeGain(0.01f) == Catch::Approx(4.0)); // capped at the loudest volume a clip takes
+    CHECK(normalizeGain(0.0f) == 0);
+    CHECK(loudestPeak(peaks, 100, 5'000'000, 5'000'000) == 0);
 }
