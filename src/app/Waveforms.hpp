@@ -16,7 +16,7 @@
 namespace camawesome::app {
 
 // Loudness outlines of media files for the timeline strip. Each file's sound is decoded once, on a worker
-// thread, into peaks: the loudest sample of each 1/100 s, from 0 to 1. Until a file is ready, peaks() is
+// thread, into peaks: the loudest sample of either channel in each 1/100 s, from 0 to 1. Until a file is ready, peaks() is
 // empty; `ready` says when to ask again.
 class Waveforms : public QObject {
     Q_OBJECT

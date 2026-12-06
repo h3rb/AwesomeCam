@@ -76,4 +76,25 @@ inline std::vector<Pause> findPauses(const std::vector<float>& peaks, int perSec
     return out;
 }
 
+// The loudest peak in [from, to) of a file's outline (0 to 1), as findPauses reads it.
+inline float loudestPeak(const std::vector<float>& peaks, int perSecond, Micros from, Micros to)
+{
+    if (perSecond <= 0 || to <= from) return 0;
+    const auto index = [&](Micros t) {
+        return std::clamp<std::int64_t>(static_cast<std::int64_t>(std::floor(static_cast<double>(t) * perSecond / 1e6)), 0,
+                                        static_cast<std::int64_t>(peaks.size()));
+    };
+    float loudest = 0;
+    for (std::int64_t i = index(from), b = index(to); i < b; ++i) loudest = std::max(loudest, peaks[static_cast<std::size_t>(i)]);
+    return loudest;
+}
+
+// The volume that brings a clip's loudest peak to `targetDb` dBFS (normalize), up to `maxGain`; 0 when the
+// part is silent (nothing to bring up).
+inline double normalizeGain(float loudest, double targetDb = -1.0, double maxGain = 4.0)
+{
+    if (loudest < 1e-4f) return 0;
+    return std::min(maxGain, std::pow(10.0, targetDb / 20.0) / static_cast<double>(loudest));
+}
+
 } // namespace camawesome::core
