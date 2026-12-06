@@ -110,7 +110,7 @@ constexpr double kStillSeconds = 5.0;
 // clip.add's params, plus a length for a picture (its media is a day long).
 QVariantMap clipParams(const QString& path, QVariantMap params)
 {
-    if (media::isStillImage(path.toStdString())) params.insert(QStringLiteral("duration"), kStillSeconds);
+    if (media::isStillImage(path.toStdString()) || media::isAnimatedPicture(path.toStdString())) params.insert(QStringLiteral("duration"), kStillSeconds);
     return params;
 }
 

@@ -73,6 +73,8 @@ Each of these is added at the playhead for 3 seconds, on a track of its own, and
 
 A selected video clip has **Motion** settings: position, size, opacity and rotation. Set them at different points of the clip (**Key** adds a keyframe at the playhead) and the clip moves between them, smoothly, steadily or in jumps (**Ease**). You can also drag the picture on the preview. **Presets** has a slow zoom in or out and a pan left or right over the whole clip.
 
+Pictures (PNG, JPEG, WebP, BMP, TIFF and animated GIF) work the same way: add one with **Add media…** and it goes on a track of its own, above the video, in a corner. Its see-through parts stay see-through, so a logo shows without a box round it, and an animated GIF plays over and over for as long as its clip. Place, size, turn and animate it with Motion.
+
 ### Transitions
 
 A selected video clip has **In** and **Out** transitions: dissolve, fade through black, slide, push and zoom.
