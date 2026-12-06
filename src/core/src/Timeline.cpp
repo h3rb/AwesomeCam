@@ -463,6 +463,40 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 return r;
             });
 
+    bus.add({"track.delete", "Delete a track and every clip on it",
+             schema(R"({"type":"object","properties":{"track":{"type":"string"}},"required":["track"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                CommandResult r = changing(p, [&] {
+                    const Track& t = trackById(p, a["track"].get<std::string>());
+                    const auto it = std::find_if(p.tracks.begin(), p.tracks.end(), [&](const Track& x) { return &x == &t; });
+                    const std::size_t clips = it->clips.size();
+                    p.tracks.erase(it);
+                    return Json{{"clipsDeleted", clips}};
+                });
+                r.label = "Delete track";
+                return r;
+            });
+
+    bus.add({"track.move", "Move a track to index `to` (0 is drawn at the back), or one place `by` -1 (back) or 1 (front)",
+             schema(R"({"type":"object","properties":{"track":{"type":"string"},"to":{"type":"integer","minimum":0},
+                        "by":{"enum":[-1,1]}},"required":["track"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                CommandResult r = changing(p, [&] {
+                    const Track& t = trackById(p, a["track"].get<std::string>());
+                    const auto from = static_cast<std::size_t>(&t - p.tracks.data());
+                    if (a.contains("to") == a.contains("by")) refuse("give either to or by");
+                    std::int64_t to = a.contains("to") ? a["to"].get<std::int64_t>() : static_cast<std::int64_t>(from) + a["by"].get<int>();
+                    to = std::clamp<std::int64_t>(to, 0, static_cast<std::int64_t>(p.tracks.size()) - 1);
+                    if (static_cast<std::size_t>(to) == from) refuse("the track is already there");
+                    Track moving = std::move(p.tracks[from]);
+                    p.tracks.erase(p.tracks.begin() + static_cast<std::ptrdiff_t>(from));
+                    p.tracks.insert(p.tracks.begin() + static_cast<std::ptrdiff_t>(to), std::move(moving));
+                    return Json{{"id", p.tracks[static_cast<std::size_t>(to)].id}, {"index", to}};
+                });
+                r.label = "Move track";
+                return r;
+            });
+
     bus.add({"clip.add", "Add clip",
              schema(R"({"type":"object","properties":{"track":{"type":"string"},"media":{"type":"string"},
                         "start":{"type":"number","minimum":0},"in":{"type":"number","minimum":0,"default":0},
