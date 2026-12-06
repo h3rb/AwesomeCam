@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "camawesome/media/AudioMixer.hpp"
 #include "camawesome/media/Denoiser.hpp"
+#include "camawesome/media/VoiceClarity.hpp"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <numbers>
@@ -132,4 +135,26 @@ TEST_CASE("the mixer removes a clip's noise without moving its sound, also after
     double sum = 0;
     for (std::size_t i = 0; i < 9600; ++i) sum += static_cast<double>(hiss[i * 2]) * hiss[i * 2];
     CHECK(db(std::sqrt(sum / 9600) / rms(signal, 9600, 19200)) < -12.0);
+}
+
+TEST_CASE("voice clarity takes out rumble and lifts the presence range", "[media][clarity]")
+{
+    const auto gainAt = [](double hz, double amount) {
+        constexpr int rate = 48000;
+        std::vector<float> s(static_cast<std::size_t>(rate) * 2); // 1 s, stereo
+        for (std::size_t i = 0; i < s.size() / 2; ++i) {
+            const auto v = static_cast<float>(0.25 * std::sin(2 * std::numbers::pi * hz * static_cast<double>(i) / rate));
+            s[2 * i] = s[2 * i + 1] = v;
+        }
+        VoiceClarity eq(rate, 2, amount);
+        eq.process(s.data(), s.size() / 2);
+        float peak = 0; // over the second half, once the filters settle
+        for (std::size_t i = s.size() / 2; i < s.size(); ++i) peak = std::max(peak, std::fabs(s[i]));
+        return peak / 0.25f;
+    };
+    CHECK(gainAt(40, 1) < 0.25f);                                // rumble: down more than 12 dB
+    CHECK(gainAt(3000, 1) == Catch::Approx(1.778).margin(0.03)); // presence: +5 dB
+    CHECK(gainAt(250, 1) == Catch::Approx(0.75).margin(0.05));   // mud: about -3 dB (the high-pass adds a little)
+    CHECK(gainAt(1000, 0) == Catch::Approx(1.0).margin(0.01));   // amount 0: only the rumble filter
+    CHECK(gainAt(3000, 0) == Catch::Approx(1.0).margin(0.01));
 }

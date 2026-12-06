@@ -22,6 +22,7 @@ struct MixClip {
     double volume = 1.0;         // gain, times linear fades from silence at the start and to silence at the end
     std::int64_t fadeInNs = 0;
     std::int64_t fadeOutNs = 0;
+    double clarity = 0;          // voice clarity, 0 (off) to 1 (VoiceClarity)
     double denoise = 0;          // noise removal strength, 0 (off) to 1 (Denoiser)
     double speed = 1.0;          // 2 plays the file twice as fast
     bool keepPitch = true;       // at another speed, voices keep their pitch (false: higher or lower, like a tape)
