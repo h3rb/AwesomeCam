@@ -35,6 +35,8 @@ class ExportController : public QObject {
     Q_PROPERTY(double toSeconds MEMBER toSeconds_ NOTIFY rangeChanged)
     // The loudness start() brings the sound to, in LUFS (render::ExportOptions::loudness); 0: as mixed.
     Q_PROPERTY(double loudness MEMBER loudness_ NOTIFY rangeChanged)
+    // The file size start() aims under when its quality is "size", in megabytes (1,000,000 bytes).
+    Q_PROPERTY(double targetMB MEMBER targetMB_ NOTIFY rangeChanged)
 
 public:
     explicit ExportController(QObject* parent = nullptr);
@@ -51,7 +53,7 @@ public:
     // (drawn into the picture), "file" (a .srt next to the video), "both" or "none". Returns false and sets
     // status when one is already running or the project is empty. `framing`, for a size that is not 16:9:
     // "fit" (the whole picture, with bars) or "fill" (cut to fill the frame). `motionBlur` blurs what moves.
-    // codec: h264 or hevc. quality: small, standard or high (bitrateFor).
+    // codec: h264 or hevc. quality: small, standard or high (bitrateFor), or size: fit under targetMB.
     Q_INVOKABLE bool start(const QString& path, int width = 1920, int height = 1080, int fps = 60,
                            const QString& captions = QStringLiteral("burn"), const QString& framing = QStringLiteral("fit"),
                            bool motionBlur = false, const QString& codec = QStringLiteral("h264"),
@@ -66,6 +68,10 @@ public:
     // The video bitrate for a quality: small (0.04 bits per pixel per frame), standard (0.08, as the encoder
     // picks by itself) or high (0.16). HEVC gets two thirds of that, for about the same look.
     static std::int64_t bitrateFor(const std::string& quality, const std::string& codec, int width, int height, int fps);
+    // The video bitrate that keeps a video of `seconds` under `megabytes`: 5% is kept back for the container
+    // and the encoder's overshoot, and the sound (AAC at 256 kbit/s) takes its share first. Never more than
+    // the high quality's bitrate (`cap`), never less than 100 kbit/s.
+    static std::int64_t bitrateForSize(double megabytes, double seconds, bool audio, std::int64_t cap);
     // Saves the frame at `seconds` as a picture (.png or .jpg), at the given size, as an export would draw it.
     Q_INVOKABLE bool saveFrame(const QString& path, double seconds, int width = 1920, int height = 1080);
     Q_INVOKABLE bool saveFrameUrl(const QUrl& url, double seconds, int width = 1920, int height = 1080)
@@ -95,7 +101,8 @@ signals:
     void finished(const QString& path, const QString& error);
 
 private:
-    bool begin(const render::ExportOptions& options, bool captionsFile, QString* why);
+    // targetMB > 0: pick the video bitrate to fit that size (bitrateForSize), now that the length is known.
+    bool begin(const render::ExportOptions& options, bool captionsFile, QString* why, double targetMB = 0);
     void done(const render::ExportResult& result, const QString& error);
     void join();
 
@@ -110,6 +117,8 @@ private:
     std::string srt_; // the captions file to write when the export finishes; empty: none
     double fromSeconds_ = 0;
     double loudness_ = 0;
+    double targetMB_ = 10;
+    std::int64_t bitrate_ = 0; // the last export's video bitrate
     double toSeconds_ = -1;
 };
 
