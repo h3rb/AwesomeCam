@@ -53,4 +53,46 @@ inline std::string shapeOf(const Json& params)
     return s == "rounded" || s == "circle" ? s : "rect";
 }
 
+// A line drawn just inside the edge of a video clip's picture, following its shape (a ring round a webcam
+// bubble). Its width is a fraction of the picture's shorter side. Saved in the clip's params as
+// "border": {"width", "color": "#rrggbb"}, only when there is one; set with clip.set-border.
+struct Border {
+    double width = 0; // 0: none
+    std::array<float, 3> rgb{1, 1, 1};
+    [[nodiscard]] bool none() const { return width <= 0; }
+};
+constexpr double kMaxBorder = 0.1;
+
+// "#rrggbb" as 0..1 channels, or nothing when it is not one.
+inline bool parseHexColor(const std::string& s, std::array<float, 3>& out)
+{
+    if (s.size() != 7 || s[0] != '#') return false;
+    std::array<float, 3> c{};
+    for (int i = 0; i < 3; ++i) {
+        int v = 0;
+        for (int k = 1; k <= 2; ++k) {
+            const char ch = s[static_cast<std::size_t>(2 * i + k)];
+            const int d = ch >= '0' && ch <= '9' ? ch - '0' : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10 : ch >= 'A' && ch <= 'F' ? ch - 'A' + 10 : -1;
+            if (d < 0) return false;
+            v = v * 16 + d;
+        }
+        c[static_cast<std::size_t>(i)] = static_cast<float>(v) / 255.0f;
+    }
+    out = c;
+    return true;
+}
+
+inline Border borderOf(const Json& params)
+{
+    Border b;
+    if (!params.is_object() || !params.contains("border") || !params["border"].is_object()) return b;
+    const Json& j = params["border"];
+    if (!j.contains("width") || !j["width"].is_number()) return b;
+    std::array<float, 3> rgb{1, 1, 1};
+    if (j.contains("color") && (!j["color"].is_string() || !parseHexColor(j["color"].get<std::string>(), rgb))) return b;
+    b.width = std::clamp(j["width"].get<double>(), 0.0, kMaxBorder);
+    b.rgb = rgb;
+    return b;
+}
+
 } // namespace camawesome::core

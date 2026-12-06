@@ -1128,6 +1128,32 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 return r;
             });
 
+    bus.add({"clip.set-border",
+             "Draw a line just inside the edge of a video clip's picture, following its shape (a ring round a webcam "
+             "bubble): width is a fraction of the picture's shorter side (0 for none, up to 0.1), color is #rrggbb",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},"width":{"type":"number","minimum":0,"maximum":0.1},
+                        "color":{"type":"string","pattern":"^#[0-9A-Fa-f]{6}$","default":"#ffffff"}},
+                        "required":["clip","width"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                CommandResult r = changing(p, [&] {
+                    Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
+                    if (!c.plugin.empty()) refuse(c.id + " is a " + c.plugin + ", not a video clip");
+                    if (!c.params.is_object()) c.params = Json::object();
+                    const double width = a["width"].get<double>();
+                    const std::string color = a.value("color", std::string("#ffffff"));
+                    std::array<float, 3> rgb{};
+                    if (!parseHexColor(color, rgb)) refuse("color must be #rrggbb");
+                    if (width <= 0) {
+                        c.params.erase("border");
+                    } else {
+                        c.params["border"] = {{"width", width}, {"color", color}};
+                    }
+                    return clipJson(c);
+                });
+                r.label = "Change clip border";
+                return r;
+            });
+
     bus.add({"clip.delete-keyframe", "Remove a video clip's keyframe at timeline time `at`; with `all`, every keyframe of the clip",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"at":{"type":"number","minimum":0},"all":{"type":"boolean"}},
                         "required":["clip"],"additionalProperties":false})")},

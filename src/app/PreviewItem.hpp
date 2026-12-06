@@ -186,6 +186,7 @@ private:
         std::vector<core::Keyframe> keyframes{}; // timed in the file
         core::Crop crop{};
         std::string shape = "rect";
+        core::Border border{};
         [[nodiscard]] std::int64_t endNs() const { return startNs + durationNs; }
     };
     void openSources(bool reuse);
