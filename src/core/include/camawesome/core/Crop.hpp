@@ -95,4 +95,37 @@ inline Border borderOf(const Json& params)
     return b;
 }
 
+// A colour taken out of a video clip's picture (a green screen): pixels near it in hue, however bright or
+// dark, become see-through; greys stay. `tolerance` is how near counts as the colour and `softness` how
+// wide the edge between gone and kept is, as distances between hue directions (0 the same, 2 opposite; 0.4
+// is about 23 degrees). Saved in the clip's params as "key": {"color", "tolerance", "softness"}, only when
+// on; set with clip.set-key.
+struct ChromaKey {
+    std::array<float, 3> rgb{0, 1, 0};
+    double tolerance = 0; // 0: off
+    double softness = 0.08;
+    [[nodiscard]] bool none() const { return tolerance <= 0; }
+    // The colour's chroma (BT.709 Cb and Cr of its RGB, -0.5 to 0.5), as the layer shader measures it.
+    [[nodiscard]] std::array<float, 2> chroma() const
+    {
+        return {static_cast<float>(-0.1146 * rgb[0] - 0.3854 * rgb[1] + 0.5 * rgb[2]),
+                static_cast<float>(0.5 * rgb[0] - 0.4542 * rgb[1] - 0.0458 * rgb[2])};
+    }
+};
+constexpr double kDefaultKeyTolerance = 0.4;
+constexpr double kDefaultKeySoftness = 0.15;
+
+inline ChromaKey keyOf(const Json& params)
+{
+    ChromaKey k;
+    if (!params.is_object() || !params.contains("key") || !params["key"].is_object()) return k;
+    const Json& j = params["key"];
+    std::array<float, 3> rgb{};
+    if (!j.contains("color") || !j["color"].is_string() || !parseHexColor(j["color"].get<std::string>(), rgb)) return k;
+    k.rgb = rgb;
+    k.tolerance = std::clamp(j.value("tolerance", kDefaultKeyTolerance), 0.0, 2.0);
+    k.softness = std::clamp(j.value("softness", kDefaultKeySoftness), 0.0, 2.0);
+    return k;
+}
+
 } // namespace camawesome::core
