@@ -354,6 +354,36 @@ void ProjectController::addProjectCommands()
                  r.value["cut"] = cut;
                  return r;
              });
+    bus_.add({"clip.normalize",
+              "Set a clip's volume so its loudest moment reaches `peak` dBFS (default -1): quiet recordings come up, "
+              "loud ones come down. One undo step",
+              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"peak":{"type":"number","minimum":-24,"maximum":0,"default":-1}},
+                         "required":["clip"],"additionalProperties":false})"),
+              false},
+             [this](const core::Json& a) {
+                 const std::string id = a["clip"].get<std::string>();
+                 const core::Clip* clip = nullptr;
+                 for (const auto& t : project_.tracks)
+                     for (const auto& c : t.clips)
+                         if (c.id == id) clip = &c;
+                 if (clip == nullptr) throw std::runtime_error("no clip " + id);
+                 const core::Media* m = project_.findMedia(clip->media);
+                 if (m == nullptr || !m->audio) throw std::runtime_error(id + " has no sound");
+                 const auto peaks = waveforms_.all(QString::fromStdString(m->path), seconds(m->duration));
+                 if (peaks == nullptr) throw std::runtime_error("still reading the clip's sound: try again in a moment");
+                 const float loudest = core::loudestPeak(*peaks, Waveforms::kPeaksPerSecond, clip->in, clip->sourceEnd());
+                 const double volume = core::normalizeGain(loudest, a.value("peak", -1.0));
+                 if (volume <= 0) throw std::runtime_error(id + " is silent: there is nothing to bring up");
+                 core::CommandResult r;
+                 r.value = {{"volume", volume}, {"loudestDb", core::peakDb(loudest)}};
+                 bus_.beginGroup("Normalize volume");
+                 const QVariant done = run(QStringLiteral("clip.set-audio"), {{QStringLiteral("clip"), QString::fromStdString(id)},
+                                                                              {QStringLiteral("volume"), volume}});
+                 bus_.endGroup();
+                 if (!done.isValid()) throw std::runtime_error("could not set the volume");
+                 setError({});
+                 return r;
+             });
     bus_.add({"captions.open", "Add the captions of a SubRip (.srt) file, shifted by `offset` seconds; with `replace`, the old captions go first",
               schema(R"({"type":"object","properties":{"path":{"type":"string","minLength":1},"offset":{"type":"number","default":0},
                          "replace":{"type":"boolean","default":false}},
