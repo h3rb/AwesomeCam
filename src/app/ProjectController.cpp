@@ -1206,6 +1206,7 @@ bool ProjectController::addFiles(const QStringList& paths)
                                                                                              {QStringLiteral("start"), 0}}))
                                               : QVariant();
         if (!clip.isValid()) failures << QStringLiteral("%1: %2").arg(QFileInfo(path).fileName(), error_);
+        else addRecordingMarkers(path, 0, probe.seconds);
     }
     bus_.endGroup();
     setError(failures.join(QLatin1Char('\n')));
@@ -1247,10 +1248,31 @@ QString ProjectController::appendFile(const QString& given)
                          .toMap()
                          .value(QStringLiteral("id"))
                          .toString();
+            if (!clipId.isEmpty()) addRecordingMarkers(path, end, probe.seconds);
         }
     }
     bus_.endGroup();
     return clipId;
+}
+
+QString ProjectController::markersPathFor(const QString& mediaPath)
+{
+    return mediaPath + QStringLiteral(".markers.json");
+}
+
+void ProjectController::addRecordingMarkers(const QString& path, double start, double seconds)
+{
+    QFile f(markersPathFor(path));
+    if (!f.open(QIODevice::ReadOnly)) return;
+    const core::Json doc = core::Json::parse(f.readAll().toStdString(), nullptr, false);
+    if (!doc.is_object() || !doc.contains("markers") || !doc["markers"].is_array()) return;
+    for (const core::Json& m : doc["markers"]) {
+        if (!m.is_object() || !m.contains("at") || !m["at"].is_number()) continue;
+        const double at = m["at"].get<double>();
+        if (at < 0 || at > seconds) continue;
+        run(QStringLiteral("marker.add"), {{QStringLiteral("at"), start + at},
+                                           {QStringLiteral("label"), QString::fromStdString(m.value("label", std::string()))}});
+    }
 }
 
 bool ProjectController::hasMedia(const QString& path) const
