@@ -193,6 +193,7 @@ ApplicationWindow {
             property alias gifFps: gifFps.currentIndex
         }
         readonly property bool gif: exportFormat.currentIndex === 1
+        readonly property bool wav: exportFormat.currentIndex === 2
 
         GridLayout {
             columns: 2
@@ -204,16 +205,18 @@ ApplicationWindow {
                 id: exportFormat
                 objectName: "exportFormat"
                 Layout.preferredWidth: 240
-                model: [qsTr("Video (MP4 or MKV)"), qsTr("Animated GIF (no sound)")]
+                model: [qsTr("Video (MP4 or MKV)"), qsTr("Animated GIF (no sound)"), qsTr("Sound only (WAV)")]
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("A GIF plays anywhere a picture can go, such as chats, issues and docs. Keep it short and small")
+                ToolTip.text: exportOptions.wav ? qsTr("The mix as the video would sound, for a podcast or an audio editor")
+                                                : qsTr("A GIF plays anywhere a picture can go, such as chats, issues and docs. Keep it short and small")
             }
 
-            Label { text: qsTr("Shape") }
+            Label { text: qsTr("Shape"); visible: !exportOptions.wav }
             // Landscape as edited, or vertical and square for phones and feeds.
             ComboBox {
                 id: exportShape
                 objectName: "exportShape"
+                visible: !exportOptions.wav
                 Layout.preferredWidth: 240
                 textRole: "text"
                 model: [
@@ -224,8 +227,9 @@ ApplicationWindow {
                     { text: qsTr("Square 1:1, whole"), width: 1080, height: 1080, framing: "fit" }
                 ]
             }
-            Item { Layout.preferredWidth: 1 }
+            Item { Layout.preferredWidth: 1; visible: !exportOptions.wav }
             Label {
+                visible: !exportOptions.wav
                 Layout.preferredWidth: 240
                 wrapMode: Text.Wrap
                 opacity: 0.7
@@ -252,9 +256,9 @@ ApplicationWindow {
                 currentIndex: 1
             }
 
-            Label { text: qsTr("Frame rate"); visible: !exportOptions.gif }
+            Label { text: qsTr("Frame rate"); visible: !exportOptions.gif && !exportOptions.wav }
             ComboBox {
-                visible: !exportOptions.gif
+                visible: !exportOptions.gif && !exportOptions.wav
                 id: exportFps
                 objectName: "exportFps"
                 Layout.preferredWidth: 240
@@ -264,19 +268,21 @@ ApplicationWindow {
                 ToolTip.text: qsTr("120 keeps every frame of a 120 fps recording")
             }
 
-            Label { text: qsTr("Motion blur") }
+            Label { text: qsTr("Motion blur"); visible: !exportOptions.wav }
             CheckBox {
                 id: exportBlur
                 objectName: "exportBlur"
+                visible: !exportOptions.wav
                 text: qsTr("Blur what moves, as a camera would")
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Zooms, slides, keyframes and the cursor. Exports take several times longer")
             }
 
-            Label { text: qsTr("Captions") }
+            Label { text: qsTr("Captions"); visible: !exportOptions.wav }
             ComboBox {
                 id: exportCaptions
                 objectName: "exportCaptions"
+                visible: !exportOptions.wav
                 // A GIF can only carry them in the picture.
                 enabled: !exportOptions.gif
                 Layout.preferredWidth: 240
@@ -308,11 +314,14 @@ ApplicationWindow {
         id: exportDialog
         title: qsTr("Export video")
         fileMode: FileDialog.SaveFile
-        defaultSuffix: exportOptions.gif ? "gif" : "mp4"
-        nameFilters: exportOptions.gif ? [qsTr("Animated GIF (*.gif)")] : [qsTr("MP4 video (*.mp4)"), qsTr("Matroska video (*.mkv)")]
+        defaultSuffix: exportOptions.wav ? "wav" : exportOptions.gif ? "gif" : "mp4"
+        nameFilters: exportOptions.wav ? [qsTr("WAV sound (*.wav)")]
+                     : exportOptions.gif ? [qsTr("Animated GIF (*.gif)")] : [qsTr("MP4 video (*.mp4)"), qsTr("Matroska video (*.mkv)")]
         onAccepted: {
             const shape = exportShape.model[exportShape.currentIndex]
-            if (exportOptions.gif) {
+            if (exportOptions.wav) {
+                exporter.startUrl(selectedFile, shape.width, shape.height, 30, "none", shape.framing, false)
+            } else if (exportOptions.gif) {
                 // The longer side at the chosen size, the other in proportion (even, as encoders like).
                 const k = gifWidth.pixels / Math.max(shape.width, shape.height)
                 const even = v => Math.max(16, Math.round(v * k / 2) * 2)
