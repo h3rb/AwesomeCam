@@ -4,9 +4,12 @@
 // Regression: the NV12 output views were cached by array slice alone, but each FFmpeg surface is its own
 // texture at slice 0, so only the first surface was ever written and every other frame played as solid
 // green (all-zero NV12). Needs a GPU with a hardware H.264 encoder; skips where there is none (CI VMs).
+#include "camawesome/media/Recording.hpp"
+#include "camawesome/media/Repair.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
 #include "camawesome/media/VideoEncoder.hpp"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <windows.h>
@@ -133,4 +136,87 @@ TEST_CASE("D3D11 encoder writes every frame, not just the first surface", "[medi
     CHECK(decoded == stats.submitted);
     decoder.reset();
     fs::remove(path);
+}
+
+TEST_CASE("a recording's webcam track is found, in step, and copied into a file of its own", "[media][gpu]")
+{
+    auto device = makeDevice();
+    if (!device) SKIP("no hardware D3D11 device");
+    const fs::path path = fs::temp_directory_path() / "camawesome-webcam-test.mkv";
+    const fs::path webcam = fs::temp_directory_path() / "camawesome-webcam-test webcam.mkv";
+    fs::remove(path);
+    fs::remove(webcam);
+
+    // A screen (dark grey, 320x240) from 0 s and a webcam (light grey, 160x120) from 0.5 s, 2 s long, as
+    // the recorder writes them: two video tracks in one file.
+    auto recording = media::createRecording(path.string());
+    REQUIRE(recording != nullptr);
+    media::EncoderOptions screenOptions;
+    screenOptions.width = 320;
+    screenOptions.height = 240;
+    screenOptions.fps = 30;
+    screenOptions.offline = true; // wait for room instead of dropping frames submitted back to back
+    media::EncoderOptions cameraOptions = screenOptions;
+    cameraOptions.width = 160;
+    cameraOptions.height = 120;
+    cameraOptions.title = "Test Camera";
+    media::VideoEncoder* screen = nullptr;
+    media::VideoEncoder* camera = nullptr;
+    try {
+        screen = &recording->addVideo(screenOptions, device.get());
+        camera = &recording->addVideo(cameraOptions, device.get());
+    } catch (const std::exception& e) {
+        SKIP(std::string("no hardware encoder: ") + e.what());
+    }
+    const auto dark = makeGreyTexture(device.get(), 320, 240, 0.2f);
+    const auto light = makeGreyTexture(device.get(), 160, 120, 0.9f);
+    constexpr std::int64_t origin = 1'000'000'000;
+    recording->start(origin);
+    for (int i = 0; i < 60; ++i) {
+        const std::int64_t t = origin + i * 33'333'333LL;
+        capture::VideoFrame frame;
+        frame.kind = capture::NativeKind::D3D11Texture;
+        frame.texture = dark.get();
+        frame.width = 320;
+        frame.height = 240;
+        frame.index = static_cast<std::uint64_t>(i);
+        frame.timestampNs = t;
+        frame.crop = capture::Rect{0, 0, 320, 240};
+        screen->submit(frame);
+        if (t >= origin + 500'000'000) {
+            frame.texture = light.get();
+            frame.width = 160;
+            frame.height = 120;
+            frame.crop = capture::Rect{0, 0, 160, 120};
+            camera->submit(frame);
+        }
+    }
+    recording->finish(origin + 2'000'000'000);
+    recording.reset();
+
+    const auto extras = media::extraVideoTracks(path.string());
+    REQUIRE(extras.size() == 1);
+    CHECK(extras[0].title == "Test Camera");
+    CHECK(extras[0].offset == Catch::Approx(0.5).margin(0.05));
+
+    media::extractTrack(path.string(), extras[0].stream, webcam.string());
+    media::DecoderOptions decoderOptions;
+    decoderOptions.hardware = "software";
+    {
+        auto decoder = media::VideoDecoder::open(webcam.string(), decoderOptions);
+        CHECK(decoder->info().width == 160);
+        int frames = 0;
+        while (auto frame = decoder->next()) {
+            CHECK(meanLuma(*frame) > 150.0); // the light webcam, not the dark screen
+            ++frames;
+        }
+        CHECK(frames > 30);
+        CHECK(media::extraVideoTracks(webcam.string()).empty());
+    }
+    // For a look in the app: CAMAWESOME_KEEP_WEBCAM_TEST=folder keeps the recording there.
+    char keep[MAX_PATH]{};
+    if (GetEnvironmentVariableA("CAMAWESOME_KEEP_WEBCAM_TEST", keep, MAX_PATH) > 0)
+        fs::copy_file(path, fs::path(keep) / "screen-and-webcam.mkv", fs::copy_options::overwrite_existing);
+    fs::remove(path);
+    fs::remove(webcam);
 }
