@@ -61,6 +61,14 @@ public:
     static constexpr double kDuckReleaseSeconds = 0.5;
     static constexpr double kDuckHoldSeconds = 0.35;
 
+    // Click sounds: a short tick at each of these timeline times (a recording's mouse clicks), mixed over
+    // everything and not ducked.
+    void setClicks(std::vector<std::int64_t> timelineNs);
+    static constexpr double kClickSeconds = 0.015;
+    static constexpr float kClickGain = 0.5f;
+    // The tick's samples at `sampleRate` (one channel), loudest about kClickGain.
+    static std::vector<float> clickSound(int sampleRate);
+
 private:
     struct Source;
     void open(Source& s);
@@ -78,6 +86,8 @@ private:
     std::vector<float> ducked_;     // this block's ducked clips, mixed apart
     double duckGain_ = 1;           // what they are turned to now
     std::int64_t duckHold_ = 0;     // samples to stay down after the others go quiet
+    std::vector<std::int64_t> clicks_; // where each tick starts, in samples on the timeline, in order
+    std::vector<float> click_;      // the tick
 };
 
 } // namespace camawesome::media

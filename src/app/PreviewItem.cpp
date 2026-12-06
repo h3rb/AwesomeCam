@@ -465,8 +465,20 @@ void PreviewItem::setCursors(const QVariantList& cursors)
         c.style.smooth = m.value(QStringLiteral("smooth"), 0.0).toDouble();
         c.style.rings = m.value(QStringLiteral("clickRings"), true).toBool();
         c.style.highlight = m.value(QStringLiteral("highlight"), false).toBool();
+        // A muted track's clicks are silent too.
+        c.style.clickSound = m.value(QStringLiteral("clickSound"), false).toBool() && !m.value(QStringLiteral("muted"), false).toBool();
         c.keyframes = keyframesFrom(m.value(QStringLiteral("keyframes")));
         cursorClips_.push_back(std::move(c));
+    }
+    // Click sounds go into the mix.
+    std::vector<std::int64_t> clicks;
+    for (const CursorClip& c : cursorClips_) {
+        if (!c.style.clickSound) continue;
+        for (const core::Micros t : core::clickTimes(*c.path, c.startNs / 1000, c.inNs / 1000, c.durationNs / 1000, c.speed)) clicks.push_back(t * 1000);
+    }
+    if (clicks != clickNs_) {
+        clickNs_ = std::move(clicks);
+        if (playing_) startSound(playheadNs());
     }
     emit cursorsChanged();
     update();
@@ -745,9 +757,10 @@ void PreviewItem::setMuted(bool muted)
 void PreviewItem::startSound(std::int64_t atNs)
 {
     stopSound();
-    if (mixClips_.empty()) return;
+    if (mixClips_.empty() && clickNs_.empty()) return;
     auto mixer = std::make_shared<media::AudioMixer>(mixClips_);
     mixer->setDucked(ducked_);
+    mixer->setClicks(clickNs_);
     mixer->seek(atNs);
     // Runs on the output's thread; the mixer belongs to it alone.
     auto pull = [mixer, muted = muted_](float* out, int frames) {

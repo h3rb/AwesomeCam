@@ -242,6 +242,7 @@ private:
     void stopSound();
     QVariantList sounds_;
     std::vector<media::MixClip> mixClips_;
+    std::vector<std::int64_t> clickNs_; // click sounds (cursor style clickSound), on the timeline
     std::vector<bool> ducked_; // parallel to mixClips_
     std::int64_t soundEndNs_ = 0;       // where the last sound ends: playback runs at least that long
     std::shared_ptr<std::atomic<bool>> muted_ = std::make_shared<std::atomic<bool>>(false);
