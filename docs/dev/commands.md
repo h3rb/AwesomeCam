@@ -46,6 +46,7 @@ Tests: `tests/core/CommandBusTest.cpp`.
 |---|---|---|
 | `media.add` | `path`, `duration`, `video` (true), `audio` (false) | `{id}` |
 | `media.relink` | `media`, `path`, optional `duration`, `video`, `audio` (refused when `duration` is shorter than a clip needs) | `{id, path, duration}` |
+| `media.remove` | `media` (refused while a clip uses it) | `{id, path}`. In the app, Media… lists every file with how many clips use it, adds one at the playhead and removes the unused ones |
 | `track.add` | `kind` (`video` or `audio`), `name`, `at` (index) | `{id, index}` |
 | `track.close-gaps` | `track` | `{moved, closed}`: each clip moves earlier to start where the one before it ends; the first clip and other tracks stay put. Refused when there is no gap. In the app, right-click a track's name |
 | `track.delete` | `track` | `{clipsDeleted}`: the track goes with its clips, as one undo step. In the app, right-click a track's name |

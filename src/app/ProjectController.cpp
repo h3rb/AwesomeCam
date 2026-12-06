@@ -1021,6 +1021,80 @@ QVariantList ProjectController::missingMedia() const
     return out;
 }
 
+QVariantList ProjectController::mediaFiles() const
+{
+    QVariantList out;
+    for (const auto& m : project_.media) {
+        int uses = 0;
+        for (const auto& t : project_.tracks)
+            for (const auto& c : t.clips)
+                if (c.media == m.id) ++uses;
+        const QString path = QString::fromStdString(m.path);
+        out.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(m.id)},
+                               {QStringLiteral("path"), path},
+                               {QStringLiteral("name"), QFileInfo(path).fileName()},
+                               {QStringLiteral("duration"), seconds(m.duration)},
+                               {QStringLiteral("video"), m.video},
+                               {QStringLiteral("audio"), m.audio},
+                               {QStringLiteral("uses"), uses},
+                               {QStringLiteral("missing"), !QFileInfo::exists(path)}});
+    }
+    return out;
+}
+
+QString ProjectController::placeMedia(const QString& mediaId, double at)
+{
+    const core::Media* m = project_.findMedia(mediaId.toStdString());
+    if (m == nullptr) {
+        setError(tr("No media %1").arg(mediaId));
+        return {};
+    }
+    const QString path = QString::fromStdString(m->path);
+    const std::string kind = m->video ? "video" : "audio";
+    bus_.beginGroup("Add " + QFileInfo(path).fileName().toStdString());
+    QString track;
+    for (const auto& t : project_.tracks) {
+        if (t.kind == kind) {
+            track = QString::fromStdString(t.id);
+            break;
+        }
+    }
+    if (track.isEmpty()) {
+        track = run(QStringLiteral("track.add"), {{QStringLiteral("kind"), QString::fromStdString(kind)},
+                                                  {QStringLiteral("name"), QFileInfo(path).completeBaseName()}})
+                    .toMap()
+                    .value(QStringLiteral("id"))
+                    .toString();
+    }
+    QString clipId;
+    if (!track.isEmpty()) {
+        clipId = run(QStringLiteral("clip.add"), clipParams(path, {{QStringLiteral("track"), track},
+                                                              {QStringLiteral("media"), mediaId},
+                                                              {QStringLiteral("start"), std::max(0.0, at)}}))
+                     .toMap()
+                     .value(QStringLiteral("id"))
+                     .toString();
+    }
+    bus_.endGroup();
+    return clipId;
+}
+
+int ProjectController::removeUnusedMedia()
+{
+    QStringList unused;
+    for (const QVariant& v : mediaFiles()) {
+        const QVariantMap f = v.toMap();
+        if (f.value(QStringLiteral("uses")).toInt() == 0) unused << f.value(QStringLiteral("id")).toString();
+    }
+    if (unused.isEmpty()) return 0;
+    bus_.beginGroup(unused.size() == 1 ? std::string("Remove unused media") : "Remove " + std::to_string(unused.size()) + " unused media files");
+    int removed = 0;
+    for (const QString& id : unused)
+        if (run(QStringLiteral("media.remove"), {{QStringLiteral("media"), id}}).isValid()) ++removed;
+    bus_.endGroup();
+    return removed;
+}
+
 bool ProjectController::relink(const QString& mediaId, const QString& given)
 {
     const QString path = QFileInfo(given).absoluteFilePath();
