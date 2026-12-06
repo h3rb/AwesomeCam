@@ -69,6 +69,8 @@ Pane {
         property alias fps: fpsBox.currentIndex
         property alias systemAudio: systemAudio.checked
         property alias format: formatBox.currentIndex
+        property alias replay: replayBox.checked
+        property alias replayLength: replayLength.currentIndex
         property string source: "display"
         // Microphone ids, comma-separated; empty until the first recording, when the default microphone is used.
         property string microphones: ""
@@ -140,9 +142,11 @@ Pane {
             microphones: selectedMics(),
             systemAudio: systemAudio.checked,
             camera: cameraBox.currentIndex > 0 ? rec.cameras[cameraBox.currentIndex - 1].id : "",
-            format: formatBox.currentText
+            format: formatBox.currentText,
+            replay: replayBox.checked ? replayLength.currentValue : 0
         }
-        if (!countdownBox.checked) {
+        // Instant replay keeps only the last seconds, so there is nothing to count down to.
+        if (!countdownBox.checked || replayBox.checked) {
             page.begin(config)
             return
         }
@@ -330,6 +334,34 @@ Pane {
             Label { text: qsTr("When I stop") }
             CheckBox { id: addToTimelineBox; text: qsTr("Add the recording to the end of the timeline"); checked: true }
 
+            Label { text: qsTr("Instant replay") }
+            RowLayout {
+                CheckBox {
+                    id: replayBox
+                    objectName: "replayBox"
+                    text: qsTr("Keep only the last")
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: qsTr("Record all session long without filling the disk: only the last stretch is kept, in memory. When something worth keeping happens, press Save replay or Ctrl+Shift+F9 and that stretch becomes a file of its own.")
+                }
+                ComboBox {
+                    id: replayLength
+                    objectName: "replayLength"
+                    enabled: replayBox.checked
+                    textRole: "text"
+                    valueRole: "value"
+                    model: [{ text: qsTr("15 seconds"), value: 15 }, { text: qsTr("30 seconds"), value: 30 },
+                            { text: qsTr("1 minute"), value: 60 }, { text: qsTr("2 minutes"), value: 120 }]
+                    currentIndex: 1
+                    implicitWidth: 140
+                }
+                Label {
+                    text: qsTr("and save it when something good happens")
+                    color: "#8b8b93"
+                    enabled: replayBox.checked
+                }
+            }
+
             Label { text: qsTr("Save to") }
             RowLayout {
                 Layout.fillWidth: true
@@ -369,7 +401,8 @@ Pane {
             spacing: 16
             Button {
                 id: recordButton
-                text: rec.saving ? qsTr("Saving…") : rec.recording ? qsTr("Stop") : qsTr("Record")
+                text: rec.saving ? qsTr("Saving…") : rec.recording ? qsTr("Stop")
+                      : replayBox.checked ? qsTr("Start replay") : qsTr("Record")
                 enabled: !rec.saving
                 highlighted: !rec.recording
                 font.pixelSize: 18
@@ -384,10 +417,22 @@ Pane {
                 color: rec.recording ? "#ff6b6b" : "#c8c8cc"
                 visible: rec.recording || rec.seconds > 0
             }
+            Button {
+                id: saveReplayButton
+                objectName: "saveReplayButton"
+                text: rec.savingReplay ? qsTr("Saving replay…") : qsTr("Save replay")
+                visible: rec.replay
+                enabled: rec.replay && !rec.savingReplay && !rec.saving
+                font.pixelSize: 18
+                implicitHeight: 48
+                onClicked: rec.saveReplay()
+            }
             Label {
-                text: hotkey.registered ? qsTr("Ctrl+Shift+R from any app") : qsTr("Ctrl+Shift+R")
+                text: rec.replay ? (replayHotkey.registered ? qsTr("Ctrl+Shift+F9 from any app saves the replay")
+                                                            : qsTr("Ctrl+Shift+F9 saves the replay"))
+                                 : hotkey.registered ? qsTr("Ctrl+Shift+R from any app") : qsTr("Ctrl+Shift+R")
                 color: "#8b8b93"
-                visible: !rec.recording
+                visible: !rec.recording || rec.replay
             }
             Button {
                 text: qsTr("Open in preview")
@@ -450,4 +495,13 @@ Pane {
         onActivated: page.toggle()
     }
     Shortcut { sequence: "Ctrl+Shift+R"; enabled: !hotkey.registered; onActivated: page.toggle() }
+    // Saves the instant replay; held only while one runs, so the keys stay free for other apps otherwise.
+    GlobalShortcut {
+        id: replayHotkey
+        objectName: "replayHotkey"
+        sequence: "Ctrl+Shift+F9"
+        enabled: rec.replay
+        onActivated: rec.saveReplay()
+    }
+    Shortcut { sequence: "Ctrl+Shift+F9"; enabled: rec.replay && !replayHotkey.registered; onActivated: rec.saveReplay() }
 }
