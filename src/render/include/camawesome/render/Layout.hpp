@@ -101,6 +101,14 @@ inline void applyBorder(Layer& l, const core::Border& b)
     l.border = {b.rgb[0], b.rgb[1], b.rgb[2], static_cast<float>(px)};
 }
 
+// A layer's colour key (core::keyOf).
+inline void applyKey(Layer& l, const core::ChromaKey& k)
+{
+    if (k.none()) return;
+    const auto c = k.chroma();
+    l.chromaKey = {c[0], c[1], static_cast<float>(k.tolerance), static_cast<float>(k.softness)};
+}
+
 // A layer moved by its clip's keyframes at one moment. `unit` is output pixels per canvas pixel.
 inline void applyMotion(Layer& l, const core::Motion& m, double unit)
 {

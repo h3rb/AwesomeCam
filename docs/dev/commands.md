@@ -95,6 +95,7 @@ Tests: `tests/core/CommandBusTest.cpp`.
 | `clip.set-crop` | `clip` (a video clip), any of `left`, `top`, `right`, `bottom` (fractions of its width or height, 0 to 0.9 each, leaving at least 0.05) | the clip; what is left stays where it was, and all four 0 removes the crop |
 | `clip.set-shape` | `clip` (a video clip), `shape` (`rect`, `rounded` or `circle`: the middle square of what the crop leaves, as a circle) | the clip |
 | `clip.set-border` | `clip`, `width` (a fraction of the picture's shorter side, 0 for none, up to 0.1), `color` (`#rrggbb`; white) | the clip. A line just inside the edge of the picture, following its shape: a ring round a circle, rounded with rounded corners. Saved in the clip's params as `border`. In the app, the Border box next to Shape |
+| `clip.set-key` | `clip`, `color` (`#rrggbb`, or `none` to turn it off), `tolerance` (0.01 to 2; 0.4), `softness` (0 to 2; 0.15) | the clip. A green screen: pixels near `color` in hue (the direction of their BT.709 chroma), however bright or dark, become see-through, with a soft edge; greys stay, and colour is eased out near the edge so no fringe shows. Saved in the clip's params as `key`. In the app, the Background box next to Border |
 | `project.set-look` | any of `padding` (each side, 0 to 0.3 of the frame), `radius` (corners, canvas pixels), `shadow`, `background` (`midnight`, `ocean`, `sunset`, `forest`, `graphite`, `paper` or `#rrggbb`) | the look; only the params given change |
 | `project.get` | none | the project document, plus `duration` |
 

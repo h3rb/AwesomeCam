@@ -1397,6 +1397,27 @@ ApplicationWindow {
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Draw a line round the picture, following its shape: a ring round a webcam bubble")
                         }
+                        // Green screen: a colour taken out of the picture. One undo step.
+                        ComboBox {
+                            objectName: "keyBox"
+                            Layout.preferredWidth: 170
+                            textRole: "text"
+                            valueRole: "value"
+                            model: [{ text: qsTr("Background: keep"), value: "none" },
+                                    { text: qsTr("Remove green screen"), value: "#00ff00" },
+                                    { text: qsTr("Remove blue screen"), value: "#0000ff" }]
+                            readonly property string current: window.selectedVideo !== null && window.selectedVideo.keyColor !== undefined
+                                                              ? window.selectedVideo.keyColor : "none"
+                            currentIndex: count > 0 ? indexOfValue(current) : -1
+                            displayText: currentIndex >= 0 ? currentText : qsTr("Remove %1").arg(current)
+                            onActivated: {
+                                if (currentValue !== current && window.selectedVideo !== null)
+                                    project.run("clip.set-key", { clip: window.selectedVideo.id, color: currentValue })
+                                currentIndex = Qt.binding(() => indexOfValue(current)) // follows undo too
+                            }
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Make a green or blue backdrop see-through, so the tracks below show behind the person")
+                        }
                         ToolButton {
                             objectName: "cropButton"
                             readonly property var crop: window.selectedVideo !== null && window.selectedVideo.crop !== undefined
