@@ -922,3 +922,34 @@ TEST_CASE("a duplicate copies the clip after it, or where asked, and refuses to 
     CHECK(p.tracks[0].clips.size() == 3);
     CHECK(p.duration() == 23'000'000);
 }
+
+TEST_CASE("closing a track's gaps moves its clips up against each other, and nothing else", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "a.mkv"}, {"duration", 10.0}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {{"name", "Screen"}})["id"].get<std::string>();
+    const auto u = bus.execute("track.add", {{"name", "Webcam"}})["id"].get<std::string>();
+    bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 1.0}, {"duration", 2.0}}); // 1 to 3
+    bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 5.0}, {"duration", 1.0}}); // 5 to 6
+    bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 6.0}, {"duration", 1.0}}); // 6 to 7, touching
+    bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 9.5}, {"duration", 0.5}}); // 9.5 to 10
+    bus.execute("clip.add", {{"track", u}, {"media", m}, {"start", 4.0}, {"duration", 1.0}});
+
+    const Json r = bus.execute("track.close-gaps", {{"track", t}});
+    CHECK(r["moved"] == 3);
+    CHECK(r["closed"].get<double>() == Catch::Approx(4.5));
+    CHECK(bus.undoLabel() == "Close gaps");
+    const auto& clips = p.tracks[0].clips;
+    REQUIRE(clips.size() == 4);
+    CHECK(clips[0].start == 1'000'000);
+    CHECK(clips[1].start == 3'000'000);
+    CHECK(clips[2].start == 4'000'000);
+    CHECK(clips[3].start == 5'000'000);
+    CHECK(p.tracks[1].clips[0].start == 4'000'000);
+    CHECK(failure(bus, "track.close-gaps", {{"track", t}}).find("no gaps") != std::string::npos);
+
+    bus.undo();
+    CHECK(p.tracks[0].clips[3].start == 9'500'000);
+}
