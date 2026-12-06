@@ -20,7 +20,7 @@ The **Record** tab is where a video starts.
 1. **Screen**: a whole display, a region of it (drag a rectangle), a single window, or none (sound and webcam only).
 2. **Frame rate**: 30, 60 or 120 fps. A warning appears when you ask for more than the display refreshes; 120 fps needs a 120 Hz display.
 3. **Microphones**: tick any number. Each one is recorded on its own track, so you can fix or mute one later.
-4. **Computer audio** records what the speakers play, on its own track. **Webcam** adds a camera on its own video track.
+4. **Computer audio** records what the speakers play, on its own track. **Webcam** records the camera with the screen, in the same file. When the recording goes on the timeline (or you add it with Add media…), the camera is copied into a file of its own beside it, "<name> webcam.mkv", and placed on a video track above the screen, in the bottom right corner. Move, resize or reshape it like any clip.
 5. **Save to** and the format: `mkv` keeps each microphone's name on its track, `mp4` plays in more apps. Both survive a crash mid-recording.
 6. Press **Record**. By default it counts down 3, 2, 1 first; it can also minimize the window until you stop.
 
