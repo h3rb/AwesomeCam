@@ -11,8 +11,15 @@
 
 namespace camawesome::plugins {
 
-// The recorded cursor as shapes: an optional highlight disc, then click rings, under a white arrow with a
-// dark outline. Positions are canvas
+// The cursor spotlight: a clear circle this many canvas units across the middle of its soft edge, and the
+// edge's width, in steps of rings; each step's dim together make about 60% black outside.
+constexpr float kSpotlightRadius = 170;
+constexpr float kSpotlightSoftness = 60;
+constexpr int kSpotlightSteps = 16;
+constexpr float kSpotlightStepAlpha = 0.0556f;
+
+// The recorded cursor as shapes: an optional spotlight (everything dimmed but a circle round the pointer),
+// an optional highlight disc, then click rings, under a white arrow with a dark outline. Positions are canvas
 // units of the recording; `layerX/Y/W/H` is where that recording is drawn on the canvas (render::placeTrack),
 // so a picture-in-picture recording's cursor stays on it.
 inline void appendCursorShapes(std::vector<Shape>& out, const core::CursorState& cursor,
@@ -37,6 +44,24 @@ inline void appendCursorShapes(std::vector<Shape>& out, const core::CursorState&
     const auto mapX = [&](double x) { return static_cast<float>(layerX + x / core::kCanvasWidth * layerW); };
     const auto mapY = [&](double y) { return static_cast<float>(layerY + y / core::kCanvasHeight * layerH); };
 
+    if (style.spotlight && cursor.visible) {
+        // Rings whose inside edges step outward and whose outside edges reach past any canvas: together a dim
+        // everywhere but round the pointer, with a soft edge (each ring adds a little more of the dim).
+        const float unit = static_cast<float>(std::max(layerW / core::kCanvasWidth, layerH / core::kCanvasHeight));
+        const float reach = 4 * static_cast<float>(core::kCanvasWidth + core::kCanvasHeight) * std::max(unit, 1.0f);
+        for (int i = 0; i < kSpotlightSteps; ++i) {
+            const float inner = (kSpotlightRadius + kSpotlightSoftness * (static_cast<float>(i) / (kSpotlightSteps - 1) - 0.5f)) * unit;
+            Shape s;
+            s.kind = ShapeKind::Ellipse;
+            const float mid = inner + reach / 2;
+            s.x = mapX(cursor.x) - mid;
+            s.y = mapY(cursor.y) - mid;
+            s.w = s.h = 2 * mid;
+            s.stroke = {0, 0, 0, kSpotlightStepAlpha};
+            s.strokeWidth = reach;
+            out.push_back(s);
+        }
+    }
     if (style.highlight && cursor.visible) {
         // Centred a little below and right of the tip, so the arrow sits in the middle of it.
         const float radius = 34 * k;
