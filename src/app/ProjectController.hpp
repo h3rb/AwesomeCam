@@ -180,6 +180,11 @@ signals:
 private:
     // marker.add for each marker of the recording at `path` that falls within its `seconds`, shifted to `start`.
     void addRecordingMarkers(const QString& path, double start, double seconds);
+    // A recording's webcam is a second video track in the same file. Copies it once (no re-encoding) into
+    // "<name> webcam.mkv" beside the recording and puts it on a video track just above `screenTrack`, as a
+    // picture in the bottom right corner, in step with the screen clip at `start` that is `seconds` long.
+    // Part of the caller's undo group. Does nothing for a file without one.
+    void addWebcams(const QString& path, const QString& screenTrack, double start, double seconds);
     void setError(const QString& e);
     // A new journal whose base is the project as it is now (after new, open, save or a recovery).
     void restartJournal();
