@@ -71,7 +71,7 @@ ApplicationWindow {
         id: addDialog
         title: qsTr("Add media")
         fileMode: FileDialog.OpenFiles
-        nameFilters: [qsTr("Media (*.mkv *.mp4 *.mov *.webm *.mp3 *.wav *.m4a *.flac *.ogg *.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff)"), qsTr("Video (*.mkv *.mp4 *.mov *.webm)"), qsTr("Pictures (*.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff)"), qsTr("Sound (*.mp3 *.wav *.m4a *.flac *.ogg)"), qsTr("All files (*)")]
+        nameFilters: [qsTr("Media (*.mkv *.mp4 *.mov *.webm *.mp3 *.wav *.m4a *.flac *.ogg *.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff *.gif)"), qsTr("Video (*.mkv *.mp4 *.mov *.webm)"), qsTr("Pictures (*.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff *.gif)"), qsTr("Sound (*.mp3 *.wav *.m4a *.flac *.ogg)"), qsTr("All files (*)")]
         onAccepted: project.addUrls(selectedFiles)
     }
     FileDialog {
@@ -769,7 +769,7 @@ ApplicationWindow {
             FileDialog {
                 id: relinkDialog
                 title: qsTr("Locate %1").arg(missingBanner.item !== null ? missingBanner.item.name : "")
-                nameFilters: [qsTr("Media (*.mkv *.mp4 *.mov *.webm *.mp3 *.wav *.m4a *.flac *.ogg *.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff)"), qsTr("Video (*.mkv *.mp4 *.mov *.webm)"), qsTr("Pictures (*.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff)"), qsTr("Sound (*.mp3 *.wav *.m4a *.flac *.ogg)"), qsTr("All files (*)")]
+                nameFilters: [qsTr("Media (*.mkv *.mp4 *.mov *.webm *.mp3 *.wav *.m4a *.flac *.ogg *.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff *.gif)"), qsTr("Video (*.mkv *.mp4 *.mov *.webm)"), qsTr("Pictures (*.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff *.gif)"), qsTr("Sound (*.mp3 *.wav *.m4a *.flac *.ogg)"), qsTr("All files (*)")]
                 onAccepted: if (missingBanner.item !== null) project.relinkUrl(missingBanner.item.id, selectedFile)
             }
         }

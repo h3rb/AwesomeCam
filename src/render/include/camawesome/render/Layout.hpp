@@ -19,8 +19,8 @@
 namespace camawesome::render {
 
 // Where a track's frame sits on the canvas, until clips carry their own transforms: track 0 fills the
-// frame, the others are picture-in-picture tiles a third of the width in the corners, slightly rotated and
-// translucent. The preview and the export both use this, so an export looks like the preview.
+// frame, the others are picture-in-picture tiles a third of the width in the corners (solid and upright;
+// keyframes move them). The preview and the export both use this, so an export looks like the preview.
 inline Layer placeTrack(std::size_t index, QSizeF canvas, QPointF origin = {})
 {
     Layer l;
@@ -35,9 +35,8 @@ inline Layer placeTrack(std::size_t index, QSizeF canvas, QPointF origin = {})
     const auto& c = corners[(index - 1) % 3];
     l.rect = QRectF(origin.x() + (c[0] > 0 ? canvas.width() - w - m : m), origin.y() + (c[1] > 0 ? canvas.height() - h - m : m),
                     w, h);
-    l.opacity = 0.85f;
-    l.rotationDeg = index == 2 ? -4.0f : 0.0f;
-    return l;
+    return l; // solid and upright: a logo or a webcam on a track above shows as it is
+
 }
 
 // `r` narrowed to `aspect` (width / height), centred in it: a picture that is not the shape of its place is
