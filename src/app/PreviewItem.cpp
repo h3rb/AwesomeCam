@@ -155,6 +155,7 @@ public:
             render::fitToFrame(l);
             render::applyCrop(l, place.crop);
             render::applyShape(l, place.shape);
+            render::applyBorder(l, place.border);
             const bool current = l.frame != nullptr && media::covers(*l.frame, st);
             allCover = allCover && current;
             allResponded = allResponded && l.frame != nullptr &&
@@ -560,6 +561,10 @@ void PreviewItem::openSources(bool reuse)
             w.place.crop = {crop[0].toDouble(), crop[1].toDouble(), crop[2].toDouble(), crop[3].toDouble()};
         }
         w.place.shape = c.value(QStringLiteral("shape"), QStringLiteral("rect")).toString().toStdString();
+        if (const QVariantList b = c.value(QStringLiteral("border")).toList(); b.size() == 4) {
+            w.place.border.width = b[3].toDouble();
+            w.place.border.rgb = {b[0].toFloat(), b[1].toFloat(), b[2].toFloat()};
+        }
         wanted.push_back(std::move(w));
     }
     std::stable_sort(wanted.begin(), wanted.end(), [](const Wanted& a, const Wanted& b) { return a.place.track < b.place.track; });

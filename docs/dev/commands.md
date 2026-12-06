@@ -89,6 +89,7 @@ Tests: `tests/core/CommandBusTest.cpp`.
 | `clip.motion-preset` | `clip`, `preset` (`zoom-in`, `zoom-out`, `pan-left`, `pan-right`), `amount` (default 0.15) | the clip, with two keyframes over its whole length in place of its old ones |
 | `clip.set-crop` | `clip` (a video clip), any of `left`, `top`, `right`, `bottom` (fractions of its width or height, 0 to 0.9 each, leaving at least 0.05) | the clip; what is left stays where it was, and all four 0 removes the crop |
 | `clip.set-shape` | `clip` (a video clip), `shape` (`rect`, `rounded` or `circle`: the middle square of what the crop leaves, as a circle) | the clip |
+| `clip.set-border` | `clip`, `width` (a fraction of the picture's shorter side, 0 for none, up to 0.1), `color` (`#rrggbb`; white) | the clip. A line just inside the edge of the picture, following its shape: a ring round a circle, rounded with rounded corners. Saved in the clip's params as `border`. In the app, the Border box next to Shape |
 | `project.set-look` | any of `padding` (each side, 0 to 0.3 of the frame), `radius` (corners, canvas pixels), `shadow`, `background` (`midnight`, `ocean`, `sunset`, `forest`, `graphite`, `paper` or `#rrggbb`) | the look; only the params given change |
 | `project.get` | none | the project document, plus `duration` |
 

@@ -92,6 +92,15 @@ inline void applyShape(Layer& l, const std::string& shape)
     }
 }
 
+// A layer's border (core::borderOf), sized from what is shown. After applyShape, so it follows the circle.
+inline void applyBorder(Layer& l, const core::Border& b)
+{
+    if (b.none()) return;
+    const double px = b.width * std::min(l.rect.width(), l.rect.height());
+    if (px <= 0) return;
+    l.border = {b.rgb[0], b.rgb[1], b.rgb[2], static_cast<float>(px)};
+}
+
 // A layer moved by its clip's keyframes at one moment. `unit` is output pixels per canvas pixel.
 inline void applyMotion(Layer& l, const core::Motion& m, double unit)
 {

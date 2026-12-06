@@ -284,6 +284,31 @@ TEST_CASE("a clip's shape: as it is, rounded, or a circle", "[core][timeline]")
     CHECK(shapeOf(Json{{"shape", "star"}}) == "rect");
 }
 
+TEST_CASE("a clip's border follows its shape and is saved in its params", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "webcam.mkv"}, {"duration", 20.0}, {"video", true}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {})["id"].get<std::string>();
+    const std::string c = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 0.0}, {"duration", 10.0}})["id"].get<std::string>();
+    CHECK(borderOf(p.tracks[0].clips[0].params).none());
+    bus.execute("clip.set-border", {{"clip", c}, {"width", 0.03}, {"color", "#3B82F6"}});
+    CHECK(bus.undoLabel() == "Change clip border");
+    const Border b = borderOf(Project::fromJson(p.toJson()).tracks[0].clips[0].params);
+    CHECK(b.width == Catch::Approx(0.03));
+    CHECK(b.rgb[0] == Catch::Approx(0x3b / 255.0));
+    CHECK(b.rgb[2] == Catch::Approx(0xf6 / 255.0));
+    bus.execute("clip.set-border", {{"clip", c}, {"width", 0.0}});
+    CHECK_FALSE(p.tracks[0].clips[0].params.contains("border"));
+    bus.undo();
+    CHECK_FALSE(borderOf(p.tracks[0].clips[0].params).none());
+    CHECK(!failure(bus, "clip.set-border", {{"clip", c}, {"width", 0.5}}).empty());
+    CHECK(!failure(bus, "clip.set-border", {{"clip", c}, {"width", 0.02}, {"color", "white"}}).empty());
+    CHECK(borderOf(Json{{"border", {{"width", 0.02}, {"color", "#zzzzzz"}}}}).none());
+    CHECK(borderOf(Json{{"border", {{"width", 9.0}}}}).width == Catch::Approx(kMaxBorder));
+}
+
 TEST_CASE("a keyframe's ease says how the picture goes to the next one", "[core][timeline]")
 {
     Project p;
