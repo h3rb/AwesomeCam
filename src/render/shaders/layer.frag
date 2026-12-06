@@ -1,7 +1,7 @@
 #version 440
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-// YUV 4:2:0 (NV12 or three planes) to RGB, premultiplied by the layer's opacity.
+// YUV 4:2:0 (NV12, three planes, or three and alpha) to RGB, premultiplied by the layer's opacity.
 layout(location = 0) in vec2 uv;
 layout(location = 0) out vec4 fragColor;
 
@@ -19,6 +19,7 @@ layout(std140, binding = 0) uniform Layer {
 layout(binding = 1) uniform sampler2D texY;
 layout(binding = 2) uniform sampler2D texU; // NV12: interleaved UV in .rg
 layout(binding = 3) uniform sampler2D texV;
+layout(binding = 4) uniform sampler2D texA; // params.y 2: the picture's own transparency
 
 void main()
 {
@@ -34,7 +35,8 @@ void main()
     }
     st = layer.source.xy + st * layer.source.zw;
     float y = texture(texY, st).r;
-    vec2 c = layer.params.y > 0.5 ? texture(texU, st).rg : vec2(texture(texU, st).r, texture(texV, st).r);
+    bool nv12 = layer.params.y > 0.5 && layer.params.y < 1.5;
+    vec2 c = nv12 ? texture(texU, st).rg : vec2(texture(texU, st).r, texture(texV, st).r);
     if (layer.params.z > 0.5) {
         c -= vec2(128.0 / 255.0);
     } else {
@@ -48,6 +50,7 @@ void main()
         rgb = vec3(y + 1.5748 * c.y, y - 0.187324 * c.x - 0.468124 * c.y, y + 1.8556 * c.x);
     }
     float a = layer.params.x;
+    if (layer.params.y > 1.5) a *= texture(texA, st).r;
     // A colour key: see-through where the pixel's hue (the direction of its chroma) is near the key's,
     // however bright or dark (a backdrop in shadow goes too), with a soft edge. Greys and near-greys have no
     // hue to match and stay. What is left near the edge loses some colour, so no green fringe shows.

@@ -14,6 +14,7 @@ namespace camawesome::media {
 enum class PlaneLayout {
     Nv12,    // Y plane, then interleaved UV at half size (hardware decoders)
     Yuv420p, // Y, U, V planes, chroma at half size (software decoders)
+    Yuva420p, // Y, U, V, then a full-size alpha plane: a picture with see-through parts (PNG, GIF, WebP)
 };
 
 // One decoded picture in system memory. Holds the decoder's buffer until the last reference goes away,
@@ -26,8 +27,8 @@ struct DecodedFrame {
     PlaneLayout layout = PlaneLayout::Yuv420p;
     bool fullRange = false; // JPEG/PC range; most video is limited (16-235)
     bool bt601 = false;     // BT.601 matrix (SD content); otherwise BT.709
-    const std::uint8_t* planes[3] = {};
-    int strides[3] = {};
+    const std::uint8_t* planes[4] = {};
+    int strides[4] = {};
     std::shared_ptr<void> holder; // keeps the planes alive
 };
 
@@ -55,6 +56,16 @@ inline bool isStillImage(const std::string& path)
     std::string ext = path.substr(dot + 1);
     std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "bmp" || ext == "webp" || ext == "tif" || ext == "tiff";
+}
+// An animated picture (GIF) by its extension. VideoDecoder::open decodes its frames once and plays them over
+// and over, for as long as kStillDurationNs, so its clip can be any length.
+inline bool isAnimatedPicture(const std::string& path)
+{
+    const auto dot = path.find_last_of('.');
+    if (dot == std::string::npos) return false;
+    std::string ext = path.substr(dot + 1);
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return ext == "gif";
 }
 inline constexpr std::int64_t kStillDurationNs = 24LL * 3600 * 1'000'000'000; // a day
 
