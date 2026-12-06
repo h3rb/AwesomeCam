@@ -49,6 +49,7 @@ struct ExportClip {
     std::string shape = "rect"; // rect, rounded or circle (core::shapeOf)
     core::Border border{};      // a line inside the edge (core::borderOf)
     core::ChromaKey chromaKey{}; // a colour taken out (core::keyOf)
+    core::ColorAdjust adjust{};  // brightness, contrast, saturation (core::adjustOf)
     // Transitions (core/Transitions.hpp): the one at its start, and how long it shows past its end for the
     // next clip's, with that one's type.
     std::string transitionIn;

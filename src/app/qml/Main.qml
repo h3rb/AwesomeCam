@@ -1503,6 +1503,66 @@ ApplicationWindow {
                                 }
                             }
                         }
+                        ToolButton {
+                            objectName: "colorButton"
+                            readonly property var adjust: window.selectedVideo !== null && window.selectedVideo.adjust !== undefined
+                                                          ? window.selectedVideo.adjust : null
+                            text: adjust !== null ? qsTr("Colour ✓") : qsTr("Colour…")
+                            onClicked: colorDialog.open()
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Brightness, contrast and saturation of this clip's picture (one undo step)")
+                            Dialog {
+                                id: colorDialog
+                                objectName: "colorDialog"
+                                parent: Overlay.overlay
+                                anchors.centerIn: parent
+                                title: qsTr("Colour")
+                                modal: true
+                                Overlay.modal: Rectangle { color: "#99000000" }
+                                standardButtons: Dialog.Ok | Dialog.Cancel | Dialog.Reset
+                                onAboutToShow: {
+                                    const a = window.selectedVideo === null || window.selectedVideo.adjust === undefined
+                                              ? [0, 0, 0] : window.selectedVideo.adjust
+                                    for (let i = 0; i < 3; ++i) colorSliders.itemAt(i).value = Math.round(a[i] * 100)
+                                }
+                                onReset: { for (let i = 0; i < 3; ++i) colorSliders.itemAt(i).value = 0 }
+                                onAccepted: {
+                                    if (window.selectedVideo === null) return
+                                    project.run("clip.set-color", { clip: window.selectedVideo.id,
+                                                                    brightness: colorSliders.itemAt(0).value / 100,
+                                                                    contrast: colorSliders.itemAt(1).value / 100,
+                                                                    saturation: colorSliders.itemAt(2).value / 100 })
+                                }
+                                ColumnLayout {
+                                    Label { text: qsTr("0 is as recorded. Saturation all the way down is black and white.") }
+                                    Repeater {
+                                        id: colorSliders
+                                        model: [qsTr("Brightness"), qsTr("Contrast"), qsTr("Saturation")]
+                                        delegate: RowLayout {
+                                            required property string modelData
+                                            required property int index
+                                            property alias value: colorSlider.value
+                                            Label {
+                                                text: parent.modelData
+                                                Layout.preferredWidth: 80
+                                            }
+                                            Slider {
+                                                id: colorSlider
+                                                objectName: "color_" + parent.index
+                                                from: -100
+                                                to: 100
+                                                stepSize: 1
+                                                Layout.preferredWidth: 200
+                                            }
+                                            Label {
+                                                text: (colorSlider.value > 0 ? "+" : "") + Math.round(colorSlider.value)
+                                                Layout.preferredWidth: 40
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         // How the picture leaves the keyframe at the playhead for the next one.
                         ComboBox {
                             id: easeBox
