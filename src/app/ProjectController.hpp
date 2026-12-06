@@ -50,6 +50,8 @@ class ProjectController : public QObject {
     Q_PROPERTY(QVariantList markers READ markers NOTIFY changed)
     // Media whose file is not where the project says: [{id, path, name}]. Relink them with relink().
     Q_PROPERTY(QVariantList missingMedia READ missingMedia NOTIFY changed)
+    // Every media file: [{id, path, name, duration, video, audio, uses, missing}], uses counting the clips that show it.
+    Q_PROPERTY(QVariantList mediaFiles READ mediaFiles NOTIFY changed)
     // Goes up each time a media file's waveform is ready: bind to it to ask peaks() again.
     Q_PROPERTY(int waveformVersion READ waveformVersion NOTIFY waveformsChanged)
     Q_PROPERTY(double duration READ duration NOTIFY changed)
@@ -131,6 +133,12 @@ public:
     Q_INVOKABLE QString appendFile(const QString& path);
     Q_INVOKABLE bool hasMedia(const QString& path) const;
     QVariantList missingMedia() const;
+    QVariantList mediaFiles() const;
+    // Puts a whole media file on the timeline at `at` seconds: on the first video track (audio, for a
+    // sound-only file), made if there is none. One undo step. Returns the new clip's id, or "".
+    Q_INVOKABLE QString placeMedia(const QString& mediaId, double at);
+    // Takes every media file no clip uses out of the project, as one undo step. Returns how many.
+    Q_INVOKABLE int removeUnusedMedia();
     // Where a recording's cursor and clicks are saved (recorder::Session): next to the video.
     static QString inputLogFor(const QString& mediaPath);
     // Points missing media at `path` (probed first), then finds any other missing files by name in the same

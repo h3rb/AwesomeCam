@@ -487,6 +487,24 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 });
             });
 
+    bus.add({"media.remove", "Take a file out of the project's media; refused while a clip uses it",
+             schema(R"({"type":"object","properties":{"media":{"type":"string"}},"required":["media"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    const std::string id = a["media"].get<std::string>();
+                    auto m = std::find_if(p.media.begin(), p.media.end(), [&](const Media& x) { return x.id == id; });
+                    if (m == p.media.end()) refuse("no media " + id);
+                    std::size_t uses = 0;
+                    for (const auto& t : p.tracks)
+                        for (const auto& c : t.clips)
+                            if (c.media == id) ++uses;
+                    if (uses > 0) refuse(id + " is used by " + std::to_string(uses) + (uses == 1 ? " clip" : " clips"));
+                    Json out{{"id", m->id}, {"path", m->path}};
+                    p.media.erase(m);
+                    return out;
+                });
+            });
+
     bus.add({"track.add", "Add track",
              schema(R"({"type":"object","properties":{"kind":{"enum":["video","audio","overlay","zoom","caption"],"default":"video"},
                         "name":{"type":"string","default":""},"at":{"type":"integer","minimum":0}},"additionalProperties":false})")},
