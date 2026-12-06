@@ -8,6 +8,7 @@
 #include <QRectF>
 #include <QSize>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -33,6 +34,8 @@ struct Layer {
     QRectF mask;
     // The part of the frame shown, in the frame's 0..1 coordinates (a crop); the whole frame by default.
     QRectF source{0, 0, 1, 1};
+    // A line just inside the edge, following the corners: red, green, blue (0..1) and width in output pixels.
+    std::array<float, 4> border{0, 0, 0, 0};
 };
 
 // Draws decoded frames as layers with the GPU: uploads each new frame's planes once, converts YUV to RGB

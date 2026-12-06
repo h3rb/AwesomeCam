@@ -1330,6 +1330,35 @@ ApplicationWindow {
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Draw the picture as it is, with rounded corners, or as a circle from its middle (a webcam bubble; crop it to choose what is in the circle)")
                         }
+                        // A line inside the picture's edge, following its shape. One undo step.
+                        ComboBox {
+                            objectName: "borderBox"
+                            Layout.preferredWidth: 150
+                            textRole: "text"
+                            model: [{ text: qsTr("Border: none"), width: 0, color: "#ffffff" },
+                                    { text: qsTr("Border: thin white"), width: 0.02, color: "#ffffff" },
+                                    { text: qsTr("Border: thick white"), width: 0.05, color: "#ffffff" },
+                                    { text: qsTr("Border: thin black"), width: 0.02, color: "#000000" },
+                                    { text: qsTr("Border: blue"), width: 0.03, color: "#3b82f6" }]
+                            readonly property real currentWidth: window.selectedVideo !== null && window.selectedVideo.border !== undefined
+                                                                 ? window.selectedVideo.border[3] : 0
+                            readonly property string currentColor: window.selectedVideo !== null && window.selectedVideo.borderColor !== undefined
+                                                                   ? window.selectedVideo.borderColor.toLowerCase() : "#ffffff"
+                            function find() {
+                                for (let i = 0; i < model.length; ++i)
+                                    if (Math.abs(model[i].width - currentWidth) < 1e-6 && (currentWidth === 0 || model[i].color === currentColor)) return i
+                                return -1
+                            }
+                            currentIndex: find()
+                            displayText: currentIndex >= 0 ? currentText : qsTr("Border: custom")
+                            onActivated: index => {
+                                if (window.selectedVideo !== null && index !== find())
+                                    project.run("clip.set-border", { clip: window.selectedVideo.id, width: model[index].width, color: model[index].color })
+                                currentIndex = Qt.binding(() => find()) // follows undo too
+                            }
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Draw a line round the picture, following its shape: a ring round a webcam bubble")
+                        }
                         ToolButton {
                             objectName: "cropButton"
                             readonly property var crop: window.selectedVideo !== null && window.selectedVideo.crop !== undefined
