@@ -68,10 +68,15 @@ inline void fitToFrame(Layer& l)
 // about its centre; the crop goes along with it.
 inline void applyCrop(Layer& l, const core::Crop& c)
 {
-    if (c.none()) return;
-    const auto k = c.kept();
-    l.rect = QRectF(l.rect.x() + k[0] * l.rect.width(), l.rect.y() + k[1] * l.rect.height(), k[2] * l.rect.width(), k[3] * l.rect.height());
-    l.source = QRectF(k[0], k[1], k[2], k[3]);
+    if (!c.none()) {
+        const auto k = c.kept();
+        l.rect = QRectF(l.rect.x() + k[0] * l.rect.width(), l.rect.y() + k[1] * l.rect.height(), k[2] * l.rect.width(), k[3] * l.rect.height());
+        l.source = QRectF(k[0], k[1], k[2], k[3]);
+    }
+    // A flip reads what is kept from the other side: the shader samples source.xy + uv * source.wh, so a
+    // negative width or height turns it over. applyShape keeps working on it as it is.
+    if (c.flipH) l.source = QRectF(l.source.x() + l.source.width(), l.source.y(), -l.source.width(), l.source.height());
+    if (c.flipV) l.source = QRectF(l.source.x(), l.source.y() + l.source.height(), l.source.width(), -l.source.height());
 }
 
 // A layer drawn in its clip's shape (core::shapeOf): rounded corners, or the middle square as a circle.

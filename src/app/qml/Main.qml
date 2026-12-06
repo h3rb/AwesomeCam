@@ -1310,6 +1310,29 @@ ApplicationWindow {
                                 }
                             }
                         }
+                        // Mirror or turn over the picture. One undo step.
+                        ComboBox {
+                            objectName: "flipBox"
+                            Layout.preferredWidth: 150
+                            textRole: "text"
+                            valueRole: "value"
+                            model: [{ text: qsTr("Flip: none"), value: "" },
+                                    { text: qsTr("Flip: mirror"), value: "h" },
+                                    { text: qsTr("Flip: upside down"), value: "v" },
+                                    { text: qsTr("Flip: both"), value: "hv" }]
+                            readonly property string current: window.selectedVideo !== null && window.selectedVideo.flip !== undefined
+                                                              ? window.selectedVideo.flip : ""
+                            currentIndex: count > 0 ? indexOfValue(current) : -1
+                            onActivated: {
+                                if (currentValue !== current && window.selectedVideo !== null)
+                                    project.run("clip.set-flip", { clip: window.selectedVideo.id,
+                                                                   horizontal: currentValue.indexOf("h") >= 0,
+                                                                   vertical: currentValue.indexOf("v") >= 0 })
+                                currentIndex = Qt.binding(() => indexOfValue(current)) // follows undo too
+                            }
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Mirror the picture left to right (a webcam as in a mirror) or turn it upside down")
+                        }
                         // The picture's outline; a circle makes a webcam bubble. One undo step.
                         ComboBox {
                             objectName: "shapeBox"

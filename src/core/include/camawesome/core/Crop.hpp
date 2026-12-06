@@ -15,6 +15,9 @@ namespace camawesome::core {
 // clip's params as "crop": [left, top, right, bottom]; set with clip.set-crop.
 struct Crop {
     double left = 0, top = 0, right = 0, bottom = 0;
+    // Mirrored left to right, upside down: what is kept is turned over where it stands. Saved in the clip's
+    // params as "flip" ("h", "v" or "hv"), apart from the edges; set with clip.set-flip.
+    bool flipH = false, flipV = false;
 
     static constexpr double kMaxEach = 0.9;  // one edge
     static constexpr double kMinKept = 0.05; // what has to stay across or down
@@ -30,16 +33,22 @@ struct Crop {
     }
 };
 
-// A clip's crop from its params; anything malformed or out of range reads as no crop.
+// A clip's crop from its params, with its flip; anything malformed or out of range reads as no crop.
 inline Crop cropOf(const Json& params)
 {
     Crop c;
-    if (!params.is_object() || !params.contains("crop")) return c;
+    if (!params.is_object()) return c;
+    if (params.contains("flip") && params["flip"].is_string()) {
+        const std::string f = params["flip"].get<std::string>();
+        c.flipH = f.find('h') != std::string::npos;
+        c.flipV = f.find('v') != std::string::npos;
+    }
+    if (!params.contains("crop")) return c;
     const Json& a = params["crop"];
     if (!a.is_array() || a.size() != 4) return c;
     for (const Json& v : a)
         if (!v.is_number()) return c;
-    const Crop read{a[0].get<double>(), a[1].get<double>(), a[2].get<double>(), a[3].get<double>()};
+    const Crop read{a[0].get<double>(), a[1].get<double>(), a[2].get<double>(), a[3].get<double>(), c.flipH, c.flipV};
     return read.valid() ? read : c;
 }
 

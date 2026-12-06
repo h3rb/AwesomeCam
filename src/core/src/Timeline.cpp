@@ -986,6 +986,29 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 return r;
             });
 
+    bus.add({"clip.set-flip",
+             "Turn a video clip's picture over: `horizontal` mirrors it left to right (a webcam as in a mirror), "
+             "`vertical` turns it upside down. Only the ones given change; both false removes the flip",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},"horizontal":{"type":"boolean"},
+                        "vertical":{"type":"boolean"}},"required":["clip"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                CommandResult r = changing(p, [&] {
+                    Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
+                    if (!c.plugin.empty()) refuse(c.id + " is a " + c.plugin + ", not a video clip");
+                    if (!c.params.is_object()) c.params = Json::object();
+                    const Crop now = cropOf(c.params);
+                    const bool h = a.value("horizontal", now.flipH), v = a.value("vertical", now.flipV);
+                    if (!h && !v) {
+                        c.params.erase("flip");
+                    } else {
+                        c.params["flip"] = std::string(h ? "h" : "") + (v ? "v" : "");
+                    }
+                    return clipJson(c);
+                });
+                r.label = "Flip clip";
+                return r;
+            });
+
     bus.add({"clip.set-shape",
              "Draw a video clip's picture as it is (rect), with rounded corners (rounded), or as a circle cut from the "
              "middle of what its crop leaves (circle: a webcam bubble)",
