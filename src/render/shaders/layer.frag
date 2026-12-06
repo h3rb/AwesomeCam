@@ -12,6 +12,7 @@ layout(std140, binding = 0) uniform Layer {
     vec4 mask;
     vec4 source;
     vec4 border;
+    vec4 key;
 } layer;
 
 layout(binding = 1) uniform sampler2D texY;
@@ -46,6 +47,20 @@ void main()
         rgb = vec3(y + 1.5748 * c.y, y - 0.187324 * c.x - 0.468124 * c.y, y + 1.8556 * c.x);
     }
     float a = layer.params.x;
+    // A colour key: see-through where the pixel's hue (the direction of its chroma) is near the key's,
+    // however bright or dark (a backdrop in shadow goes too), with a soft edge. Greys and near-greys have no
+    // hue to match and stay. What is left near the edge loses some colour, so no green fringe shows.
+    if (layer.key.z > 0.0) {
+        vec3 k = clamp(rgb, 0.0, 1.0);
+        vec2 chroma = vec2(dot(k, vec3(-0.1146, -0.3854, 0.5)), dot(k, vec3(0.5, -0.4542, -0.0458)));
+        float strength = length(chroma);
+        float d = distance(chroma / max(strength, 1e-5), normalize(layer.key.xy));
+        float keep = smoothstep(layer.key.z, layer.key.z + max(layer.key.w, 1e-4), d);
+        keep = max(keep, 1.0 - smoothstep(0.03, 0.08, strength));
+        a *= keep;
+        float luma = dot(k, vec3(0.2126, 0.7152, 0.0722));
+        rgb = mix(vec3(luma), rgb, mix(0.3, 1.0, keep));
+    }
     // Rounded corners: coverage of a rounded rectangle, antialiased over about a pixel. A border is the band
     // within its width of that edge.
     float r = max(0.0, min(layer.shape.x, 0.5 * min(layer.shape.y, layer.shape.z)));

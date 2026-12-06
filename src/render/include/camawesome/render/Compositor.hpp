@@ -36,6 +36,8 @@ struct Layer {
     QRectF source{0, 0, 1, 1};
     // A line just inside the edge, following the corners: red, green, blue (0..1) and width in output pixels.
     std::array<float, 4> border{0, 0, 0, 0};
+    // A colour taken out (core::ChromaKey): its Cb and Cr, tolerance and softness (tolerance 0: none).
+    std::array<float, 4> chromaKey{0, 0, 0, 0};
 };
 
 // Draws decoded frames as layers with the GPU: uploads each new frame's planes once, converts YUV to RGB

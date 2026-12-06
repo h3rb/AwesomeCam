@@ -156,6 +156,7 @@ public:
             render::applyCrop(l, place.crop);
             render::applyShape(l, place.shape);
             render::applyBorder(l, place.border);
+            render::applyKey(l, place.chromaKey);
             const bool current = l.frame != nullptr && media::covers(*l.frame, st);
             allCover = allCover && current;
             allResponded = allResponded && l.frame != nullptr &&
@@ -573,6 +574,11 @@ void PreviewItem::openSources(bool reuse)
             w.place.crop = {crop[0].toDouble(), crop[1].toDouble(), crop[2].toDouble(), crop[3].toDouble()};
         }
         w.place.shape = c.value(QStringLiteral("shape"), QStringLiteral("rect")).toString().toStdString();
+        if (const QVariantList k = c.value(QStringLiteral("key")).toList(); k.size() == 5) {
+            w.place.chromaKey.rgb = {k[0].toFloat(), k[1].toFloat(), k[2].toFloat()};
+            w.place.chromaKey.tolerance = k[3].toDouble();
+            w.place.chromaKey.softness = k[4].toDouble();
+        }
         if (const QVariantList b = c.value(QStringLiteral("border")).toList(); b.size() == 4) {
             w.place.border.width = b[3].toDouble();
             w.place.border.rgb = {b[0].toFloat(), b[1].toFloat(), b[2].toFloat()};

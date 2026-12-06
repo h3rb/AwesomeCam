@@ -665,6 +665,10 @@ QVariantList ProjectController::clips() const
                 clip.insert(QStringLiteral("crop"), QVariantList{crop.left, crop.top, crop.right, crop.bottom});
             }
             if (const std::string shape = core::shapeOf(c.params); shape != "rect") clip.insert(QStringLiteral("shape"), QString::fromStdString(shape));
+            if (const core::ChromaKey k = core::keyOf(c.params); !k.none()) {
+                clip.insert(QStringLiteral("key"), QVariantList{k.rgb[0], k.rgb[1], k.rgb[2], k.tolerance, k.softness});
+                clip.insert(QStringLiteral("keyColor"), QString::fromStdString(c.params["key"].value("color", std::string())).toLower());
+            }
             if (const core::Border b = core::borderOf(c.params); !b.none()) {
                 clip.insert(QStringLiteral("border"), QVariantList{b.rgb[0], b.rgb[1], b.rgb[2], b.width});
                 clip.insert(QStringLiteral("borderColor"), QString::fromStdString(c.params["border"].value("color", std::string("#ffffff"))));

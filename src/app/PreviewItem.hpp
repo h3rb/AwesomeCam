@@ -187,6 +187,7 @@ private:
         core::Crop crop{};
         std::string shape = "rect";
         core::Border border{};
+        core::ChromaKey chromaKey{};
         [[nodiscard]] std::int64_t endNs() const { return startNs + durationNs; }
     };
     void openSources(bool reuse);
