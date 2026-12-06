@@ -3,6 +3,7 @@
 #include "ExportController.hpp"
 
 #include "PortableMode.hpp"
+#include "TaskbarProgress.hpp"
 
 #include "camawesome/core/Captions.hpp"
 #include "camawesome/core/Crop.hpp"
@@ -28,7 +29,14 @@ constexpr std::int64_t kNsPerUs = 1000;
 
 } // namespace
 
-ExportController::ExportController(QObject* parent) : QObject(parent) {}
+ExportController::ExportController(QObject* parent) : QObject(parent)
+{
+    // The taskbar button follows the export.
+    connect(this, &ExportController::stateChanged, this, [this] {
+        if (running_) taskbar::setProgress(progress());
+        else taskbar::clear();
+    });
+}
 
 ExportController::~ExportController()
 {
@@ -391,6 +399,7 @@ void ExportController::done(const render::ExportResult& result, const QString& e
         status_ = tr("Export failed: %1").arg(error);
     }
     emit stateChanged();
+    if (result.elapsedS > 10 || !error.isEmpty()) taskbar::flashIfInBack(); // a long one, or a failure, while in the back
     emit finished(path, error);
 }
 
