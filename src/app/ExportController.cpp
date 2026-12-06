@@ -143,8 +143,8 @@ void ExportController::setProject(ProjectController* project)
                              "an animated GIF (.gif, no sound), the sound only (.wav) or one picture of the frame at `from` (.png, .jpg)",
              core::Json::parse(R"({"type":"object","properties":{
                  "path":{"type":"string","minLength":1},
-                 "width":{"type":"integer","minimum":16,"maximum":7680,"default":1920},
-                 "height":{"type":"integer","minimum":16,"maximum":4320,"default":1080},
+                 "width":{"type":"integer","minimum":16,"maximum":7680,"description":"default: the project's frame, as project.set-canvas sets it"},
+                 "height":{"type":"integer","minimum":16,"maximum":4320,"description":"default: the project's frame"},
                  "fps":{"type":"integer","minimum":1,"maximum":240,"default":60},
                  "codec":{"enum":["h264","hevc"],"default":"h264"},
                  "quality":{"enum":["small","standard","high","size"],"default":"standard"},
@@ -153,9 +153,9 @@ void ExportController::setProject(ProjectController* project)
                  "from":{"type":"number","minimum":0,"default":0},
                  "to":{"type":"number","minimum":0},
                  "captions":{"enum":["burn","file","both","none"],"default":"burn"},
-                 "framing":{"enum":["fit","fill","follow"],"default":"fit"},
-                 "focusX":{"type":"number","minimum":0,"maximum":1,"default":0.5},
-                 "focusY":{"type":"number","minimum":0,"maximum":1,"default":0.5},
+                 "framing":{"enum":["fit","fill","follow"],"description":"default: fill at the project's frame size, else fit"},
+                 "focusX":{"type":"number","minimum":0,"maximum":1,"description":"default: the project's frame's"},
+                 "focusY":{"type":"number","minimum":0,"maximum":1,"description":"default: the project's frame's"},
                  "motionBlur":{"type":"boolean","default":false},
                  "chapters":{"type":"boolean","default":false},
                  "loudness":{"type":"number","minimum":-40,"maximum":-5}},
@@ -164,8 +164,11 @@ void ExportController::setProject(ProjectController* project)
             [this](const core::Json& a) {
                 render::ExportOptions o;
                 o.path = QFileInfo(QString::fromStdString(a["path"].get<std::string>())).absoluteFilePath().toStdString();
-                o.width = a.value("width", 1920);
-                o.height = a.value("height", 1080);
+                // The project's frame unless told otherwise: its size, and its part of the canvas.
+                const core::Canvas frame = project_ != nullptr ? project_->project().canvas : core::Canvas{};
+                const bool frameSize = !a.contains("width") && !a.contains("height");
+                o.width = a.value("width", frame.width);
+                o.height = a.value("height", frame.height);
                 o.fps = a.value("fps", 60);
                 o.codec = a.value("codec", std::string("h264"));
                 o.bitrate = bitrateFor(a.value("quality", std::string("standard")), o.codec, o.width, o.height, o.fps);
@@ -174,11 +177,11 @@ void ExportController::setProject(ProjectController* project)
                 if (a.contains("to")) o.toNs = static_cast<std::int64_t>(a["to"].get<double>() * 1e9);
                 const std::string captions = a.value("captions", std::string("burn"));
                 o.burnCaptions = captions == "burn" || captions == "both";
-                const std::string framing = a.value("framing", std::string("fit"));
+                const std::string framing = a.value("framing", std::string(frameSize ? "fill" : "fit"));
                 o.fill = framing == "fill" || framing == "follow";
                 o.followCursor = framing == "follow";
-                o.focusX = a.value("focusX", 0.5);
-                o.focusY = a.value("focusY", 0.5);
+                o.focusX = a.value("focusX", frame.focusX);
+                o.focusY = a.value("focusY", frame.focusY);
                 o.motionBlur = a.value("motionBlur", false);
                 o.loudness = a.value("loudness", 0.0);
                 const bool fit = a.value("quality", std::string("standard")) == "size";
@@ -336,6 +339,10 @@ bool ExportController::start(const QString& path, int width, int height, int fps
     o.burnCaptions = captions == QStringLiteral("burn") || captions == QStringLiteral("both");
     o.fill = framing == QStringLiteral("fill") || framing == QStringLiteral("follow");
     o.followCursor = framing == QStringLiteral("follow");
+    if (project_ != nullptr) { // a crop keeps the part of the canvas the project's frame shows
+        o.focusX = project_->project().canvas.focusX;
+        o.focusY = project_->project().canvas.focusY;
+    }
     o.motionBlur = motionBlur;
     o.fromNs = static_cast<std::int64_t>(std::max(0.0, fromSeconds_) * 1e9);
     if (toSeconds_ > fromSeconds_) o.toNs = static_cast<std::int64_t>(toSeconds_ * 1e9);

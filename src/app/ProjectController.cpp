@@ -871,6 +871,18 @@ QVariantMap ProjectController::look() const
     return QJsonDocument::fromJson(QByteArray::fromStdString(project_.look.dump())).object().toVariantMap();
 }
 
+QVariantMap ProjectController::canvas() const
+{
+    const core::Canvas& c = project_.canvas;
+    const core::Canvas::Rect f = c.frame();
+    return {{QStringLiteral("width"), c.width},
+            {QStringLiteral("height"), c.height},
+            {QStringLiteral("focusX"), c.focusX},
+            {QStringLiteral("focusY"), c.focusY},
+            {QStringLiteral("frame"), QVariantMap{{QStringLiteral("x"), f.x}, {QStringLiteral("y"), f.y},
+                                                  {QStringLiteral("width"), f.w}, {QStringLiteral("height"), f.h}}}};
+}
+
 QString ProjectController::chaptersText() const
 {
     const auto stamp = [](core::Micros us) {
