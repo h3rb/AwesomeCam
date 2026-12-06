@@ -1044,6 +1044,7 @@ ApplicationWindow {
                                     { param: "smooth", key: "smooth", label: qsTr("Smooth"), tip: qsTr("Smooth the cursor's path (averaged over a quarter second)") },
                                     { param: "clickRings", key: "clickRings", label: qsTr("Click rings"), tip: qsTr("Show a ring at each click") },
                                     { param: "highlight", key: "highlight", label: qsTr("Highlight"), tip: qsTr("Draw a soft yellow disc behind the pointer so viewers can find it") },
+                                    { param: "spotlight", key: "spotlight", label: qsTr("Spotlight"), tip: qsTr("Dim the picture except a circle round the pointer") },
                                     { param: "clickSound", key: "clickSound", label: qsTr("Click sound"), tip: qsTr("Add a click to the sound at each mouse click, in the preview and the export") }]
                             delegate: CheckBox {
                                 required property var modelData
