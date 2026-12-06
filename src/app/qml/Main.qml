@@ -2014,7 +2014,7 @@ ApplicationWindow {
                 onImplicitHeightChanged: tallest = Math.max(tallest, implicitHeight)
                 onWidthChanged: tallest = implicitHeight
                 Layout.minimumHeight: 44
-                Layout.preferredHeight: Math.max(44, tallest, implicitHeight)
+                Layout.preferredHeight: Math.max(44, tallest)
                 background: Rectangle {
                     color: "#232328"
                     Rectangle { width: parent.width; height: 1; color: "#3f3f46" }
