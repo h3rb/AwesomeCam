@@ -2313,6 +2313,7 @@ ApplicationWindow {
                 position: preview.position
                 rangeIn: window.rangeIn
                 rangeOut: window.rangeOut
+                snapping: snapButton.checked
                 onSeekRequested: seconds => preview.seek(seconds)
             }
 
@@ -2353,6 +2354,21 @@ ApplicationWindow {
                         onClicked: preview.stepFrames(1)
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Next frame (Right arrow)")
+                    }
+                    Button {
+                        id: snapButton
+                        objectName: "snapButton"
+                        // The style draws a checked button much like any other: say it.
+                        text: checked ? qsTr("Snap ✓") : qsTr("Snap off")
+                        checkable: true
+                        checked: true
+                        Settings {
+                            category: "timeline"
+                            property alias snapping: snapButton.checked
+                        }
+                        ToolTip.visible: hovered
+                        ToolTip.text: checked ? qsTr("Moves and trims snap to the playhead and clip edges. Click to turn snapping off")
+                                              : qsTr("Snapping is off: clips land where you let go. Click to turn it on")
                     }
                     Slider {
                         id: scrubber
