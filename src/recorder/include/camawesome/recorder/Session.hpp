@@ -37,6 +37,9 @@ struct SessionOptions {
     int webcamHeight = 1080;
     double webcamFps = 30;
     bool recordInput = true;          // cursor and clicks to <path>.input.jsonl, for auto-zoom later
+    // > 0: replay mode. Nothing is written to `path` (it only names the format) and no cursor file is kept;
+    // the last replaySeconds stay in memory and saveReplay() writes them to a file of their own.
+    double replaySeconds = 0;
 
     // Finer control, mostly for camawesome-cli capture. Defaults suit the app.
     int width = 0;                    // screen track size; 0 = the captured area's
@@ -109,6 +112,10 @@ public:
     void start(const SessionOptions& options);
     // Drains every encoder and closes the file. Safe to call twice.
     void stop();
+    // Replay mode: writes the last replaySeconds to `path` while recording goes on; returns the seconds
+    // written. Callable from any thread. Throws std::logic_error when not recording in replay mode,
+    // std::runtime_error when the file cannot be written.
+    double saveReplay(const std::string& path);
     [[nodiscard]] SessionStatus status() const;
     // Valid after stop().
     [[nodiscard]] SessionReport report() const;

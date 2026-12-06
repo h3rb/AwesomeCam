@@ -54,6 +54,8 @@ public:
         muxer_->finish();
     }
 
+    double saveReplay(const std::string& path) override { return muxer_->saveReplay(path); }
+
 private:
     std::shared_ptr<Muxer> muxer_;
     Origin origin_{-1};
