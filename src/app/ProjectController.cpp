@@ -719,6 +719,7 @@ QVariantList ProjectController::cursors() const
                                    {QStringLiteral("scale"), s.scale},
                                    {QStringLiteral("highlight"), s.highlight},
                                    {QStringLiteral("clickSound"), s.clickSound},
+                                   {QStringLiteral("spotlight"), s.spotlight},
                                    {QStringLiteral("muted"), track.muted},
                                    {QStringLiteral("smooth"), s.smooth},
                                    {QStringLiteral("clickRings"), s.rings},

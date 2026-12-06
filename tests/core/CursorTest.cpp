@@ -98,6 +98,27 @@ TEST_CASE("the cursor is drawn as an outlined arrow over its click rings, on its
     CHECK(shapes[0].fill.a < 1);
     CHECK(shapes[1].kind == ShapeKind::Triangle);
 
+    // A spotlight is drawn before everything else: rings round the pointer, clear inside, reaching past the
+    // canvas outside.
+    shapes.clear();
+    style.highlight = false;
+    style.spotlight = true;
+    appendCursorShapes(shapes, cursorAt(path, 500'000), {}, style);
+    REQUIRE(shapes.size() == static_cast<std::size_t>(kSpotlightSteps) + 4);
+    for (int i = 0; i < kSpotlightSteps; ++i) {
+        const Shape& s = shapes[static_cast<std::size_t>(i)];
+        CHECK(s.kind == ShapeKind::Ellipse);
+        CHECK(s.fill.a == 0);
+        CHECK(s.x + s.w / 2 == Approx(shapes[kSpotlightSteps].x)); // centred on the tip
+        const float inner = s.w / 2 - s.strokeWidth / 2;
+        CHECK(inner > kSpotlightRadius - kSpotlightSoftness);
+        CHECK(inner < kSpotlightRadius + kSpotlightSoftness);
+        CHECK(s.w / 2 + s.strokeWidth / 2 > 1920 + 1080);
+    }
+    CHECK(CursorStyle::fromParams({{"cursorSpotlight", true}}).spotlight);
+    style.spotlight = false;
+    style.highlight = true;
+
     // Before the first event, nothing, not even the highlight.
     shapes.clear();
     appendCursorShapes(shapes, cursorAt(path, 0), {}, style);
