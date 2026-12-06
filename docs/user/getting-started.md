@@ -40,10 +40,10 @@ If the app or the computer stops while recording, the next start offers to repai
 
 ## Edit
 
-The **Preview** tab holds the timeline: one row per track, the preview above it, and the transport (Play, mute, frame steps) below.
+The **Preview** tab has, from the top: the toolbar, the picture, the **inspector**, the timeline (one row per track) and the transport (Play, mute, frame steps).
 
 - **Add media…** brings in video and sound files; each goes on a track of its own. You can also drop files on the preview, or start with **Open project…**.
-- **Select** a clip by clicking it. Its settings appear on the row under the toolbar.
+- **Select** a clip by clicking it. Its settings appear in the inspector, the bar between the picture and the timeline. The inspector stays in place when nothing is selected, so the picture does not move.
 - **Trim** by dragging a clip's left or right edge. **Move** it by dragging, also onto another track. Clips snap to each other and to the playhead; the **Snap** button under the timeline turns that off and on.
 - **Split** with **S** at the playhead: the selected clip, or every track when nothing is selected. **Delete** removes the selected clip.
 - **Undo** and **Redo** (Ctrl+Z, Ctrl+Y) cover every change.
