@@ -7,9 +7,138 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <functional>
 #include <utility>
 
 namespace camawesome::media {
+
+namespace {
+
+// Plays sound faster or slower at its own pitch (WSOLA): windows of the input, 30 ms long, are laid down
+// half a window apart in the output, overlapping and cross-fading, while the place they are taken from in
+// the input moves on by half a window times the speed. Each window is taken from where, within 10 ms of
+// that place, it best continues the one before (the most alike waveform), so the overlaps add up without
+// beats or clicks.
+class Stretcher {
+public:
+    // From input frame 0 (where the reader is now), the first output frame plays input time `offset`.
+    void reset(int rate, int channels, double speed, double offset)
+    {
+        ch_ = static_cast<std::size_t>(std::max(1, channels));
+        hop_ = std::max(4, static_cast<int>(std::lround(0.015 * rate)));
+        search_ = std::max(2, static_cast<int>(std::lround(0.010 * rate)));
+        speed_ = speed;
+        pos_ = offset;
+        natural_ = -1;
+        in_.clear();
+        inStart_ = 0;
+        ready_.clear();
+        readyAt_ = 0;
+        tail_.assign(static_cast<std::size_t>(hop_) * ch_, 0.0f);
+        window_.resize(static_cast<std::size_t>(2 * hop_));
+        for (std::size_t i = 0; i < window_.size(); ++i)
+            window_[i] = static_cast<float>(0.5 - 0.5 * std::cos(2 * 3.14159265358979 * static_cast<double>(i) / static_cast<double>(window_.size())));
+    }
+
+    // Writes the next `frames` frames (interleaved), pulling input in order with `pull(out, frames)`.
+    void render(float* out, int frames, const std::function<void(float*, int)>& pull)
+    {
+        auto left = static_cast<std::size_t>(frames) * ch_;
+        while (left > 0) {
+            if (readyAt_ >= ready_.size()) step(pull);
+            const std::size_t n = std::min(left, ready_.size() - readyAt_);
+            std::copy_n(ready_.begin() + static_cast<std::ptrdiff_t>(readyAt_), n, out);
+            out += n;
+            readyAt_ += n;
+            left -= n;
+        }
+    }
+
+private:
+    [[nodiscard]] std::int64_t inEnd() const { return inStart_ + static_cast<std::int64_t>(in_.size() / ch_); }
+    [[nodiscard]] const float* at(std::int64_t frame) const { return in_.data() + static_cast<std::size_t>(frame - inStart_) * ch_; }
+    void need(std::int64_t end, const std::function<void(float*, int)>& pull)
+    {
+        while (inEnd() < end) {
+            const int n = static_cast<int>(std::max<std::int64_t>(2048, end - inEnd()));
+            const std::size_t old = in_.size();
+            in_.resize(old + static_cast<std::size_t>(n) * ch_);
+            pull(in_.data() + old, n);
+        }
+    }
+    // How alike the `hop_` frames from `a` and from `b` are (all channels summed): their correlation over the
+    // energy at `a`, every other frame.
+    [[nodiscard]] double likeness(std::int64_t a, std::int64_t b) const
+    {
+        double dot = 0, energy = 1e-9;
+        for (int i = 0; i < hop_; i += 2) {
+            const float* x = at(a + i);
+            const float* y = at(b + i);
+            float xs = 0, ys = 0;
+            for (std::size_t c = 0; c < ch_; ++c) {
+                xs += x[c];
+                ys += y[c];
+            }
+            dot += static_cast<double>(xs) * ys;
+            energy += static_cast<double>(xs) * xs;
+        }
+        return dot / std::sqrt(energy);
+    }
+    void step(const std::function<void(float*, int)>& pull)
+    {
+        const auto nominal = static_cast<std::int64_t>(std::llround(pos_));
+        std::int64_t best = std::max<std::int64_t>(nominal, inStart_);
+        if (natural_ >= 0) {
+            const std::int64_t lo = std::max<std::int64_t>(nominal - search_, inStart_);
+            const std::int64_t hi = std::max(lo, nominal + search_);
+            need(std::max(hi, natural_) + hop_, pull);
+            double bestScore = -1e300;
+            for (std::int64_t c = lo; c <= hi; ++c) {
+                const double score = likeness(c, natural_);
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = c;
+                }
+            }
+        }
+        need(best + 2 * hop_, pull);
+        ready_.resize(static_cast<std::size_t>(hop_) * ch_);
+        readyAt_ = 0;
+        for (int i = 0; i < hop_; ++i) {
+            const float* x = at(best + i);
+            const float* x2 = at(best + hop_ + i);
+            for (std::size_t c = 0; c < ch_; ++c) {
+                const std::size_t k = static_cast<std::size_t>(i) * ch_ + c;
+                // The first window is taken whole: nothing before it to fade in over.
+                ready_[k] = natural_ < 0 ? x[c] : tail_[k] + x[c] * window_[static_cast<std::size_t>(i)];
+                tail_[k] = x2[c] * window_[static_cast<std::size_t>(hop_ + i)];
+            }
+        }
+        natural_ = best + hop_;
+        pos_ += hop_ * speed_;
+        // Let go of what no later window can be taken from.
+        const std::int64_t keep = std::min(static_cast<std::int64_t>(std::floor(pos_)) - search_, natural_);
+        if (keep - inStart_ > 8192) {
+            in_.erase(in_.begin(), in_.begin() + static_cast<std::ptrdiff_t>(static_cast<std::size_t>(keep - inStart_) * ch_));
+            inStart_ = keep;
+        }
+    }
+
+    std::size_t ch_ = 1;
+    int hop_ = 4;
+    int search_ = 2;
+    double speed_ = 1;
+    double pos_ = 0;              // input frame the next window nominally starts at
+    std::int64_t natural_ = -1;   // where the last window would carry on; -1: no window yet
+    std::vector<float> in_;       // input frames from inStart_
+    std::int64_t inStart_ = 0;
+    std::vector<float> tail_;     // the last window's second half, windowed, to add to the next
+    std::vector<float> ready_;    // output made and not yet given, from readyAt_
+    std::size_t readyAt_ = 0;
+    std::vector<float> window_;
+};
+
+} // namespace
 
 struct AudioMixer::Source {
     MixClip clip;
@@ -26,6 +155,7 @@ struct AudioMixer::Source {
     // from the clip's in point).
     std::vector<float> buf;
     std::int64_t bufStart = 0;
+    Stretcher stretch; // speed other than 1, keeping the pitch: reads from bufStart on
 };
 
 namespace {
@@ -98,9 +228,11 @@ void AudioMixer::seekSource(Source& s, std::int64_t a)
 {
     std::int64_t at = s.clip.inNs + (a - s.start) * 1'000'000'000 / rate_;
     if (s.clip.speed != 1.0) {
-        s.bufStart = static_cast<std::int64_t>(std::floor(static_cast<double>(a - s.start) * s.clip.speed));
+        const double p = static_cast<double>(a - s.start) * s.clip.speed;
+        s.bufStart = static_cast<std::int64_t>(std::floor(p));
         s.buf.clear();
         at = s.clip.inNs + s.bufStart * 1'000'000'000 / rate_;
+        if (s.clip.keepPitch) s.stretch.reset(rate_, channels_, s.clip.speed, p - static_cast<double>(s.bufStart));
     }
     if (!s.denoiser) {
         s.reader->seek(at);
@@ -123,8 +255,13 @@ void AudioMixer::readSource(Source& s, float* out, int frames)
 
 void AudioMixer::readFaster(Source& s, std::int64_t from, std::int64_t to)
 {
-    // Timeline frame k plays the file from (k - start) × speed. Faster: the average of the frames it spans
-    // (a box filter, so little aliasing); slower: between the two nearest frames. Pitch follows the speed.
+    if (s.clip.keepPitch) {
+        s.stretch.render(part_.data(), static_cast<int>(to - from), [this, &s](float* out, int frames) { readSource(s, out, frames); });
+        return;
+    }
+    // Like a tape: timeline frame k plays the file from (k - start) × speed. Faster: the average of the frames
+    // it spans (a box filter, so little aliasing); slower: between the two nearest frames. Pitch follows the
+    // speed.
     const auto ch = static_cast<std::size_t>(channels_);
     const double speed = s.clip.speed;
     const auto have = [&] { return s.bufStart + static_cast<std::int64_t>(s.buf.size() / ch); };
