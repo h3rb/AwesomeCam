@@ -374,7 +374,7 @@ Rectangle {
                             // For the delegates, where `clip` is an Image's own property.
                             readonly property string path: clip.modelData.path || ""
                             readonly property real inPoint: clip.modelData.in
-                            readonly property real speed: clip.modelData.speed || 1
+                            readonly property real speed: clip.modelData.freeze ? 0 : (clip.modelData.speed || 1)
                             anchors.fill: parent
                             anchors.margins: 1
                             clip: true
@@ -451,7 +451,8 @@ Rectangle {
                             elide: Text.ElideRight
                             color: "#f4f4f5"
                             font.pixelSize: 11
-                            text: (clip.modelData.speed || 1) !== 1 ? clip.modelData.name + "  " + (clip.modelData.speed * 100).toFixed(0) + "%" : clip.modelData.name
+                            text: clip.modelData.freeze ? qsTr("Freeze: %1").arg(clip.modelData.name)
+                                  : (clip.modelData.speed || 1) !== 1 ? clip.modelData.name + "  " + (clip.modelData.speed * 100).toFixed(0) + "%" : clip.modelData.name
                         }
 
                         // Takes the press, so the strip underneath does not seek or clear the selection; a

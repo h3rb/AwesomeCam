@@ -1506,7 +1506,7 @@ ApplicationWindow {
                             }
                         }
                     }
-                    // The selected media clip's speed: one clip.set-speed step.
+                    // The selected media clip's speed: one clip.set-speed step. A freeze frame has none.
                     RowLayout {
                         readonly property var media: window.selectedVideo !== null ? window.selectedVideo : window.selectedSound
                         visible: media !== null
@@ -1514,6 +1514,7 @@ ApplicationWindow {
                         ComboBox {
                             id: speedBox
                             objectName: "speedBox"
+                            visible: parent.media !== null && parent.media.speed !== 0
                             Layout.preferredWidth: 110
                             readonly property real current: parent.media !== null && parent.media.speed !== undefined ? parent.media.speed : 1
                             readonly property var speeds: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 8, 16]
@@ -1526,6 +1527,17 @@ ApplicationWindow {
                             }
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Play the selected clip faster or slower. Its length changes and the clips after it on its track move with it; the sound changes pitch")
+                        }
+                        // Hold the picture at the playhead for 2 s: one clip.freeze step.
+                        ToolButton {
+                            objectName: "freezeFrame"
+                            readonly property var video: window.selectedVideo
+                            visible: video !== null
+                            enabled: video !== null && preview.position > video.start && preview.position < video.start + video.duration
+                            text: qsTr("Freeze frame")
+                            onClicked: project.run("clip.freeze", { clip: video.id, at: preview.position, duration: 2 })
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Hold the picture at the playhead for 2 seconds. Everything after it moves 2 seconds later, so sound and picture stay together")
                         }
                     }
                     // The selected clip's sound: each release of the slider and each fade change is one undo step.

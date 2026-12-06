@@ -629,7 +629,7 @@ QVariantList ProjectController::clips() const
                              {QStringLiteral("start"), seconds(c.start)},
                              {QStringLiteral("in"), seconds(c.in)},
                              {QStringLiteral("duration"), seconds(c.duration)},
-                             {QStringLiteral("speed"), c.speed}};
+                             {QStringLiteral("speed"), c.freeze ? 0.0 : c.speed}};
             if (const QVariantList keys = keyframeList(c); !keys.isEmpty()) clip.insert(QStringLiteral("keyframes"), keys);
             if (const core::Crop crop = core::cropOf(c.params); !crop.none()) {
                 clip.insert(QStringLiteral("crop"), QVariantList{crop.left, crop.top, crop.right, crop.bottom});
@@ -662,7 +662,7 @@ QVariantList ProjectController::sounds() const
     QVariantList out;
     for (const auto& track : project_.tracks) {
         for (const auto& c : track.clips) {
-            if (!c.plugin.empty()) continue;
+            if (!c.plugin.empty() || c.freeze) continue; // a freeze frame is silent
             const core::Media* m = project_.findMedia(c.media);
             if (m == nullptr) continue;
             // Projects saved before the probe looked for sound say audio: false, so every file is offered;
@@ -721,7 +721,7 @@ QVariantList ProjectController::cursors() const
                                    {QStringLiteral("start"), seconds(c.start)},
                                    {QStringLiteral("in"), seconds(c.in)},
                                    {QStringLiteral("duration"), seconds(c.duration)},
-                                   {QStringLiteral("speed"), c.speed},
+                                   {QStringLiteral("speed"), c.freeze ? 0.0 : c.speed},
                                    {QStringLiteral("show"), s.show},
                                    {QStringLiteral("scale"), s.scale},
                                    {QStringLiteral("highlight"), s.highlight},
@@ -848,12 +848,13 @@ QVariantList ProjectController::tracks() const
                                      {QStringLiteral("plugin"), QString::fromStdString(c.plugin)},
                                      {QStringLiteral("text"), QString::fromStdString(c.params.value("text", std::string()))},
                                      {QStringLiteral("media"), QString::fromStdString(c.media)},
-                                     {QStringLiteral("audio"), m != nullptr && m->audio},
+                                     {QStringLiteral("audio"), m != nullptr && m->audio && !c.freeze},
                                      {QStringLiteral("video"), m != nullptr && m->video},
                                      {QStringLiteral("path"), m != nullptr ? QString::fromStdString(m->path) : QString()},
                                      {QStringLiteral("clicks"), m != nullptr && QFileInfo::exists(inputLogFor(QString::fromStdString(m->path)))},
                                      {QStringLiteral("in"), seconds(c.in)},
                                      {QStringLiteral("speed"), c.speed},
+                                     {QStringLiteral("freeze"), c.freeze},
                                      {QStringLiteral("volume"), c.volume},
                                      {QStringLiteral("fadeIn"), seconds(c.fadeIn)},
                                      {QStringLiteral("duck"), c.duck},
