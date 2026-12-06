@@ -6,7 +6,7 @@ import QtQuick.Controls
 // The project's tracks as rows of clips under the preview. Click empty space to move the playhead and
 // clear the selection; click a clip to select it. Drag a clip to move it (sideways in time, up or down
 // to another track) and drag its edges to trim it. Each gesture is one undoable command when you let
-// go. Moves and trims snap to the playhead and to other clips' edges. Ctrl+wheel zooms around the
+// go. Moves and trims snap to the playhead, the markers and other clips' edges. Ctrl+wheel zooms around the
 // pointer, the wheel scrolls; zoom 1 fits the whole project. A ruler on top shows the time.
 Rectangle {
     id: strip
@@ -71,8 +71,8 @@ Rectangle {
         return m > 0 ? m + ":" + (s < 10 ? "0" : "") + sec : sec + "s"
     }
 
-    // The nearest snap point to `t` (seconds) within snapPx, or t itself. Points: 0, the playhead, and
-    // every clip edge except those of the clip being edited.
+    // The nearest snap point to `t` (seconds) within snapPx, or t itself. Points: 0, the playhead, the
+    // markers, and every clip edge except those of the clip being edited.
     function snap(t, exceptClip) {
         let best = t
         let bestPx = snapPx
@@ -82,6 +82,7 @@ Rectangle {
         }
         consider(0)
         consider(position)
+        for (const m of project.markers) consider(m.at)
         for (const track of project.tracks)
             for (const c of track.clips)
                 if (c.id !== exceptClip) { consider(c.start); consider(c.start + c.duration) }
