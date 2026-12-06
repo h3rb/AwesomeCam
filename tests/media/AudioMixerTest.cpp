@@ -44,6 +44,48 @@ private:
 
 constexpr int kRate = 1000; // 1 ms per sample keeps the arithmetic readable
 
+// A file of a 440 Hz tone at amplitude 0.5.
+class ToneReader final : public AudioReader {
+public:
+    ToneReader(int rate, int channels) : rate_(rate), channels_(channels) {}
+    [[nodiscard]] int streams() const override { return 1; }
+    void seek(std::int64_t ns) override { pos_ = ns * rate_ / 1'000'000'000; }
+    void read(float* out, int frames) override
+    {
+        for (int f = 0; f < frames; ++f, ++pos_) {
+            const auto v = static_cast<float>(0.5 * std::sin(2 * 3.14159265358979 * 440.0 * static_cast<double>(pos_) / rate_));
+            for (int c = 0; c < channels_; ++c) out[f * channels_ + c] = v;
+        }
+    }
+
+private:
+    int rate_;
+    int channels_;
+    std::int64_t pos_ = 0;
+};
+
+// The pitch of the first channel of `out` (interleaved stereo), in Hz, from its upward zero crossings.
+double pitchOf(const std::vector<float>& out, int rate)
+{
+    int first = -1, last = -1, count = 0;
+    for (std::size_t i = 2; i < out.size(); i += 2) {
+        if (out[i - 2] < 0 && out[i] >= 0) {
+            const int frame = static_cast<int>(i / 2);
+            if (first < 0) first = frame;
+            last = frame;
+            ++count;
+        }
+    }
+    return count > 1 ? static_cast<double>(count - 1) * rate / (last - first) : 0;
+}
+
+double rmsOf(const std::vector<float>& out)
+{
+    double sum = 0;
+    for (std::size_t i = 0; i < out.size(); i += 2) sum += static_cast<double>(out[i]) * out[i];
+    return std::sqrt(sum / static_cast<double>(out.size() / 2));
+}
+
 AudioMixer::Opener fakes(std::map<std::string, int>* opened = nullptr)
 {
     return [opened](const std::string& path, int rate, int channels) -> std::unique_ptr<AudioReader> {
@@ -145,11 +187,46 @@ TEST_CASE("the mixer seeks into the middle of a clip and skips files it cannot u
     CHECK(opened["missing"] == 1); // not tried again
 }
 
+TEST_CASE("a clip played faster or slower keeps its pitch", "[media][mixer]")
+{
+    constexpr int kToneRate = 48000;
+    const AudioMixer::Opener tone = [](const std::string&, int rate, int channels) { return std::make_unique<ToneReader>(rate, channels); };
+    for (const double speed : {2.0, 0.5, 1.5, 4.0}) {
+        MixClip c{"tone", 0, 0, 4'000'000'000};
+        c.speed = speed;
+        AudioMixer m({c}, kToneRate, 2, tone);
+        m.seek(0);
+        // In blocks, as playback asks for it.
+        std::vector<float> out;
+        for (int i = 0; i < 100; ++i) {
+            const auto block = mixed(m, 480);
+            out.insert(out.end(), block.begin(), block.end());
+        }
+        CHECK(pitchOf(out, kToneRate) == Catch::Approx(440).margin(4));
+        CHECK(rmsOf(out) == Catch::Approx(0.5 / std::sqrt(2.0)).epsilon(0.08));
+        // No clicks where the windows overlap: no step bigger than the tone's own steepest (0.029).
+        float steepest = 0;
+        for (std::size_t i = 2; i < out.size(); i += 2) steepest = std::max(steepest, std::abs(out[i] - out[i - 2]));
+        CHECK(steepest < 0.04f);
+        // After a jump too.
+        m.seek(1'000'000'000);
+        CHECK(pitchOf(mixed(m, 9600), kToneRate) == Catch::Approx(440).margin(4));
+    }
+    // Like a tape, the pitch follows the speed.
+    MixClip tape{"tone", 0, 0, 4'000'000'000};
+    tape.speed = 2.0;
+    tape.keepPitch = false;
+    AudioMixer m({tape}, kToneRate, 2, tone);
+    m.seek(0);
+    CHECK(pitchOf(mixed(m, 48000), kToneRate) == Catch::Approx(880).margin(8));
+}
+
 TEST_CASE("the mixer plays a clip faster or slower", "[media][mixer]")
 {
     // Twice as fast: each timeline sample is the average of the two file samples it covers.
     MixClip fast{"a", 0, 0, 500'000'000};
     fast.speed = 2.0;
+    fast.keepPitch = false; // like a tape: easy to follow sample by sample
     AudioMixer m({fast}, kRate, 2, fakes());
     m.seek(0);
     auto out = mixed(m, 150);
@@ -163,6 +240,7 @@ TEST_CASE("the mixer plays a clip faster or slower", "[media][mixer]")
     // Half as fast: between the two nearest file samples.
     MixClip slow{"a", 0, 1'000'000'000, 2'000'000'000};
     slow.speed = 0.5;
+    slow.keepPitch = false;
     AudioMixer s({slow}, kRate, 2, fakes());
     s.seek(0);
     out = mixed(s, 200);
