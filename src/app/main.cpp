@@ -179,7 +179,7 @@ int main(int argc, char* argv[])
                                 static_cast<long long>(p.totalFrames), p.elapsedS);
                     std::fflush(stdout);
                 });
-            std::printf("exported %s\n%lld frames, %.2f s of video in %.2f s (%.1fx real time), %s via %s\n", r.path.c_str(),
+            std::printf("exported %s\n%lld frames, %.2f s of timeline in %.2f s (%.1fx real time), %s via %s\n", r.path.c_str(),
                         static_cast<long long>(r.frames), r.durationS, r.elapsedS, r.durationS / (std::max)(r.elapsedS, 1e-6),
                         r.encoder.c_str(), r.backend.c_str());
             return 0;

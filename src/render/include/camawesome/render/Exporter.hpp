@@ -61,7 +61,7 @@ struct ExportClip {
 inline constexpr int kBlurMoments = 8;
 
 struct ExportOptions {
-    std::string path;           // .mp4 or .mkv
+    std::string path;           // .mp4 or .mkv; .gif, .png, .jpg; .wav for the sound only
     int width = 1920;
     int height = 1080;
     int fps = 60;
