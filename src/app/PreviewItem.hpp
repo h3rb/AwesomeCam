@@ -188,6 +188,7 @@ private:
         std::string shape = "rect";
         core::Border border{};
         core::ChromaKey chromaKey{};
+        core::ColorAdjust adjust{};
         [[nodiscard]] std::int64_t endNs() const { return startNs + durationNs; }
     };
     void openSources(bool reuse);

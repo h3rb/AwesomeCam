@@ -339,6 +339,31 @@ TEST_CASE("a clip's colour key takes a backdrop out, and is saved in its params"
     CHECK(!failure(bus, "clip.set-key", {{"clip", c}, {"color", "#00ff00"}, {"tolerance", 0.0}}).empty());
 }
 
+TEST_CASE("a clip's colour adjustment changes only what is given, and is saved in its params", "[core][timeline]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 20.0}, {"video", true}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {})["id"].get<std::string>();
+    const std::string c = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 0.0}, {"duration", 10.0}})["id"].get<std::string>();
+    CHECK(adjustOf(p.tracks[0].clips[0].params).none());
+    bus.execute("clip.set-color", {{"clip", c}, {"brightness", 0.2}, {"saturation", -1.0}});
+    CHECK(bus.undoLabel() == "Adjust clip colour");
+    bus.execute("clip.set-color", {{"clip", c}, {"contrast", 0.5}});
+    const ColorAdjust a = adjustOf(Project::fromJson(p.toJson()).tracks[0].clips[0].params);
+    CHECK(a.brightness == Catch::Approx(0.2));
+    CHECK(a.contrast == Catch::Approx(0.5));
+    CHECK(a.saturation == Catch::Approx(-1.0));
+    bus.execute("clip.set-color", {{"clip", c}, {"brightness", 0.0}, {"contrast", 0.0}, {"saturation", 0.0}});
+    CHECK_FALSE(p.tracks[0].clips[0].params.contains("adjust"));
+    bus.undo();
+    CHECK(adjustOf(p.tracks[0].clips[0].params).contrast == Catch::Approx(0.5));
+    CHECK(!failure(bus, "clip.set-color", {{"clip", c}, {"brightness", 1.5}}).empty());
+    // Out of range in a hand-edited file: held to -1..1.
+    CHECK(adjustOf(Json{{"adjust", {{"saturation", -4.0}}}}).saturation == Catch::Approx(-1.0));
+}
+
 TEST_CASE("a keyframe's ease says how the picture goes to the next one", "[core][timeline]")
 {
     Project p;

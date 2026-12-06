@@ -157,6 +157,7 @@ public:
             render::applyShape(l, place.shape);
             render::applyBorder(l, place.border);
             render::applyKey(l, place.chromaKey);
+            render::applyAdjust(l, place.adjust);
             const bool current = l.frame != nullptr && media::covers(*l.frame, st);
             allCover = allCover && current;
             allResponded = allResponded && l.frame != nullptr &&
@@ -579,6 +580,8 @@ void PreviewItem::openSources(bool reuse)
             w.place.chromaKey.tolerance = k[3].toDouble();
             w.place.chromaKey.softness = k[4].toDouble();
         }
+        if (const QVariantList adj = c.value(QStringLiteral("adjust")).toList(); adj.size() == 3)
+            w.place.adjust = {adj[0].toDouble(), adj[1].toDouble(), adj[2].toDouble()};
         if (const QVariantList b = c.value(QStringLiteral("border")).toList(); b.size() == 4) {
             w.place.border.width = b[3].toDouble();
             w.place.border.rgb = {b[0].toFloat(), b[1].toFloat(), b[2].toFloat()};

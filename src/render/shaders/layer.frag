@@ -13,6 +13,7 @@ layout(std140, binding = 0) uniform Layer {
     vec4 source;
     vec4 border;
     vec4 key;
+    vec4 adjust;
 } layer;
 
 layout(binding = 1) uniform sampler2D texY;
@@ -60,6 +61,14 @@ void main()
         a *= keep;
         float luma = dot(k, vec3(0.2126, 0.7152, 0.0722));
         rgb = mix(vec3(luma), rgb, mix(0.3, 1.0, keep));
+    }
+    // Colour adjustment, after the key (which looks at the colour as recorded): saturation away from grey,
+    // contrast round mid-grey, then brightness.
+    if (layer.adjust.w > 0.5) {
+        float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+        rgb = mix(vec3(luma), rgb, 1.0 + layer.adjust.z);
+        rgb = (rgb - 0.5) * (1.0 + layer.adjust.y) + 0.5;
+        rgb = clamp(rgb + layer.adjust.x, 0.0, 1.0);
     }
     // Rounded corners: coverage of a rounded rectangle, antialiased over about a pixel. A border is the band
     // within its width of that edge.
