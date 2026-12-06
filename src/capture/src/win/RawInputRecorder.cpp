@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Cursor and click recorder on Raw Input. No global hooks: low-level hooks slow every input event on the
 // system and are what anti-cheat software flags. Raw Input with RIDEV_INPUTSINK is read-only and per-process.
+// The keyboard is read only for shortcuts: a key pressed with Ctrl, Alt or Windows held, or F1 to F24 and Esc.
+// Typing (letters, digits, Shift with them, AltGr characters) is never kept, so no text or password is saved.
 #include "camawesome/capture/Capture.hpp"
 
 #include <windows.h>
@@ -76,6 +78,9 @@ private:
         mouse.dwFlags = RIDEV_INPUTSINK; // receive input while another app has focus
         mouse.hwndTarget = hwnd;
         RegisterRawInputDevices(&mouse, 1, sizeof(mouse));
+        RAWINPUTDEVICE keyboard = mouse;
+        keyboard.usUsage = 0x06; // keyboard
+        RegisterRawInputDevices(&keyboard, 1, sizeof(keyboard));
 
         MSG msg;
         PeekMessageW(&msg, nullptr, 0, 0, PM_NOREMOVE); // create the queue before signalling
@@ -86,6 +91,9 @@ private:
         mouse.dwFlags = RIDEV_REMOVE;
         mouse.hwndTarget = nullptr;
         RegisterRawInputDevices(&mouse, 1, sizeof(mouse));
+        keyboard.dwFlags = RIDEV_REMOVE;
+        keyboard.hwndTarget = nullptr;
+        RegisterRawInputDevices(&keyboard, 1, sizeof(keyboard));
         DestroyWindow(hwnd);
     }
 
@@ -104,8 +112,14 @@ private:
     {
         RAWINPUT input{};
         UINT size = sizeof(input);
-        if (GetRawInputData(handle, RID_INPUT, &input, &size, sizeof(RAWINPUTHEADER)) == static_cast<UINT>(-1) ||
-            input.header.dwType != RIM_TYPEMOUSE) {
+        if (GetRawInputData(handle, RID_INPUT, &input, &size, sizeof(RAWINPUTHEADER)) == static_cast<UINT>(-1)) {
+            return;
+        }
+        if (input.header.dwType == RIM_TYPEKEYBOARD) {
+            onKey(input.data.keyboard);
+            return;
+        }
+        if (input.header.dwType != RIM_TYPEMOUSE) {
             return;
         }
         const auto now = monotonicNowNs();
@@ -141,8 +155,54 @@ private:
         }
     }
 
+    void onKey(const RAWKEYBOARD& k)
+    {
+        const bool up = (k.Flags & RI_KEY_BREAK) != 0;
+        const bool e0 = (k.Flags & RI_KEY_E0) != 0;
+        const UINT vk = k.VKey;
+        if (vk == 0 || vk == 0xFF) return; // a fake or overrun code
+        int bit = 0;
+        switch (vk) {
+        case VK_CONTROL: case VK_LCONTROL: case VK_RCONTROL: bit = InputEvent::kCtrl; break;
+        case VK_SHIFT: case VK_LSHIFT: case VK_RSHIFT: bit = InputEvent::kShift; break;
+        case VK_LWIN: case VK_RWIN: bit = InputEvent::kWin; break;
+        case VK_MENU: case VK_LMENU: case VK_RMENU:
+            // Right Alt is AltGr on many layouts: it types characters (@, €, {), so it is never a shortcut.
+            if (e0) {
+                altGr_ = !up;
+                return;
+            }
+            bit = InputEvent::kAlt;
+            break;
+        default: break;
+        }
+        if (bit != 0) {
+            modifiers_ = up ? (modifiers_ & ~bit) : (modifiers_ | bit);
+            return;
+        }
+        if (up) {
+            if (vk == held_) held_ = 0;
+            return;
+        }
+        if (vk == held_) return; // auto-repeat
+        held_ = vk;
+        const bool named = vk == VK_ESCAPE || (vk >= VK_F1 && vk <= VK_F24);
+        const bool chord = (modifiers_ & (InputEvent::kCtrl | InputEvent::kAlt | InputEvent::kWin)) != 0 && !altGr_;
+        if (!named && !chord) return; // typing
+        POINT pos{};
+        GetCursorPos(&pos);
+        InputEvent e{InputEvent::Type::Key, monotonicNowNs(), pos.x, pos.y, 0, 0};
+        e.key = static_cast<int>(vk);
+        e.modifiers = altGr_ ? 0 : modifiers_;
+        std::lock_guard lock(mutex_);
+        events_.push_back(e);
+    }
+
     std::thread thread_;
     DWORD threadId_ = 0;
+    int modifiers_ = 0;
+    bool altGr_ = false;
+    UINT held_ = 0; // the key down now, so its auto-repeats are not counted again
     std::mutex mutex_;
     std::vector<InputEvent> events_;
     POINT lastPos_{LONG_MIN, LONG_MIN};
