@@ -724,7 +724,7 @@ ApplicationWindow {
                     Label {
                         text: modelData.missing ? qsTr("missing")
                                                 : modelData.uses === 0 ? qsTr("unused")
-                                                                       : qsTr("%n clip(s)", "", modelData.uses)
+                                                                       : modelData.uses === 1 ? qsTr("1 clip") : qsTr("%1 clips").arg(modelData.uses)
                         opacity: 0.7
                     }
                     Button {
