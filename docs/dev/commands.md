@@ -46,6 +46,7 @@ Tests: `tests/core/CommandBusTest.cpp`.
 |---|---|---|
 | `media.add` | `path`, `duration`, `video` (true), `audio` (false) | `{id}` |
 | `media.relink` | `media`, `path`, optional `duration`, `video`, `audio` (refused when `duration` is shorter than a clip needs) | `{id, path, duration}` |
+| `media.remove` | `media` (refused while a clip uses it) | `{id, path}`. In the app, Media… lists every file with how many clips use it, adds one at the playhead and removes the unused ones |
 | `track.add` | `kind` (`video` or `audio`), `name`, `at` (index) | `{id, index}` |
 | `track.set` | `track`, then any of `name`, `hidden` (its clips are left out of the preview and the export), `muted` (its sound is left out) | the track. In the app, double-click a track's name to rename it; the eye and speaker buttons in its header hide and mute it |
 | `clip.add` | `track`, `media`, `start`, `in` (0), `duration` (rest of the media) | the clip |
