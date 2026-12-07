@@ -240,12 +240,18 @@ private:
         [[nodiscard]] std::int64_t endNs() const { return startNs + durationNs; }
     };
     void openSources(bool reuse);
+    // Opens decoders for the clips on screen at t or starting within two seconds, and closes those far from
+    // it: a long edit has many clips, and only the ones near the playhead need decoding.
+    void ensureSources(std::int64_t t);
+    std::unique_ptr<media::FrameSource> openSource(const QString& path, QString* note);
     void onFrame();
     // The time in source i's file for timeline time t, held to the clip's first or last frame outside it.
     [[nodiscard]] std::int64_t sourceTime(std::size_t i, std::int64_t t) const;
     [[nodiscard]] bool showing(std::size_t i, std::int64_t t) const;
 
-    static constexpr std::size_t kMaxSources = 8;
+    static constexpr std::size_t kMaxSources = 8; // decoders open at once
+    std::vector<QString> sourcePaths_; // parallel to placements_
+    double frameRate_ = 60;
     QStringList paths_;
     QVariantList clips_;
     std::vector<Placement> placements_; // parallel to tracks_, sorted by track
@@ -253,7 +259,8 @@ private:
     // D3D11VA with read-back (spike 4, decision 0012).
     QString hardware_ = QStringLiteral("software");
     QString status_;
-    std::vector<std::unique_ptr<media::FrameSource>> tracks_; // one per clip (the bench calls them tracks)
+    // One per clip, null while it is far from the playhead (the bench calls them tracks).
+    std::vector<std::unique_ptr<media::FrameSource>> tracks_;
     bool playing_ = false;
     std::int64_t basePosNs_ = 0;    // playhead at baseTime_ (or the paused position)
     Clock::time_point baseTime_{};

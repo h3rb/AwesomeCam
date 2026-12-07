@@ -172,6 +172,11 @@ public:
         for (std::size_t i = 0; i < item->tracks_.size(); ++i) {
             // A clip off the playhead draws nothing; its source waits on its first (or last) frame.
             if (!item->showing(i, t)) continue;
+            if (item->tracks_[i] == nullptr) { // not open yet (it opens as the playhead nears it)
+                allCover = false;
+                allResponded = false;
+                continue;
+            }
             const std::int64_t st = item->sourceTime(i, t);
             const auto& place = item->placements_[i];
             render::Layer l = render::placeTrack(static_cast<std::size_t>(place.track), canvas, origin);
@@ -748,13 +753,10 @@ void PreviewItem::openSources(bool reuse)
     std::vector<Placement> oldPlaces = std::move(placements_);
     tracks_.clear();
     placements_.clear();
+    sourcePaths_.clear();
     durationNs_ = soundEndNs_;
     QStringList notes;
     for (Wanted& w : wanted) {
-        if (tracks_.size() == kMaxSources) {
-            notes << QStringLiteral("Showing the first %1 clips; the preview decodes at most that many at once.").arg(kMaxSources);
-            break;
-        }
         std::unique_ptr<media::FrameSource> source;
         for (std::size_t i = 0; reuse && i < old.size(); ++i) {
             if (old[i] != nullptr && oldPlaces[i].key == w.place.key) {
@@ -762,35 +764,109 @@ void PreviewItem::openSources(bool reuse)
                 break;
             }
         }
-        if (source == nullptr) {
-            try {
-                media::DecoderOptions opts;
-                opts.hardware = hardware_.toStdString();
-                // Software decoding threads per track (0: FFmpeg picks); a tuning knob for the bench.
-                opts.threads = qEnvironmentVariableIntValue("CAMAWESOME_DECODE_THREADS");
-                source = std::make_unique<media::FrameSource>(media::VideoDecoder::open(w.path.toStdString(), opts));
-            } catch (const std::exception& e) {
-                notes << QString::fromUtf8(e.what());
-                continue;
-            }
+        // A clip of unknown length opens now, to learn it from the file.
+        if (source == nullptr && w.place.durationNs <= 0) {
+            QString note;
+            source = openSource(w.path, &note);
+            if (!note.isEmpty()) notes << note;
+            if (source == nullptr) continue;
         }
-        if (w.place.durationNs <= 0) w.place.durationNs = std::max<std::int64_t>(source->info().durationNs - w.place.inNs, 1);
+        if (source != nullptr && w.place.durationNs <= 0) w.place.durationNs = std::max<std::int64_t>(source->info().durationNs - w.place.inNs, 1);
         durationNs_ = std::max(durationNs_, w.place.endNs());
-        notes << QStringLiteral("%1: %2x%3 %4 fps, %5")
-                     .arg(w.path.section(QLatin1Char('/'), -1).section(QLatin1Char('\\'), -1))
-                     .arg(source->info().width)
-                     .arg(source->info().height)
-                     .arg(source->info().frameRate, 0, 'f', 2)
-                     .arg(QString::fromStdString(source->describe()));
         tracks_.push_back(std::move(source));
         placements_.push_back(w.place);
+        sourcePaths_.push_back(w.path);
     }
     notes.removeDuplicates();
     status_ = notes.join(QLatin1Char('\n'));
-    emit statusChanged();
     // Old sources stop their decoders here, after the new ones have started.
     old.clear();
-    seek(static_cast<double>(std::min(basePosNs_, durationNs_)) / 1e9);
+    seek(static_cast<double>(std::min(basePosNs_, durationNs_)) / 1e9); // opens the ones near the playhead
+    emit statusChanged();
+}
+
+std::unique_ptr<media::FrameSource> PreviewItem::openSource(const QString& path, QString* note)
+{
+    std::unique_ptr<media::FrameSource> source;
+    try {
+        media::DecoderOptions opts;
+        opts.hardware = hardware_.toStdString();
+        // Software decoding threads per track (0: FFmpeg picks); a tuning knob for the bench.
+        opts.threads = qEnvironmentVariableIntValue("CAMAWESOME_DECODE_THREADS");
+        source = std::make_unique<media::FrameSource>(media::VideoDecoder::open(path.toStdString(), opts));
+    } catch (const std::exception& e) {
+        if (note != nullptr) *note = QString::fromUtf8(e.what());
+        return nullptr;
+    }
+    if (note != nullptr) {
+        *note = QStringLiteral("%1: %2x%3 %4 fps, %5")
+                    .arg(path.section(QLatin1Char('/'), -1).section(QLatin1Char('\\'), -1))
+                    .arg(source->info().width)
+                    .arg(source->info().height)
+                    .arg(source->info().frameRate, 0, 'f', 2)
+                    .arg(QString::fromStdString(source->describe()));
+    }
+    if (frameRate_ == 60 && source->info().frameRate > 0) frameRate_ = source->info().frameRate;
+    return source;
+}
+
+void PreviewItem::ensureSources(std::int64_t t)
+{
+    constexpr std::int64_t kAheadNs = 2'000'000'000; // opened this long before a clip shows
+    constexpr std::int64_t kKeepNs = 3'000'000'000;  // closed this long after (or before) it
+    const auto distance = [&](std::size_t i) {
+        const Placement& p = placements_[i];
+        const std::int64_t end = p.endNs() + p.extendNs;
+        return t < p.startNs ? p.startNs - t : t >= end ? t - end + 1 : 0;
+    };
+    // Close what is far from the playhead.
+    for (std::size_t i = 0; i < tracks_.size(); ++i)
+        if (tracks_[i] != nullptr && distance(i) > kKeepNs) tracks_[i].reset();
+    // Open what shows now or soon, nearest first.
+    std::vector<std::pair<std::int64_t, std::size_t>> wanted;
+    for (std::size_t i = 0; i < placements_.size(); ++i) {
+        const std::int64_t gap = distance(i);
+        if (gap == 0 || (t < placements_[i].startNs && gap <= kAheadNs)) wanted.emplace_back(gap, i);
+    }
+    std::stable_sort(wanted.begin(), wanted.end());
+    std::vector<bool> isWanted(placements_.size(), false);
+    for (const auto& w : wanted) isWanted[w.second] = true;
+    std::size_t open = 0;
+    for (const auto& s : tracks_) open += s != nullptr ? 1 : 0;
+    QStringList notes;
+    bool opened = false;
+    for (const auto& [gap, i] : wanted) {
+        if (tracks_[i] != nullptr) continue;
+        if (open >= kMaxSources) {
+            // Make room: close the open one farthest from the playhead that is not wanted.
+            std::size_t far = tracks_.size();
+            for (std::size_t j = 0; j < tracks_.size(); ++j)
+                if (tracks_[j] != nullptr && !isWanted[j] && (far == tracks_.size() || distance(j) > distance(far))) far = j;
+            if (far == tracks_.size()) {
+                notes << QStringLiteral("The preview decodes at most %1 clips at once; more overlap here.").arg(kMaxSources);
+                break;
+            }
+            tracks_[far].reset();
+            --open;
+        }
+        QString note;
+        tracks_[i] = openSource(sourcePaths_[i], &note);
+        if (!note.isEmpty()) notes << note;
+        if (tracks_[i] == nullptr) continue;
+        ++open;
+        opened = true;
+        if (playing_) tracks_[i]->play(sourceTime(i, playheadNs()));
+        else tracks_[i]->seek(sourceTime(i, t));
+    }
+    if (opened || !notes.isEmpty()) {
+        // What the open decoders are, for the bench and the status line.
+        QStringList all = status_.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        all << notes;
+        all.removeDuplicates();
+        while (all.size() > 16) all.removeFirst();
+        status_ = all.join(QLatin1Char('\n'));
+        emit statusChanged();
+    }
 }
 
 void PreviewItem::setCallouts(int n)
@@ -804,7 +880,7 @@ void PreviewItem::setCallouts(int n)
 
 double PreviewItem::frameRate() const
 {
-    return tracks_.empty() ? 60.0 : tracks_.front()->info().frameRate;
+    return frameRate_;
 }
 
 std::int64_t PreviewItem::playheadNs() const
@@ -836,7 +912,9 @@ void PreviewItem::play()
     basePosNs_ = basePosNs_ / frameNs * frameNs + frameNs / 2;
     const double hz = window() != nullptr && window()->screen() != nullptr ? window()->screen()->refreshRate() : 0;
     refreshNs_ = hz >= 23 ? static_cast<std::int64_t>(1e9 / hz) : 0;
-    for (std::size_t i = 0; i < tracks_.size(); ++i) tracks_[i]->play(sourceTime(i, basePosNs_));
+    ensureSources(basePosNs_);
+    for (std::size_t i = 0; i < tracks_.size(); ++i)
+        if (tracks_[i] != nullptr) tracks_[i]->play(sourceTime(i, basePosNs_));
     startSound(basePosNs_);
     baseTime_ = Clock::now();
     playStartPending_ = true;
@@ -851,7 +929,8 @@ void PreviewItem::pause()
     basePosNs_ = playheadNs();
     playing_ = false;
     stopSound();
-    for (auto& t : tracks_) t->pause();
+    for (auto& t : tracks_)
+        if (t != nullptr) t->pause();
     emit playingChanged();
     emit positionChanged();
 }
@@ -863,12 +942,16 @@ void PreviewItem::seek(double seconds)
         basePosNs_ = t;
         baseTime_ = Clock::now();
         playStartPending_ = true;
-        for (std::size_t i = 0; i < tracks_.size(); ++i) tracks_[i]->play(sourceTime(i, t));
+        ensureSources(t);
+        for (std::size_t i = 0; i < tracks_.size(); ++i)
+            if (tracks_[i] != nullptr) tracks_[i]->play(sourceTime(i, t));
         startSound(t);
     } else {
         basePosNs_ = t;
         ++seekId_;
-        for (std::size_t i = 0; i < tracks_.size(); ++i) tracks_[i]->seek(sourceTime(i, t));
+        ensureSources(t);
+        for (std::size_t i = 0; i < tracks_.size(); ++i)
+            if (tracks_[i] != nullptr) tracks_[i]->seek(sourceTime(i, t));
     }
     emit positionChanged();
     update();
@@ -1135,6 +1218,8 @@ void PreviewItem::onFrame()
     if (playing_) {
         if (playheadNs() >= durationNs_) {
             pause();
+        } else {
+            ensureSources(playheadNs());
         }
         emit positionChanged();
         update();
