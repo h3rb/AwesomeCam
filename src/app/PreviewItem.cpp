@@ -30,6 +30,7 @@
 #include <rhi/qrhi.h>
 
 #include <algorithm>
+#include <tuple>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -781,7 +782,15 @@ void PreviewItem::openSources(bool reuse)
     status_ = notes.join(QLatin1Char('\n'));
     // Old sources stop their decoders here, after the new ones have started.
     old.clear();
-    seek(static_cast<double>(std::min(basePosNs_, durationNs_)) / 1e9); // opens the ones near the playhead
+    // Opens up to kMaxSources, nearest the playhead first, so a short edit never opens one while it plays.
+    ensureSources(std::min(basePosNs_, durationNs_), true, false);
+    frameRate_ = 60;
+    for (const auto& s : tracks_)
+        if (s != nullptr && s->info().frameRate > 0) {
+            frameRate_ = s->info().frameRate;
+            break;
+        }
+    seek(static_cast<double>(std::min(basePosNs_, durationNs_)) / 1e9);
     emit statusChanged();
 }
 
@@ -810,33 +819,46 @@ std::unique_ptr<media::FrameSource> PreviewItem::openSource(const QString& path,
     return source;
 }
 
-void PreviewItem::ensureSources(std::int64_t t)
+void PreviewItem::ensureSources(std::int64_t t, bool fill, bool start)
 {
     constexpr std::int64_t kAheadNs = 2'000'000'000; // opened this long before a clip shows
-    constexpr std::int64_t kKeepNs = 3'000'000'000;  // closed this long after (or before) it
     const auto distance = [&](std::size_t i) {
         const Placement& p = placements_[i];
         const std::int64_t end = p.endNs() + p.extendNs;
         return t < p.startNs ? p.startNs - t : t >= end ? t - end + 1 : 0;
     };
-    // Close what is far from the playhead.
-    for (std::size_t i = 0; i < tracks_.size(); ++i)
-        if (tracks_[i] != nullptr && distance(i) > kKeepNs) tracks_[i].reset();
-    // Open what shows now or soon, nearest first.
-    std::vector<std::pair<std::int64_t, std::size_t>> wanted;
+    // What shows now or soon, nearest first; with `fill`, the rest after them while there is room.
+    std::vector<std::tuple<bool, std::int64_t, std::size_t>> wanted; // (not wanted now, distance, index)
+    std::vector<bool> isWanted(placements_.size(), false);
     for (std::size_t i = 0; i < placements_.size(); ++i) {
         const std::int64_t gap = distance(i);
-        if (gap == 0 || (t < placements_[i].startNs && gap <= kAheadNs)) wanted.emplace_back(gap, i);
+        isWanted[i] = gap == 0 || (t < placements_[i].startNs && gap <= kAheadNs);
+        if (isWanted[i] || fill) wanted.emplace_back(!isWanted[i], gap, i);
     }
     std::stable_sort(wanted.begin(), wanted.end());
-    std::vector<bool> isWanted(placements_.size(), false);
-    for (const auto& w : wanted) isWanted[w.second] = true;
     std::size_t open = 0;
     for (const auto& s : tracks_) open += s != nullptr ? 1 : 0;
     QStringList notes;
     bool opened = false;
-    for (const auto& [gap, i] : wanted) {
-        if (tracks_[i] != nullptr) continue;
+    for (const auto& w : wanted) {
+        const std::size_t i = std::get<2>(w);
+        if (tracks_[i] != nullptr || sourcePaths_[i].isEmpty()) continue; // open, or failed to open
+        // Another clip of the same file that is not wanted now hands over its decoder: a long recording cut
+        // into pieces then needs only a seek, not a new decoder.
+        std::size_t same = tracks_.size();
+        for (std::size_t j = 0; j < tracks_.size(); ++j)
+            if (tracks_[j] != nullptr && !isWanted[j] && sourcePaths_[j] == sourcePaths_[i]
+                && (same == tracks_.size() || distance(j) > distance(same)))
+                same = j;
+        if (same != tracks_.size()) {
+            tracks_[i] = std::move(tracks_[same]);
+            opened = true;
+            if (!start) continue;
+            if (playing_) tracks_[i]->play(sourceTime(i, playheadNs()));
+            else tracks_[i]->seek(sourceTime(i, t));
+            continue;
+        }
+        if (open >= kMaxSources && !isWanted[i]) break; // filling: no room left
         if (open >= kMaxSources) {
             // Make room: close the open one farthest from the playhead that is not wanted.
             std::size_t far = tracks_.size();
@@ -852,9 +874,13 @@ void PreviewItem::ensureSources(std::int64_t t)
         QString note;
         tracks_[i] = openSource(sourcePaths_[i], &note);
         if (!note.isEmpty()) notes << note;
-        if (tracks_[i] == nullptr) continue;
+        if (tracks_[i] == nullptr) {
+            sourcePaths_[i].clear(); // not tried again until the clips change
+            continue;
+        }
         ++open;
         opened = true;
+        if (!start) continue; // the caller starts every source next
         if (playing_) tracks_[i]->play(sourceTime(i, playheadNs()));
         else tracks_[i]->seek(sourceTime(i, t));
     }
@@ -912,7 +938,7 @@ void PreviewItem::play()
     basePosNs_ = basePosNs_ / frameNs * frameNs + frameNs / 2;
     const double hz = window() != nullptr && window()->screen() != nullptr ? window()->screen()->refreshRate() : 0;
     refreshNs_ = hz >= 23 ? static_cast<std::int64_t>(1e9 / hz) : 0;
-    ensureSources(basePosNs_);
+    ensureSources(basePosNs_, false, false);
     for (std::size_t i = 0; i < tracks_.size(); ++i)
         if (tracks_[i] != nullptr) tracks_[i]->play(sourceTime(i, basePosNs_));
     startSound(basePosNs_);
@@ -942,14 +968,14 @@ void PreviewItem::seek(double seconds)
         basePosNs_ = t;
         baseTime_ = Clock::now();
         playStartPending_ = true;
-        ensureSources(t);
+        ensureSources(t, false, false);
         for (std::size_t i = 0; i < tracks_.size(); ++i)
             if (tracks_[i] != nullptr) tracks_[i]->play(sourceTime(i, t));
         startSound(t);
     } else {
         basePosNs_ = t;
         ++seekId_;
-        ensureSources(t);
+        ensureSources(t, false, false);
         for (std::size_t i = 0; i < tracks_.size(); ++i)
             if (tracks_[i] != nullptr) tracks_[i]->seek(sourceTime(i, t));
     }

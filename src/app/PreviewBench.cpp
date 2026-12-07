@@ -109,6 +109,7 @@ bool PreviewBench::seekShown(double& ms, double& firstMs)
         const std::int64_t t = item_->playheadNs();
         QStringList tracks;
         for (std::size_t i = 0; i < item_->trackCount(); ++i) {
+            if (!item_->hasTrack(i)) continue;
             const auto s = item_->track(i).stats();
             tracks << QStringLiteral("%1 ready %2 decoded %3 seeks %4").arg(i).arg(item_->track(i).ready(t)).arg(s.decoded).arg(s.seeks);
         }
@@ -130,7 +131,7 @@ void PreviewBench::tick()
     switch (phase_) {
     case Load: {
         bool ready = item_->trackCount() > 0;
-        for (std::size_t i = 0; i < item_->trackCount(); ++i) ready = ready && item_->track(i).ready(0);
+        for (std::size_t i = 0; i < item_->trackCount(); ++i) ready = ready && (!item_->hasTrack(i) || item_->track(i).ready(item_->trackTimeNow(i)));
         if (ready && phaseMs > 500) {
             line(QStringLiteral("tracks      %1, %2 fps").arg(item_->trackCount()).arg(item_->frameRate(), 0, 'f', 2));
             for (const QString& s : item_->status().split(QLatin1Char('\n'))) line(QStringLiteral("            ") + s);
@@ -171,7 +172,7 @@ void PreviewBench::tick()
         notCoveredPct_ = trackSyncs > 0 ? 100.0 * static_cast<double>(log.notCovered) / trackSyncs : 100.0;
         shownPct_.clear();
         for (std::size_t i = 0; i < log.distinctFrames.size(); ++i) {
-            const double expected = playedSeconds_ * item_->track(i).info().frameRate;
+            const double expected = item_->hasTrack(i) ? playedSeconds_ * item_->track(i).info().frameRate : 0;
             shownPct_.push_back(expected > 0 ? std::min(100.0, 100.0 * static_cast<double>(log.distinctFrames[i]) / expected) : 0);
         }
         uploadMBps_ = static_cast<double>(log.uploadedBytes) / 1e6 / playedSeconds_;
@@ -219,6 +220,7 @@ void PreviewBench::report()
     double decodeMs = 0;
     std::uint64_t underruns = 0, seeks = 0, retargets = 0, interim = 0;
     for (std::size_t i = 0; i < item_->trackCount(); ++i) {
+        if (!item_->hasTrack(i)) continue;
         const auto s = item_->track(i).stats();
         decodeMs += s.decodeMsPerFrame;
         underruns += s.underruns;
