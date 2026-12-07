@@ -250,6 +250,7 @@ private:
     void startDepthDownload();
     std::thread depthThread_;
     std::atomic<bool> depthRunning_{false};
+    std::atomic<bool> depthStop_{false}; // ends a depth video early (closing the app)
     QNetworkAccessManager* depthNet_ = nullptr;
     QNetworkReply* depthReply_ = nullptr;
     std::unique_ptr<QSaveFile> depthFile_;
