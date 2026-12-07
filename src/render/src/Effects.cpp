@@ -6,7 +6,11 @@
 #include "camawesome/render/ShapeRenderer.hpp"
 
 #include <QFile>
+#include <QHash>
+#include <QImage>
+#include <QRegularExpression>
 #include <rhi/qrhi.h>
+#include <rhi/qshaderbaker.h>
 
 #include <algorithm>
 #include <climits>
@@ -34,6 +38,78 @@ enum Shape { SOFT = 0, DISC = 1, STREAK = 2, FLAKE = 3, SPARK = 4, RING = 5, CON
 
 constexpr double kPi = 3.14159265358979;
 
+// What a user shader is wrapped in: the same inputs as filter.frag, ShaderToy's names for them, and a main()
+// that passes what lies off the frame through and applies the filter's mix.
+const char* const kUserPrefix = R"(#version 440
+layout(location = 0) in vec2 uv;
+layout(location = 0) out vec4 camawesome_out;
+layout(std140, binding = 0) uniform FilterParams {
+    vec4 info;
+    vec4 size;
+    vec4 frame;
+    vec4 flags;
+    vec4 p[6];
+} u;
+layout(binding = 1) uniform sampler2D camawesome_src;
+layout(binding = 2) uniform sampler2D camawesome_aux;
+layout(binding = 3) uniform sampler2D camawesome_img;
+#define iTime u.info.y
+#define iResolution vec3(u.frame.zw * u.size.xy, 1.0)
+#define iParams u.p[0]
+#define iColor u.p[1]
+#define iFrame int(u.info.y * 60.0)
+#define iMouse vec4(0.0)
+vec2 camawesome_tex(vec2 c) { return u.flags.y > 0.5 ? vec2(c.x, 1.0 - c.y) : c; }
+vec2 camawesome_frameUV(vec2 st) { vec2 q = clamp(vec2(st.x, 1.0 - st.y), 0.0, 1.0); return u.frame.xy + q * u.frame.zw; }
+vec4 camawesome_straight(vec4 c) { return c.a > 1e-5 ? vec4(c.rgb / c.a, c.a) : vec4(0.0); }
+vec4 camawesome_picture(vec2 st) { return camawesome_straight(texture(camawesome_src, camawesome_tex(camawesome_frameUV(st)))); }
+vec4 camawesome_input(vec2 st) { return texture(camawesome_aux, camawesome_tex(camawesome_frameUV(st))); }
+vec4 camawesome_image(vec2 st) { return texture(camawesome_img, vec2(st.x, 1.0 - st.y)); }
+)";
+const char* const kUserSuffix = R"(
+void main()
+{
+    vec2 q = (uv - u.frame.xy) / max(u.frame.zw, vec2(1e-6));
+    if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) {
+        camawesome_out = texture(camawesome_aux, camawesome_tex(uv));
+        return;
+    }
+    vec2 st = vec2(q.x, 1.0 - q.y);
+    vec4 c = vec4(0.0);
+    mainImage(c, st * iResolution.xy);
+    c = clamp(c, 0.0, 1.0);
+    vec4 result = vec4(c.rgb * c.a, c.a);
+    camawesome_out = u.info.z < 1.0 ? mix(camawesome_input(st), result, u.info.z) : result;
+}
+)";
+
+// The user's code as the compiler sees it: ShaderToy's texture(iChannel0, ...) and texture(iChannel1, ...) read
+// the frame's picture and the chosen image, the right way up whatever the graphics API.
+QByteArray wrapUserShader(const std::string& code)
+{
+    QString body = QString::fromStdString(code);
+    static const QRegularExpression ch0(QStringLiteral(R"(\btexture\s*\(\s*iChannel0\s*,)"));
+    static const QRegularExpression ch1(QStringLiteral(R"(\btexture\s*\(\s*iChannel1\s*,)"));
+    body.replace(ch0, QStringLiteral("camawesome_picture("));
+    body.replace(ch1, QStringLiteral("camawesome_image("));
+    return QByteArray(kUserPrefix) + "#line 1\n" + body.toUtf8() + kUserSuffix;
+}
+
+// Compiles for the given targets; the error (lines counted in the user's code) when it fails.
+QShader bakeUserShader(const std::string& code, const QList<QShaderBaker::GeneratedShader>& targets, std::string* error)
+{
+    QShaderBaker baker;
+    baker.setGeneratedShaders(targets);
+    baker.setGeneratedShaderVariants({QShader::StandardShader});
+    baker.setSourceString(wrapUserShader(code), QShader::FragmentStage);
+    QShader s = baker.bake();
+    if (!s.isValid() && error != nullptr) {
+        *error = baker.errorMessage().toStdString();
+        if (error->empty()) *error = "the shader did not compile";
+    }
+    return s;
+}
+
 QShader loadShader(const char* path)
 {
     QFile f(QString::fromLatin1(path));
@@ -57,6 +133,13 @@ double wobble(double t, double seed)
 }
 
 } // namespace
+
+std::string checkUserShader(const std::string& code)
+{
+    std::string error;
+    bakeUserShader(code, {{QShader::SpirvShader, QShaderVersion(100)}}, &error);
+    return error;
+}
 
 std::vector<FilterPass> filterPasses(const core::Json& filter, double seconds, double unit, double aspect)
 {
@@ -91,7 +174,27 @@ std::vector<FilterPass> filterPasses(const core::Json& filter, double seconds, d
         p->p[at + 2] = c[2];
     };
 
-    if (type == "grayscale") one(GRAY, {v("amount")});
+    const auto text = [&](const char* name) {
+        for (const auto& p : t->params)
+            if (std::strcmp(p.name, name) == 0) return core::filterTextValue(filter, p);
+        return std::string();
+    };
+
+    if (type == "shader") {
+        const auto c = rgb("color");
+        FilterPass* p = one(kUserShaderKind, {v("p1"), v("p2"), v("p3"), v("p4"), c[0], c[1], c[2], 1.0f});
+        p->code = text("code");
+        p->image = text("image");
+    } else if (type == "heightmap") {
+        const auto c = rgb("color");
+        FilterPass* p = one(kUserShaderKind, {v("amount"), v("glare"), v("shine"), v("angle") / 360.0f, c[0], c[1], c[2], v("tile")});
+        p->code = core::kHeightmapShader;
+        p->image = text("image");
+    } else if (type == "depthblur") {
+        FilterPass* p = one(kUserShaderKind, {v("focus"), v("band"), v("radius") * u, v("highlights"), 0, 0, 0, v("invert")});
+        p->code = core::kDepthBlurShader;
+        p->image = text("image");
+    } else if (type == "grayscale") one(GRAY, {v("amount")});
     else if (type == "sepia") one(SEPIA, {v("amount")});
     else if (type == "invert") one(INVERT, {v("threshold")});
     else if (type == "hue") one(HUE, {v("degrees") + v("speed") * secs});
@@ -259,6 +362,104 @@ struct Effects::Resources {
     std::map<std::tuple<QRhiBuffer*, QRhiTexture*, QRhiTexture*>, std::unique_ptr<QRhiShaderResourceBindings>> srbs;
     std::map<std::tuple<QList<quint32>, bool, bool>, std::unique_ptr<QRhiGraphicsPipeline>> pipelines;
 
+    // User shaders, by their code: compiled once (an empty shader when the code does not compile, and the pass
+    // then copies its input).
+    std::unique_ptr<QRhiShaderResourceBindings> userLayoutSrb;
+    std::map<std::string, QShader> userShaders;
+    std::map<std::pair<std::string, QList<quint32>>, std::unique_ptr<QRhiGraphicsPipeline>> userPipelines;
+    std::map<std::tuple<QRhiBuffer*, QRhiTexture*, QRhiTexture*, QRhiTexture*>, std::unique_ptr<QRhiShaderResourceBindings>> userSrbs;
+    std::unique_ptr<QRhiTexture> grey; // what iChannel1 reads when no picture is chosen
+    bool greyUploaded = false;
+    // Pictures user shaders read, by path (an empty pointer when one could not be read).
+    std::map<std::string, std::unique_ptr<QRhiTexture>> images;
+
+    const QShader& userShader(const std::string& code)
+    {
+        auto it = userShaders.find(code);
+        if (it != userShaders.end()) return it->second;
+        if (userShaders.size() > 32) userShaders.clear(), userPipelines.clear();
+        QList<QShaderBaker::GeneratedShader> targets;
+        switch (rhi->backend()) {
+        case QRhi::D3D11:
+        case QRhi::D3D12: targets = {{QShader::HlslShader, QShaderVersion(50)}}; break;
+        case QRhi::Vulkan: targets = {{QShader::SpirvShader, QShaderVersion(100)}}; break;
+        case QRhi::Metal: targets = {{QShader::MslShader, QShaderVersion(12)}}; break;
+        case QRhi::OpenGLES2:
+            targets = {{QShader::GlslShader, QShaderVersion(330)}, {QShader::GlslShader, QShaderVersion(150)},
+                       {QShader::GlslShader, QShaderVersion(300, QShaderVersion::GlslEs)}};
+            break;
+        default: targets = {{QShader::SpirvShader, QShaderVersion(100)}}; break;
+        }
+        return userShaders.emplace(code, bakeUserShader(code, targets, nullptr)).first->second;
+    }
+
+    // The texture for `path`, uploaded through `b` the first time; the grey one when there is none.
+    QRhiTexture* image(const std::string& path, QRhiResourceUpdateBatch* b)
+    {
+        if (!greyUploaded) {
+            QImage g(1, 1, QImage::Format_RGBA8888);
+            g.fill(QColor(128, 128, 128));
+            b->uploadTexture(grey.get(), g);
+            greyUploaded = true;
+        }
+        if (path.empty()) return grey.get();
+        auto it = images.find(path);
+        if (it == images.end()) {
+            std::unique_ptr<QRhiTexture> t;
+            QImage img(QString::fromStdString(path));
+            if (!img.isNull()) {
+                if (img.width() > 4096 || img.height() > 4096) img = img.scaled(4096, 4096, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                img = img.convertToFormat(QImage::Format_RGBA8888_Premultiplied);
+                t.reset(rhi->newTexture(QRhiTexture::RGBA8, img.size()));
+                if (t->create()) b->uploadTexture(t.get(), img);
+                else t.reset();
+            }
+            if (images.size() > 16) images.clear(), userSrbs.clear();
+            it = images.emplace(path, std::move(t)).first;
+        }
+        return it->second ? it->second.get() : grey.get();
+    }
+
+    QRhiShaderResourceBindings* userSrbFor(QRhiBuffer* ub, QRhiTexture* src, QRhiTexture* aux, QRhiTexture* img)
+    {
+        auto& slot = userSrbs[{ub, src, aux, img}];
+        if (!slot) {
+            slot.reset(rhi->newShaderResourceBindings());
+            slot->setBindings({
+                QRhiShaderResourceBinding::uniformBuffer(0, QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage, ub),
+                QRhiShaderResourceBinding::sampledTexture(1, QRhiShaderResourceBinding::FragmentStage, src, sampler.get()),
+                QRhiShaderResourceBinding::sampledTexture(2, QRhiShaderResourceBinding::FragmentStage, aux, sampler.get()),
+                QRhiShaderResourceBinding::sampledTexture(3, QRhiShaderResourceBinding::FragmentStage, img, sampler.get()),
+            });
+            if (!slot->create()) throw std::runtime_error("cannot create user shader bindings");
+        }
+        return slot.get();
+    }
+
+    // The pipeline for a user shader, or null when it did not compile.
+    QRhiGraphicsPipeline* userPipeline(QRhiRenderTarget* target, const std::string& code)
+    {
+        const QShader& shader = userShader(code);
+        if (!shader.isValid()) return nullptr;
+        QRhiRenderPassDescriptor* rp = target->renderPassDescriptor();
+        auto& slot = userPipelines[{code, rp->serializedFormat()}];
+        if (!slot) {
+            slot.reset(rhi->newGraphicsPipeline());
+            slot->setShaderStages({{QRhiShaderStage::Vertex, vs}, {QRhiShaderStage::Fragment, shader}});
+            slot->setVertexInputLayout({});
+            slot->setTopology(QRhiGraphicsPipeline::Triangles);
+            slot->setShaderResourceBindings(userLayoutSrb.get());
+            slot->setRenderPassDescriptor(rp);
+            slot->setSampleCount(target->sampleCount());
+            if (!slot->create()) {
+                slot.reset();
+                userShaders[code] = QShader();
+                return nullptr;
+            }
+        }
+        return slot.get();
+    }
+
     Tex* make()
     {
         auto t = std::make_unique<Tex>();
@@ -280,6 +481,7 @@ struct Effects::Resources {
     {
         if (s == size) return;
         srbs.clear();
+        userSrbs.clear();
         pool.clear();
         size = s;
         make(); // the first one is also what renderers are prepared against
@@ -370,6 +572,16 @@ Effects::Effects(QRhi* rhi) : res_(std::make_unique<Resources>())
         QRhiShaderResourceBinding::sampledTexture(2, QRhiShaderResourceBinding::FragmentStage, r.dummy.get(), r.sampler.get()),
     });
     r.layoutSrb->create();
+    r.grey.reset(rhi->newTexture(QRhiTexture::RGBA8, QSize(1, 1)));
+    r.grey->create();
+    r.userLayoutSrb.reset(rhi->newShaderResourceBindings());
+    r.userLayoutSrb->setBindings({
+        QRhiShaderResourceBinding::uniformBuffer(0, QRhiShaderResourceBinding::VertexStage | QRhiShaderResourceBinding::FragmentStage, r.layoutUbuf.get()),
+        QRhiShaderResourceBinding::sampledTexture(1, QRhiShaderResourceBinding::FragmentStage, r.dummy.get(), r.sampler.get()),
+        QRhiShaderResourceBinding::sampledTexture(2, QRhiShaderResourceBinding::FragmentStage, r.dummy.get(), r.sampler.get()),
+        QRhiShaderResourceBinding::sampledTexture(3, QRhiShaderResourceBinding::FragmentStage, r.dummy.get(), r.sampler.get()),
+    });
+    r.userLayoutSrb->create();
 }
 
 Effects::~Effects() = default;
@@ -437,12 +649,20 @@ void Effects::render(QRhiCommandBuffer* cb, QRhiResourceUpdateBatch* updates, co
         QRhiBuffer* ub = r.nextUbuf();
         QRhiResourceUpdateBatch* b = batch();
         if (b == nullptr) b = rhi->nextResourceUpdateBatch();
+        QRhiGraphicsPipeline* user = nullptr;
+        QRhiTexture* img = nullptr;
+        if (fp.kind == kUserShaderKind) {
+            user = r.userPipeline(target, fp.code);
+            if (user != nullptr) img = r.image(fp.image, b);
+            else u.info[0] = COPY; // code that does not compile leaves the picture as it was
+        }
         b->updateDynamicBuffer(ub, 0, sizeof(PassUniforms), &u);
         endPass();
         cb->beginPass(target, clear ? QColor(0, 0, 0, 0) : parts.clear, {1.0f, 0}, b);
-        cb->setGraphicsPipeline(r.pipeline(target, blend, fp.kind >= DOTS));
+        cb->setGraphicsPipeline(user != nullptr ? user : r.pipeline(target, blend, fp.kind >= DOTS && fp.kind != kUserShaderKind));
         cb->setViewport(QRhiViewport(0, 0, static_cast<float>(target->pixelSize().width()), static_cast<float>(target->pixelSize().height())));
-        cb->setShaderResources(r.srbFor(ub, from->texture.get(), input->texture.get()));
+        cb->setShaderResources(user != nullptr ? r.userSrbFor(ub, from->texture.get(), input->texture.get(), img)
+                                               : r.srbFor(ub, from->texture.get(), input->texture.get()));
         cb->draw(3);
         cb->endPass();
     };
