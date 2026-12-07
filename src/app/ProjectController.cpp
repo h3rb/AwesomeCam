@@ -986,6 +986,12 @@ QVariantList ProjectController::filterTypes()
     return types;
 }
 
+QVariantList ProjectController::filterPresets()
+{
+    static const QVariantList presets = QJsonDocument::fromJson(QByteArray::fromStdString(core::filterPresets().dump())).array().toVariantList();
+    return presets;
+}
+
 QVariantList ProjectController::overlays() const
 {
     QVariantList out;
@@ -1029,6 +1035,7 @@ QVariantList ProjectController::tracks() const
                                                                   : c.plugin == "highlight" ? tr("Highlight")
                                                                   : c.plugin == "arrow" ? tr("Arrow")
                                                                   : c.plugin == "blur" ? tr("Blur")
+                                                                  : c.plugin == "filter" ? QString::fromStdString(core::filterClipName(c.params))
                                                                   : c.plugin == "keys" ? QString::fromStdString(c.params.value("keys", std::string()))
                                                                   : !c.plugin.empty()
                                                                   ? QStringLiteral("\u201c%1\u201d").arg(QString::fromStdString(c.params.value("text", std::string())))

@@ -237,6 +237,94 @@ inline Json normalizeFilter(const Json& given)
     return out;
 }
 
+// Ready-made looks: a name, what it is for, the scope it suits and its filters (filter.add takes one by name).
+inline const Json& filterPresets()
+{
+    static const Json presets = Json::parse(R"([
+      {"name":"Retro TV","tip":"An old tube television: curved glass, scanlines and slightly split colour.","scope":"frame",
+       "filters":[{"type":"crt"},{"type":"chromatic","amount":0.15}]},
+      {"name":"Worn VHS tape","tip":"A home video played one time too many.","scope":"frame",
+       "filters":[{"type":"vhs","wobble":0.5,"noise":0.35,"tracking":0.4},{"type":"chromatic","amount":0.2,"edges":0}]},
+      {"name":"Old film","tip":"Warm, scratched, flickering film with sprocket holes.","scope":"frame",
+       "filters":[{"type":"sepia","amount":0.7},{"type":"film"},{"type":"vignette","darkness":0.6}]},
+      {"name":"Silent movie","tip":"Black and white, heavy grain and scratches, dark corners.","scope":"frame",
+       "filters":[{"type":"grayscale"},{"type":"adjust","contrast":0.25},{"type":"film","grain":0.5,"scratches":0.5,"flicker":0.5,"sprockets":0},{"type":"vignette","darkness":0.8}]},
+      {"name":"Film noir","tip":"Hard black and white with deep shadows.","scope":"below",
+       "filters":[{"type":"grayscale"},{"type":"adjust","contrast":0.45,"brightness":-0.05},{"type":"grain","amount":0.2},{"type":"vignette","darkness":0.8,"size":0.5}]},
+      {"name":"Dreamy glow","tip":"Soft, bright and a little faded, with glowing highlights.","scope":"below",
+       "filters":[{"type":"glow","threshold":0.55,"radius":24,"strength":1.2,"warmth":0.2},{"type":"adjust","saturation":-0.15,"brightness":0.05},{"type":"vignette","darkness":0.3}]},
+      {"name":"Teal and orange","tip":"The blockbuster grade: warm skin, cool shadows.","scope":"below",
+       "filters":[{"type":"curves","shadows":0.05,"highlights":0.1,"red":0.2,"blue":0.15,"green":-0.05},{"type":"adjust","contrast":0.15,"saturation":0.15},{"type":"vignette","darkness":0.4}]},
+      {"name":"Cyberpunk glitch","tip":"Torn, colour-split digital breakup with glowing edges.","scope":"frame",
+       "filters":[{"type":"glitch","amount":0.4},{"type":"chromatic","amount":0.4},{"type":"glow","threshold":0.6,"strength":0.8}]},
+      {"name":"Corrupted video","tip":"Broken compression blocks and smeared colour.","scope":"frame",
+       "filters":[{"type":"artifacts","amount":0.5},{"type":"channels","redX":0.15,"blueX":-0.15}]},
+      {"name":"8-bit console","tip":"Big pixels and a few colours, like an old games console.","scope":"frame",
+       "filters":[{"type":"console","pixel":6,"levels":4}]},
+      {"name":"Green handheld","tip":"Four shades of green, like an early handheld.","scope":"frame",
+       "filters":[{"type":"console","pixel":5,"palette":1}]},
+      {"name":"Comic book","tip":"Flat colour, ink outlines and print dots.","scope":"below",
+       "filters":[{"type":"toon","levels":5},{"type":"halftone","size":6,"mix":0.35}]},
+      {"name":"Pencil sketch","tip":"Grey pencil lines on paper.","scope":"below",
+       "filters":[{"type":"edges","mode":2,"strength":2}]},
+      {"name":"Neon edges","tip":"Glowing outlines on black.","scope":"below",
+       "filters":[{"type":"edges","mode":1,"strength":2.5},{"type":"glow","threshold":0.3,"strength":1.5}]},
+      {"name":"Underwater","tip":"Wavering blue-green water.","scope":"below",
+       "filters":[{"type":"displace","amount":0.25,"scale":3,"speed":0.4},{"type":"fill","color":"#1a9ec8","opacity":0.35,"blend":1},{"type":"blur","radius":2}]},
+      {"name":"Heat haze","tip":"Shimmering air, as over a hot road.","scope":"below",
+       "filters":[{"type":"displace","amount":0.12,"scale":9,"speed":1.5}]},
+      {"name":"Earthquake","tip":"A violent shake with motion blur.","scope":"frame",
+       "filters":[{"type":"shake","amount":0.7,"speed":18},{"type":"motionblur","length":14,"angle":90}]},
+      {"name":"Impact","tip":"A short, sharp jolt: use on a clip a few frames long.","scope":"frame",
+       "filters":[{"type":"shake","amount":1,"speed":30,"rotation":0.6},{"type":"radialblur","amount":0.25},{"type":"adjust","brightness":0.15}]},
+      {"name":"Miniature world","tip":"Tilt-shift: a sharp band and bright colour, like a model.","scope":"below",
+       "filters":[{"type":"dof","band":0.25,"radius":14},{"type":"adjust","saturation":0.35,"contrast":0.15}]},
+      {"name":"Security camera","tip":"Grainy, washed-out surveillance footage.","scope":"frame",
+       "filters":[{"type":"grayscale","amount":0.85},{"type":"vhs","wobble":0.1,"noise":0.45,"bleed":0.2,"tracking":0.1},{"type":"vignette","darkness":0.5},{"type":"fill","color":"#7aff9c","opacity":0.12,"blend":1}]},
+      {"name":"Rainy window","tip":"Watching through a wet, misted window.","scope":"frame",
+       "filters":[{"type":"rain"},{"type":"adjust","saturation":-0.3,"brightness":-0.05},{"type":"fill","color":"#7fa6d6","opacity":0.15,"blend":1}]},
+      {"name":"Summer light leaks","tip":"Warm washes of light drifting over the picture.","scope":"frame",
+       "filters":[{"type":"flare","mode":1,"strength":0.9},{"type":"adjust","brightness":0.04,"saturation":0.1}]},
+      {"name":"Sun flare","tip":"A lens flare from the top left.","scope":"frame",
+       "filters":[{"type":"flare"},{"type":"glow","threshold":0.8,"strength":0.6,"warmth":0.4}]},
+      {"name":"Out of focus","tip":"A soft lens blur with round highlights.","scope":"below",
+       "filters":[{"type":"bokeh","radius":16}]},
+      {"name":"Hallucination","tip":"Colours turning and the picture swimming.","scope":"below",
+       "filters":[{"type":"hue","degrees":0,"speed":90},{"type":"wave","amplitude":0.4,"frequency":4,"speed":1}]},
+      {"name":"Funhouse","tip":"A wavy carnival mirror.","scope":"below",
+       "filters":[{"type":"funhouse","mode":1,"amount":0.6}]},
+      {"name":"Green screen","tip":"Takes out a green backdrop from the video track under it.","scope":"layer",
+       "filters":[{"type":"chromakey"}]},
+      {"name":"Monitor frame","tip":"The picture inside a dark monitor bezel.","scope":"frame",
+       "filters":[{"type":"bezel","style":0,"thickness":0.4}]}
+    ])");
+    return presets;
+}
+
+inline const Json* findFilterPreset(const std::string& name)
+{
+    for (const auto& p : filterPresets())
+        if (p["name"] == name) return &p;
+    return nullptr;
+}
+
+// What the timeline calls a filter clip: its name, else its filters' names ("CRT + Glow"), else "Filter".
+inline std::string filterClipName(const Json& params)
+{
+    if (params.is_object() && params.contains("name") && params["name"].is_string() && !params["name"].get<std::string>().empty())
+        return params["name"].get<std::string>();
+    std::string out;
+    if (params.is_object() && params.contains("filters") && params["filters"].is_array()) {
+        for (const auto& f : params["filters"]) {
+            const FilterType* t = findFilterType(f.value("type", std::string()));
+            if (t == nullptr) continue;
+            if (!out.empty()) out += " + ";
+            out += t->label;
+        }
+    }
+    return out.empty() ? "Filter" : out;
+}
+
 // Each track's kind, by index (what filter clips need to know of the project).
 template <class Project>
 std::vector<std::string> trackKinds(const Project& p)
