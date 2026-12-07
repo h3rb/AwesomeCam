@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "camawesome/vision/Faces.hpp"
 
+#include "Frames.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
 
 #include <algorithm>
@@ -203,32 +204,8 @@ std::vector<FaceSample> findFacesInVideo(const std::string& modelPath, const std
         if (!frame) break;
         const double end = static_cast<double>(frame->ptsNs + std::max<std::int64_t>(frame->durationNs, 1)) / 1e9;
         if (!frame->holder || end <= next) continue;
-        // The picture as BGR (limited-range BT.709 or BT.601, as the frame says).
-        const int w = frame->width, h = frame->height;
-        bgr.resize(static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 3);
-        const bool nv12 = frame->layout == media::PlaneLayout::Nv12;
-        const bool full = frame->fullRange;
-        const float kr = frame->bt601 ? 1.402f : 1.5748f, kgu = frame->bt601 ? 0.344f : 0.1873f, kgv = frame->bt601 ? 0.714f : 0.4681f,
-                    kb = frame->bt601 ? 1.772f : 1.8556f;
-        for (int y = 0; y < h; ++y) {
-            const std::uint8_t* Y = frame->planes[0] + static_cast<std::ptrdiff_t>(y) * frame->strides[0];
-            const std::uint8_t* U = frame->planes[1] + static_cast<std::ptrdiff_t>(y / 2) * frame->strides[1];
-            const std::uint8_t* V = nv12 ? U + 1 : frame->planes[2] + static_cast<std::ptrdiff_t>(y / 2) * frame->strides[2];
-            std::uint8_t* o = bgr.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(w) * 3;
-            for (int x = 0; x < w; ++x) {
-                const int ci = nv12 ? (x / 2) * 2 : x / 2;
-                float yy = Y[x], uu = static_cast<float>(U[ci]) - 128.0f, vv = static_cast<float>(V[ci]) - 128.0f;
-                if (!full) {
-                    yy = (yy - 16.0f) * (255.0f / 219.0f);
-                    uu *= 255.0f / 224.0f;
-                    vv *= 255.0f / 224.0f;
-                }
-                const auto clampByte = [](float v) { return static_cast<std::uint8_t>(std::clamp(v, 0.0f, 255.0f)); };
-                o[3 * x + 0] = clampByte(yy + kb * uu);
-                o[3 * x + 1] = clampByte(yy - kgu * uu - kgv * vv);
-                o[3 * x + 2] = clampByte(yy + kr * vv);
-            }
-        }
+        int w = 0, h = 0;
+        frameToBgr(*frame, bgr, w, h);
         FaceSample s;
         s.at = next;
         s.faces = finder.find(bgr.data(), w, h, w * 3);

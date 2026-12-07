@@ -18,10 +18,16 @@
 #include "camawesome/media/Repair.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
 #include "camawesome/render/Effects.hpp"
+#include "camawesome/vision/Depth.hpp"
 #include "camawesome/vision/Faces.hpp"
 #include "camawesome/render/Layout.hpp"
 
 #include <QClipboard>
+#include <QCryptographicHash>
+#include <QImage>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
@@ -555,6 +561,79 @@ void ProjectController::addProjectCommands()
                  startFaces(std::move(jobs));
                  return core::CommandResult{core::Json{{"clips", n}}, {}, {}, {}};
              });
+    bus_.add({"depth.download",
+              "Download the depth model (Depth Anything V2 Small, Apache-2.0, 27 MB, checked by SHA-256) into the user's models folder, "
+              "in the background, for depth.make",
+              schema(R"({"type":"object"})"), false},
+             [this](const core::Json&) {
+                 if (depthBusy()) throw std::runtime_error("the depth model is busy");
+                 if (depthModelInstalled()) return core::CommandResult{core::Json{{"installed", true}, {"path", depthModelPath().toStdString()}}, {}, {}, {}};
+                 startDepthDownload();
+                 return core::CommandResult{core::Json{{"started", true}}, {}, {}, {}};
+             });
+    bus_.add({"depth.make",
+              "Make a depth map (light near, dark far) of the picture at a moment of the timeline, on this computer (Depth Anything V2 "
+              "Small), in the background: a PNG in the user's data folder, for the Depth of field (depth map) filter's image. "
+              "Needs depth.download once",
+              schema(R"({"type":"object","properties":{"at":{"type":"number","minimum":0},"clip":{"type":"string"}},"required":["at"],"additionalProperties":false})"),
+              false},
+             [this](const core::Json& a) {
+                 if (depthBusy()) throw std::runtime_error("a depth map is already being made");
+                 const QString model = depthModelPath();
+                 if (model.isEmpty()) throw std::runtime_error("the depth model is not installed yet (depth.download)");
+                 const auto at = static_cast<core::Micros>(std::llround(a["at"].get<double>() * 1e6));
+                 const std::string only = a.value("clip", std::string());
+                 // The video on top at that moment (the last video track with a clip there).
+                 std::string path, clip;
+                 double seconds = 0;
+                 for (const auto& t : project_.tracks) {
+                     if (t.kind != "video") continue;
+                     for (const auto& c : t.clips) {
+                         if ((!only.empty() && c.id != only) || at < c.start || at >= c.end()) continue;
+                         const core::Media* m = project_.findMedia(c.media);
+                         if (m == nullptr || !c.plugin.empty() || !m->video) continue;
+                         path = m->path;
+                         clip = c.id;
+                         seconds = static_cast<double>(c.in) / 1e6 + static_cast<double>(at - c.start) / 1e6 * c.speed;
+                     }
+                 }
+                 if (path.empty()) throw std::runtime_error("no video at that moment");
+                 const QString dir = QFileInfo(SpeechModels::downloadFolder()).dir().filePath(QStringLiteral("depth"));
+                 QDir().mkpath(dir);
+                 const QString out = QDir(dir).filePath(QStringLiteral("%1-%2.png").arg(QString::fromStdString(clip)).arg(std::llround(seconds * 1000)));
+                 if (depthThread_.joinable()) depthThread_.join();
+                 depthRunning_ = true;
+                 depthMessage_ = tr("Making a depth map…");
+                 emit depthChanged();
+                 depthThread_ = std::thread([this, model, path, seconds, out] {
+                     QString error;
+                     try {
+                         std::vector<std::uint8_t> bgr;
+                         int w = 0, h = 0;
+                         vision::decodeFrameBgr(path, seconds, bgr, w, h);
+                         const vision::DepthMap d = vision::estimateDepth(model.toStdString(), bgr.data(), w, h);
+                         QImage img(d.gray.data(), d.width, d.height, d.width, QImage::Format_Grayscale8);
+                         if (!img.save(out)) error = tr("cannot save %1").arg(out);
+                     } catch (const std::exception& e) {
+                         error = QString::fromUtf8(e.what());
+                     }
+                     QMetaObject::invokeMethod(this, [this, error, out] {
+                         if (depthThread_.joinable()) depthThread_.join();
+                         depthRunning_ = false;
+                         depthMessage_ = error.isEmpty() ? tr("Depth map made.") : error;
+                         if (error.isEmpty()) depthPath_ = out;
+                         emit depthChanged();
+                     }, Qt::QueuedConnection);
+                 });
+                 return core::CommandResult{core::Json{{"started", true}, {"path", out.toStdString()}}, {}, {}, {}};
+             });
+    bus_.add({"depth.status", "The depth model and depth maps: installed, busy, progress (a download, 0 to 100), message, the last map's path",
+              schema(R"({"type":"object"})"), false},
+             [this](const core::Json&) {
+                 return core::CommandResult{core::Json{{"installed", depthModelInstalled()}, {"busy", depthBusy()}, {"progress", depthProgress_},
+                                                       {"message", depthMessage_.toStdString()}, {"path", depthPath_.toStdString()}},
+                                            {}, {}, {}};
+             });
     bus_.add({"faces.status", "Whether faces are being found, how far along (0 to 100), and the last message", schema(R"({"type":"object"})"), false},
              [this](const core::Json&) {
                  return core::CommandResult{core::Json{{"running", findingFaces()}, {"progress", facesProgress()}, {"message", facesMessage_.toStdString()}}, {}, {}, {}};
@@ -728,6 +807,8 @@ ProjectController::~ProjectController()
 {
     facesCancel_ = true;
     if (facesThread_.joinable()) facesThread_.join();
+    if (depthReply_ != nullptr) depthReply_->abort();
+    if (depthThread_.joinable()) depthThread_.join();
     journal_.close(true); // a clean exit leaves nothing to recover
     if (lock_) lock_->unlock();
 }
@@ -1060,6 +1141,63 @@ QVariantList ProjectController::filters() const
 }
 
 bool ProjectController::facesAvailable() { return vision::facesAvailable(); }
+
+QString ProjectController::depthModelPath()
+{
+    const QString file = QString::fromLatin1(vision::depthModel().file);
+    for (const QString& dir : {QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("models")), SpeechModels::downloadFolder()}) {
+        const QString p = QDir(dir).filePath(file);
+        if (QFileInfo::exists(p)) return p;
+    }
+    return {};
+}
+
+void ProjectController::startDepthDownload()
+{
+    if (depthNet_ == nullptr) depthNet_ = new QNetworkAccessManager(this);
+    const auto& info = vision::depthModel();
+    QDir().mkpath(SpeechModels::downloadFolder());
+    depthFile_ = std::make_unique<QSaveFile>(QDir(SpeechModels::downloadFolder()).filePath(QString::fromLatin1(info.file)));
+    if (!depthFile_->open(QIODevice::WriteOnly)) {
+        depthFile_.reset();
+        throw std::runtime_error("cannot write to the models folder");
+    }
+    QNetworkRequest request{QUrl(QString::fromLatin1(info.url))};
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("CamAwesome"));
+    auto hash = std::make_shared<QCryptographicHash>(QCryptographicHash::Sha256);
+    depthReply_ = depthNet_->get(request);
+    depthProgress_ = 0;
+    depthMessage_ = tr("Downloading the depth model…");
+    emit depthChanged();
+    connect(depthReply_, &QNetworkReply::readyRead, this, [this, hash] {
+        const QByteArray data = depthReply_->readAll();
+        hash->addData(data);
+        depthFile_->write(data);
+    });
+    connect(depthReply_, &QNetworkReply::downloadProgress, this, [this](qint64 got, qint64 total) {
+        const int p = total > 0 ? static_cast<int>(got * 100 / total) : 0;
+        if (p == depthProgress_) return;
+        depthProgress_ = p;
+        emit depthChanged();
+    });
+    connect(depthReply_, &QNetworkReply::finished, this, [this, hash] {
+        QNetworkReply* reply = depthReply_;
+        const QByteArray rest = reply->readAll();
+        hash->addData(rest);
+        depthFile_->write(rest);
+        const bool ok = reply->error() == QNetworkReply::NoError;
+        const bool good = ok && hash->result().toHex() == QByteArray(vision::depthModel().sha256);
+        if (good) depthFile_->commit();
+        else depthFile_->cancelWriting();
+        depthFile_.reset();
+        depthMessage_ = good ? tr("Depth model installed.") : ok ? tr("The download did not match the depth model; nothing was kept.") : reply->errorString();
+        depthProgress_ = good ? 100 : 0;
+        reply->deleteLater();
+        depthReply_ = nullptr;
+        emit depthChanged();
+    });
+}
 
 void ProjectController::startFaces(std::vector<FaceJob> jobs)
 {

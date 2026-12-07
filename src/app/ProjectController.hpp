@@ -16,6 +16,10 @@
 #include <QVariant>
 #include <QtQml/qqmlregistration.h>
 
+class QNetworkAccessManager;
+class QNetworkReply;
+class QSaveFile;
+
 #include <atomic>
 #include <functional>
 #include <thread>
@@ -88,6 +92,11 @@ class ProjectController : public QObject {
     Q_PROPERTY(bool findingFaces READ findingFaces NOTIFY facesChanged)
     Q_PROPERTY(int facesProgress READ facesProgress NOTIFY facesChanged)
     Q_PROPERTY(QString facesMessage READ facesMessage NOTIFY facesChanged)
+    Q_PROPERTY(bool depthBusy READ depthBusy NOTIFY depthChanged)
+    Q_PROPERTY(int depthProgress READ depthProgress NOTIFY depthChanged)
+    Q_PROPERTY(QString depthMessage READ depthMessage NOTIFY depthChanged)
+    Q_PROPERTY(QString depthPath READ depthPath NOTIFY depthChanged)
+    Q_PROPERTY(bool depthModelInstalled READ depthModelInstalled NOTIFY depthChanged)
     Q_PROPERTY(int transcribeProgress READ transcribeProgress NOTIFY transcribeChanged)
     // The speech model Transcribe would use ("" when none), and a model download (speech.download).
     Q_PROPERTY(QString speechModel READ speechModel NOTIFY speechChanged)
@@ -136,6 +145,12 @@ public:
     bool findingFaces() const { return facesRunning_.load(); }
     int facesProgress() const { return facesProgress_.load(); }
     QString facesMessage() const { return facesMessage_; }
+    bool depthBusy() const { return depthRunning_.load() || depthReply_ != nullptr; }
+    int depthProgress() const { return depthProgress_; }
+    QString depthMessage() const { return depthMessage_; }
+    QString depthPath() const { return depthPath_; }
+    static QString depthModelPath(); // "" when not installed
+    static bool depthModelInstalled() { return !depthModelPath().isEmpty(); }
     bool transcribing() const { return transcription_.running() || !transcribeJobs_.empty(); }
     // Over every queued clip: each counts the same.
     int transcribeProgress() const
@@ -214,6 +229,7 @@ signals:
     void waveformsChanged();
     void transcribeChanged();
     void facesChanged();
+    void depthChanged();
     void speechChanged();
     // editor.select: the editor should select this clip ("" clears the selection).
     void selectRequested(const QString& clip);
@@ -230,6 +246,16 @@ private:
     std::atomic<bool> facesCancel_{false};
     std::atomic<int> facesProgress_{0};
     QString facesMessage_;
+    // Depth maps (depth.make), and the depth model's download (depth.download).
+    void startDepthDownload();
+    std::thread depthThread_;
+    std::atomic<bool> depthRunning_{false};
+    QNetworkAccessManager* depthNet_ = nullptr;
+    QNetworkReply* depthReply_ = nullptr;
+    std::unique_ptr<QSaveFile> depthFile_;
+    int depthProgress_ = 0;
+    QString depthMessage_;
+    QString depthPath_;
 
     // marker.add for each marker of the recording at `path` that falls within its `seconds`, shifted to `start`.
     void addRecordingMarkers(const QString& path, double start, double seconds);
