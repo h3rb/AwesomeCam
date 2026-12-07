@@ -3,6 +3,7 @@
 #include "camawesome/core/Captions.hpp"
 #include "camawesome/core/Chapters.hpp"
 #include "camawesome/core/Crop.hpp"
+#include "camawesome/core/Filters.hpp"
 #include "camawesome/core/Look.hpp"
 #include "camawesome/core/Timeline.hpp"
 #include "camawesome/core/Keyframes.hpp"
@@ -10,6 +11,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <string>
 
 using namespace camawesome::core;
@@ -106,7 +108,7 @@ TEST_CASE("the timeline refuses overlaps and edits outside the media, leaving th
     CHECK(failure(bus, "clip.add", {{"track", "t9"}, {"media", "m1"}, {"start", 9}}) == "clip.add: no track t9");
     CHECK(failure(bus, "clip.add", {{"track", "t2"}, {"media", "m1"}, {"start", 9}, {"in", 5}}) ==
           "clip.add: in point is past the end of m1");
-    CHECK(failure(bus, "track.add", {{"kind", "subtitle"}}) == "params.kind: must be one of [\"video\",\"audio\",\"overlay\",\"zoom\",\"caption\"]");
+    CHECK(failure(bus, "track.add", {{"kind", "subtitle"}}) == "params.kind: must be one of [\"video\",\"audio\",\"overlay\",\"zoom\",\"caption\",\"filter\"]");
     CHECK(p.toJson() == before);
     CHECK(bus.undoLabel() == "Add clip");
 
@@ -1272,4 +1274,64 @@ TEST_CASE("the canvas sets the frame's size and its part of the canvas, saved an
     bus.undo();
     bus.undo();
     CHECK(p.canvas.isDefault());
+}
+
+TEST_CASE("filter clips run a list of filters over a scope, on their own tracks", "[core][timeline][filters]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 20.0}})["id"].get<std::string>();
+    const auto video = bus.execute("track.add", {{"name", "Screen"}})["id"].get<std::string>();
+    bus.execute("clip.add", {{"track", video}, {"media", m}, {"start", 0.0}, {"duration", 20.0}});
+
+    const Json types = bus.execute("filter.types", Json::object());
+    CHECK(types["filters"].size() >= 40);
+    CHECK(types["presets"].size() >= 40);
+
+    // A preset fills in the scope, the filters (every param given) and the name.
+    const Json c = bus.execute("filter.add", {{"start", 2.0}, {"preset", "Retro TV"}});
+    CHECK(c["plugin"] == "filter");
+    CHECK(c["params"]["name"] == "Retro TV");
+    REQUIRE(!c["params"]["filters"].empty());
+    for (const auto& f : c["params"]["filters"]) CHECK(f.contains("mix"));
+    const std::string id = c["id"].get<std::string>();
+    const auto filterTrack = std::find_if(p.tracks.begin(), p.tracks.end(), [](const Track& t) { return t.kind == "filter"; });
+    REQUIRE(filterTrack != p.tracks.end());
+    REQUIRE(filterTrack->clips.size() == 1);
+    CHECK(filterTrack->clips[0].id == id);
+
+    // Changing it replaces the list and keeps the scope unless given.
+    const std::string scope = c["params"]["scope"].get<std::string>();
+    const Json set = bus.execute("filter.set", {{"clip", id}, {"filters", Json::array({{{"type", "grayscale"}}})}, {"fade", 1.5}});
+    REQUIRE(set["params"]["filters"].size() == 1);
+    CHECK(set["params"]["filters"][0]["type"] == "grayscale");
+    CHECK(set["params"]["scope"] == scope);
+    CHECK(set["params"]["fade"] == Catch::Approx(1.5));
+    bus.undo();
+    CHECK(filterTrack->clips[0].params["filters"].size() == c["params"]["filters"].size());
+
+    // Particles are filters too, with their own params.
+    const Json snow = bus.execute("filter.add", {{"start", 0.0}, {"filters", Json::array({{{"type", "snowfall"}, {"amount", 0.9}}})}});
+    CHECK(snow["params"]["filters"][0]["amount"] == Catch::Approx(0.9));
+    CHECK(snow["params"]["filters"][0].contains("blend"));
+
+    // Unknown filters, presets and wrong clips are refused.
+    CHECK(failure(bus, "filter.add", {{"start", 0.0}, {"filters", Json::array({{{"type", "nope"}}})}}) != "ok");
+    CHECK(failure(bus, "filter.add", {{"start", 0.0}, {"preset", "Nope"}}).find("no filter preset") != std::string::npos);
+    const auto videoTrack = std::find_if(p.tracks.begin(), p.tracks.end(), [&](const Track& t) { return t.id == video; });
+    const auto videoClip = videoTrack->clips[0].id;
+    CHECK(failure(bus, "filter.set", {{"clip", videoClip}, {"fade", 1.0}}).find("not a filter clip") != std::string::npos);
+    CHECK(failure(bus, "overlay.add", {{"plugin", "filter"}, {"start", 0.0}}) != "ok");
+}
+
+TEST_CASE("normalizeFilter fills in every param and clamps out-of-range values", "[core][filters]")
+{
+    const Json f = normalizeFilter({{"type", "blur"}, {"radius", 1e9}});
+    const FilterType* t = findFilterType("blur");
+    REQUIRE(t != nullptr);
+    for (const auto& param : t->params) CHECK(f.contains(param.name));
+    CHECK(f["mix"] == Catch::Approx(1.0));
+    CHECK_THROWS_AS(normalizeFilter({{"type", "nope"}}), std::invalid_argument);
+    CHECK_THROWS_AS(normalizeFilter(Json::array()), std::invalid_argument);
 }
