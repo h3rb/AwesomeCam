@@ -134,6 +134,7 @@ struct CommandBus::Impl {
     std::optional<Step> group;
     int groupDepth = 0;
     Observer observer;
+    StepObserver stepObserver;
 
     void notify(const char* kind, const std::string& name, const Json& params) const
     {
@@ -143,8 +144,10 @@ struct CommandBus::Impl {
     void record(Step step)
     {
         if (step.undos.empty()) return;
+        const std::string label = step.label;
         undo.push_back(std::move(step));
         redo.clear();
+        if (stepObserver) stepObserver("do", label);
     }
 };
 
@@ -267,7 +270,9 @@ void CommandBus::undo()
     d_->undo.pop_back();
     for (auto it = step.undos.rbegin(); it != step.undos.rend(); ++it) (*it)();
     for (auto it = step.commands.rbegin(); it != step.commands.rend(); ++it) d_->notify("undo", it->first, it->second);
+    const std::string label = step.label;
     d_->redo.push_back(std::move(step));
+    if (d_->stepObserver) d_->stepObserver("undo", label);
 }
 
 void CommandBus::redo()
@@ -277,13 +282,20 @@ void CommandBus::redo()
     d_->redo.pop_back();
     for (auto& r : step.redos) r();
     for (const auto& [name, params] : step.commands) d_->notify("redo", name, params);
+    const std::string label = step.label;
     d_->undo.push_back(std::move(step));
+    if (d_->stepObserver) d_->stepObserver("redo", label);
 }
 
 void CommandBus::clearHistory()
 {
     d_->undo.clear();
     d_->redo.clear();
+}
+
+void CommandBus::setStepObserver(StepObserver observer)
+{
+    d_->stepObserver = std::move(observer);
 }
 
 void CommandBus::setObserver(Observer observer)

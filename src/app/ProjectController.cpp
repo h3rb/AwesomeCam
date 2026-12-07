@@ -54,6 +54,9 @@ QVariantList keyframeList(const core::Clip& c)
                                {QStringLiteral("scale"), k.motion.scale},
                                {QStringLiteral("opacity"), k.motion.opacity},
                                {QStringLiteral("rotation"), k.motion.rotation},
+                               {QStringLiteral("sx"), k.motion.sx},
+                               {QStringLiteral("sy"), k.motion.sy},
+                               {QStringLiteral("corners"), QVariantList(k.motion.corners.begin(), k.motion.corners.end())},
                                {QStringLiteral("ease"), QString::fromLatin1(core::easeName(k.ease))}});
     }
     return out;
@@ -159,6 +162,17 @@ ProjectController::ProjectController(QObject* parent) : QObject(parent), prober_
         modified_ = true;
         emit changed();
     });
+    // Every undo step, undo and redo goes in the project's history log, saved with it.
+    bus_.setStepObserver([this](const std::string& kind, const std::string& label) {
+        // A command's summary can run on ("Change a clip's volume (1 as recorded...), its fade..."): its first phrase.
+        std::string shortLabel = label.substr(0, std::min({label.find(" ("), label.find(": "), label.find(", "), label.find(". ")}));
+        if (shortLabel.size() > 80) shortLabel = shortLabel.substr(0, 77) + "...";
+        project_.history.push_back({{"at", QDateTime::currentDateTime().toString(Qt::ISODate).toStdString()}, {"kind", kind}, {"label", shortLabel}});
+        if (project_.history.size() > core::Project::kMaxHistory)
+            project_.history.erase(project_.history.begin(), project_.history.begin() + static_cast<std::ptrdiff_t>(project_.history.size() - core::Project::kMaxHistory));
+        emit historyChanged();
+    });
+    connect(this, &ProjectController::changed, this, &ProjectController::historyChanged); // a new or opened project
 
     // Journals live with the settings: in the portable data folder, or the user's app data.
     const QString portable = portableRoot();
@@ -505,23 +519,58 @@ void ProjectController::addProjectCommands()
                  r.value = bus_.execute("captions.import", {{"srt", f.readAll().toStdString()}, {"offset", a["offset"]}, {"replace", a["replace"]}});
                  return r;
              });
-    bus_.add({"captions.transcribe", "Turn a clip's speech into captions on this computer (whisper.cpp); runs in the background, see captions.transcribe-status",
-              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"model":{"type":"string"},
+    bus_.add({"captions.transcribe",
+              "Turn speech into captions on this computer (whisper.cpp), in the background (see captions.transcribe-status): "
+              "the clip given, the clips given, or else every clip with sound on a track that is heard; with from and to "
+              "(seconds), only that part of the timeline. Clips set to be left out (clip.set-audio transcribe: false) are "
+              "skipped. The captions are added as one undo step when all are done",
+              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"clips":{"type":"array","items":{"type":"string"}},
+                         "from":{"type":"number","minimum":0},"to":{"type":"number","minimum":0},"model":{"type":"string"},
                          "language":{"type":"string","default":"auto"}},
-                         "required":["clip"],"additionalProperties":false})"),
+                         "additionalProperties":false})"),
               false},
              [this](const core::Json& a) {
                  if (!transcribe::available()) throw std::runtime_error("this build has no speech recognition (built without whisper.cpp)");
-                 if (transcription_.running()) throw std::runtime_error("a transcription is already running");
-                 const std::string id = a["clip"].get<std::string>();
-                 const core::Clip* clip = nullptr;
-                 for (const auto& t : project_.tracks)
-                     for (const auto& c : t.clips)
-                         if (c.id == id) clip = &c;
-                 if (clip == nullptr) throw std::runtime_error("no clip " + id);
-                 const core::Media* m = project_.findMedia(clip->media);
-                 if (m == nullptr) throw std::runtime_error(id + " has no sound (it is a " + clip->plugin + ")");
-                 if (clip->speed != 1.0) throw std::runtime_error(id + " plays at another speed: set it back to 100% to transcribe it");
+                 if (transcribing()) throw std::runtime_error("a transcription is already running");
+                 std::vector<std::string> wanted;
+                 if (a.contains("clip")) wanted.push_back(a["clip"].get<std::string>());
+                 for (const auto& id : a.value("clips", core::Json::array())) wanted.push_back(id.get<std::string>());
+                 const bool named = !wanted.empty();
+                 const core::Micros from = a.contains("from") ? static_cast<core::Micros>(std::llround(a["from"].get<double>() * 1e6)) : 0;
+                 const core::Micros to = a.contains("to") ? static_cast<core::Micros>(std::llround(a["to"].get<double>() * 1e6))
+                                                          : std::numeric_limits<core::Micros>::max();
+                 std::vector<TranscribeJob> jobs;
+                 for (const auto& t : project_.tracks) {
+                     for (const auto& c : t.clips) {
+                         const bool asked = std::find(wanted.begin(), wanted.end(), c.id) != wanted.end();
+                         if (named && !asked) continue;
+                         const core::Media* m = project_.findMedia(c.media);
+                         if (m == nullptr || !c.plugin.empty()) {
+                             if (asked) throw std::runtime_error(c.id + " has no sound (it is a " + c.plugin + ")");
+                             continue;
+                         }
+                         if (!named && (t.muted || !m->audio)) continue;
+                         if (c.params.is_object() && c.params.value("noTranscribe", false)) {
+                             if (asked && wanted.size() == 1) throw std::runtime_error(c.id + " is set to be left out of transcriptions");
+                             continue;
+                         }
+                         if (c.speed != 1.0) {
+                             if (asked && wanted.size() == 1) throw std::runtime_error(c.id + " plays at another speed: set it back to 100% to transcribe it");
+                             continue;
+                         }
+                         const core::Micros s = std::max(c.start, from), e = std::min(c.end(), to);
+                         if (e - s < 300'000) continue; // under 0.3 s of it in range
+                         jobs.push_back({QString::fromStdString(m->path), c.in + (s - c.start), e - s, s, c.id});
+                     }
+                 }
+                 for (const auto& id : wanted) {
+                     bool found = false;
+                     for (const auto& t : project_.tracks)
+                         for (const auto& c : t.clips) found = found || c.id == id;
+                     if (!found) throw std::runtime_error("no clip " + id);
+                 }
+                 if (jobs.empty()) throw std::runtime_error(named || a.contains("from") || a.contains("to") ? "nothing with sound to transcribe there"
+                                                                                                            : "no clips with sound to transcribe");
                  const QString model = Transcription::findModel(QString::fromStdString(a.value("model", std::string())));
                  if (model.isEmpty() && a.contains("model")) throw std::runtime_error("no model file " + a["model"].get<std::string>());
                  if (model.isEmpty()) {
@@ -529,42 +578,20 @@ void ProjectController::addProjectCommands()
                                                Transcription::modelFolders().join(QStringLiteral(" or ")))
                                                   .toStdString());
                  }
-                 transcribe::Options o;
-                 o.model = model.toStdString();
-                 o.language = a["language"].get<std::string>();
-                 lastTranscription_ = {{"running", true}, {"clip", id}, {"model", o.model}};
-                 transcription_.start(QString::fromStdString(m->path), clip->in, clip->duration, clip->start, o,
-                                      [this](const Transcription::Result& r) {
-                                          lastTranscription_["running"] = false;
-                                          lastTranscription_["cancelled"] = r.cancelled;
-                                          if (!r.error.isEmpty()) {
-                                              lastTranscription_["error"] = r.error.toStdString();
-                                              setError(tr("Transcription failed: %1").arg(r.error));
-                                              return;
-                                          }
-                                          if (r.captions.empty()) {
-                                              lastTranscription_["added"] = 0;
-                                              setError(r.cancelled ? QString() : tr("No speech found in the clip"));
-                                              return;
-                                          }
-                                          // One undo step; where a caption is already there, it stays. Each word keeps
-                                          // its time, for cutting single words out.
-                                          core::Json list = core::Json::array();
-                                          for (const core::Caption& c : r.captions) {
-                                              core::Json words = core::Json::array();
-                                              for (const core::CaptionWord& w : c.words) {
-                                                  words.push_back({{"start", seconds(w.start)}, {"end", seconds(w.end)}, {"text", w.text}});
-                                              }
-                                              list.push_back({{"start", seconds(c.start)}, {"end", seconds(c.end)}, {"text", c.text}, {"words", words}});
-                                          }
-                                          const QVariant added = run(QStringLiteral("captions.import"),
-                                                                     {{QStringLiteral("captions"), toVariant(list)}});
-                                          const QVariantMap m2 = added.toMap();
-                                          lastTranscription_["added"] = m2.value(QStringLiteral("added")).toInt();
-                                          lastTranscription_["skipped"] = m2.value(QStringLiteral("skipped")).toInt();
-                                      });
+                 transcribeOptions_ = {};
+                 transcribeOptions_.model = model.toStdString();
+                 transcribeOptions_.language = a["language"].get<std::string>();
+                 transcribeJobs_ = std::move(jobs);
+                 transcribeNext_ = 0;
+                 transcribeCancelled_ = false;
+                 transcribed_ = core::Json::array();
+                 core::Json ids = core::Json::array();
+                 for (const auto& j : transcribeJobs_) ids.push_back(j.clip);
+                 lastTranscription_ = {{"running", true}, {"clips", ids}, {"model", transcribeOptions_.model}};
+                 if (ids.size() == 1) lastTranscription_["clip"] = ids[0];
+                 startNextTranscription();
                  core::CommandResult r;
-                 r.value = {{"started", true}, {"model", o.model}};
+                 r.value = {{"started", true}, {"model", transcribeOptions_.model}, {"clips", ids}};
                  return r;
              });
     bus_.add({"captions.transcribe-status", "How the last captions.transcribe went: {running, progress, added, skipped, error}",
@@ -572,12 +599,13 @@ void ProjectController::addProjectCommands()
              [this](const core::Json&) {
                  core::CommandResult r;
                  r.value = lastTranscription_;
-                 r.value["progress"] = transcription_.progress();
+                 r.value["progress"] = transcribeProgress();
                  return r;
              });
     bus_.add({"captions.transcribe-cancel", "Stop the running transcription (the captions found so far are added)",
               schema(R"({"type":"object","additionalProperties":false})"), false},
              [this](const core::Json&) {
+                 transcribeCancelled_ = true;
                  transcription_.cancel();
                  core::CommandResult r;
                  r.value = {{"running", transcription_.running()}};
@@ -1060,6 +1088,7 @@ QVariantList ProjectController::tracks() const
                                      {QStringLiteral("fadeOut"), seconds(c.fadeOut)},
                                      {QStringLiteral("denoise"), c.denoise},
                                      {QStringLiteral("clarity"), c.clarity},
+                                     {QStringLiteral("transcribe"), !(c.params.is_object() && c.params.value("noTranscribe", false))},
                                      {QStringLiteral("start"), seconds(c.start)},
                                      {QStringLiteral("duration"), seconds(c.duration)},
                                      {QStringLiteral("keyframes"), keyframeList(c)}});
@@ -1468,6 +1497,64 @@ void ProjectController::newProject()
     restartJournal();
     setError({});
     emit changed();
+}
+
+// Runs the next queued clip's transcription; after the last (or a cancel), adds every caption found as one
+// undo step.
+void ProjectController::startNextTranscription()
+{
+    if (transcribeCancelled_ || transcribeNext_ >= transcribeJobs_.size()) {
+        const bool cancelled = transcribeCancelled_;
+        transcribeJobs_.clear();
+        transcribeNext_ = 0;
+        lastTranscription_["running"] = false;
+        lastTranscription_["cancelled"] = cancelled;
+        if (transcribed_.empty()) {
+            lastTranscription_["added"] = 0;
+            if (!lastTranscription_.contains("error")) setError(cancelled ? QString() : tr("No speech found"));
+        } else {
+            const QVariant added = run(QStringLiteral("captions.import"), {{QStringLiteral("captions"), toVariant(transcribed_)}});
+            const QVariantMap m2 = added.toMap();
+            lastTranscription_["added"] = m2.value(QStringLiteral("added")).toInt();
+            lastTranscription_["skipped"] = m2.value(QStringLiteral("skipped")).toInt();
+        }
+        transcribed_ = core::Json::array();
+        emit transcribeChanged();
+        return;
+    }
+    const TranscribeJob job = transcribeJobs_[transcribeNext_];
+    const bool started = transcription_.start(job.path, job.in, job.duration, job.start, transcribeOptions_, [this](const Transcription::Result& r) {
+        if (!r.error.isEmpty()) {
+            lastTranscription_["error"] = r.error.toStdString();
+            setError(tr("Transcription failed: %1").arg(r.error));
+            transcribeCancelled_ = true;
+        }
+        // Each word keeps its time, for cutting single words out.
+        for (const core::Caption& c : r.captions) {
+            core::Json words = core::Json::array();
+            for (const core::CaptionWord& w : c.words) words.push_back({{"start", seconds(w.start)}, {"end", seconds(w.end)}, {"text", w.text}});
+            transcribed_.push_back({{"start", seconds(c.start)}, {"end", seconds(c.end)}, {"text", c.text}, {"words", words}});
+        }
+        if (r.cancelled) transcribeCancelled_ = true;
+        ++transcribeNext_;
+        QMetaObject::invokeMethod(this, &ProjectController::startNextTranscription, Qt::QueuedConnection);
+    });
+    if (!started) {
+        transcribeCancelled_ = true;
+        QMetaObject::invokeMethod(this, &ProjectController::startNextTranscription, Qt::QueuedConnection);
+    }
+    emit transcribeChanged();
+}
+
+QVariantList ProjectController::history() const
+{
+    QVariantList out;
+    for (auto it = project_.history.rbegin(); it != project_.history.rend(); ++it) {
+        out.push_back(QVariantMap{{QStringLiteral("at"), QString::fromStdString(it->value("at", std::string()))},
+                                  {QStringLiteral("kind"), QString::fromStdString(it->value("kind", std::string("do")))},
+                                  {QStringLiteral("label"), QString::fromStdString(it->value("label", std::string()))}});
+    }
+    return out;
 }
 
 bool ProjectController::save(const QString& path)

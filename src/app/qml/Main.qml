@@ -595,7 +595,7 @@ ApplicationWindow {
     // The motion keyframes give at `t` seconds into the clip's file: eased between keyframes, held outside
     // (as core::motionAt does).
     function motionAt(keys, t) {
-        const none = { x: 0, y: 0, scale: 1, opacity: 1, rotation: 0 }
+        const none = { x: 0, y: 0, scale: 1, opacity: 1, rotation: 0, sx: 1, sy: 1, corners: [0, 0, 0, 0, 0, 0, 0, 0] }
         if (!keys || keys.length === 0) return none
         if (t <= keys[0].at) return keys[0]
         if (t >= keys[keys.length - 1].at) return keys[keys.length - 1]
@@ -605,12 +605,23 @@ ApplicationWindow {
         const u = (t - a.at) / Math.max(b.at - a.at, 1e-6)
         const e = a.ease === "hold" ? 0 : a.ease === "linear" ? u : u * u * (3 - 2 * u)
         const mix = (p, q) => p + (q - p) * e
-        return { x: mix(a.x, b.x), y: mix(a.y, b.y), scale: mix(a.scale, b.scale), opacity: mix(a.opacity, b.opacity), rotation: mix(a.rotation, b.rotation) }
+        const ca = a.corners || none.corners, cb = b.corners || none.corners
+        return { x: mix(a.x, b.x), y: mix(a.y, b.y), scale: mix(a.scale, b.scale), opacity: mix(a.opacity, b.opacity), rotation: mix(a.rotation, b.rotation),
+                 sx: mix(a.sx || 1, b.sx || 1), sy: mix(a.sy || 1, b.sy || 1), corners: ca.map((v, i) => mix(v, cb[i])) }
     }
-    // Sets a keyframe on the selected video clip at the playhead (changing one already there).
-    function setKeyframe(values) {
+    // What moving, sizing or turning the selected picture changes: "clip" (the whole clip: with no keyframes
+    // it stays that way throughout, with keyframes every one moves by the same change) or "keyframe" (a
+    // keyframe at the playhead, made when needed). Kept between sessions.
+    property string transformMode: "clip"
+    Settings {
+        category: "editor"
+        property alias transformMode: window.transformMode
+    }
+    // Sets the selected video clip's motion at the playhead: on a keyframe there, or on the whole clip
+    // (transformMode, unless `mode` is given).
+    function setKeyframe(values, mode) {
         if (selectedVideo === null) return false
-        const r = project.run("clip.set-keyframe", Object.assign({ clip: selectedVideo.id, at: preview.position }, values))
+        const r = project.run("clip.set-keyframe", Object.assign({ clip: selectedVideo.id, at: preview.position, mode: mode || transformMode }, values))
         return r !== undefined && r !== null
     }
     function setTransition(type, seconds, at) {
@@ -1171,7 +1182,7 @@ ApplicationWindow {
                         text: project.modelDownloading ? qsTr("Downloading speech model %1% (stop)").arg(project.modelProgress)
                                                        : qsTr("Get speech model (142 MB)")
                         visible: project.transcribeAvailable && project.speechModel === ""
-                                 && (project.modelDownloading || window.selectedSound !== null)
+                                 && (project.modelDownloading || project.tracks.length > 0)
                         onClicked: project.modelDownloading ? project.run("speech.download-cancel")
                                                             : project.run("speech.download", { name: "base.en" })
                         ToolTip.visible: hovered
@@ -1182,13 +1193,31 @@ ApplicationWindow {
                         icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
                         display: project.transcribing ? AbstractButton.TextBesideIcon : Ui.display
                         objectName: "transcribeButton"
-                        text: project.transcribing ? qsTr("Transcribing %1% (stop)").arg(project.transcribeProgress) : qsTr("Transcribe")
-                        visible: project.transcribeAvailable && project.speechModel !== ""
-                                 && (project.transcribing || window.selectedSound !== null)
-                        onClicked: project.transcribing ? project.run("captions.transcribe-cancel")
-                                                        : project.run("captions.transcribe", { clip: window.selectedSound.id })
+                        text: project.transcribing ? qsTr("Transcribing %1% (stop)").arg(project.transcribeProgress)
+                              : window.selectedSound !== null ? qsTr("Transcribe clip")
+                              : window.hasRange ? qsTr("Transcribe marked part") : qsTr("Transcribe all")
+                        visible: project.transcribeAvailable && project.speechModel !== "" && project.tracks.length > 0
+                        enabled: project.transcribing || window.selectedSound === null || window.selectedSound.transcribe !== false
+                        // The selected clip (only its marked part, with I and O set); else every clip with sound in the
+                        // marked part; else the whole timeline. Clips set to be ignored are left out.
+                        onClicked: {
+                            if (project.transcribing) {
+                                project.run("captions.transcribe-cancel")
+                                return
+                            }
+                            const args = {}
+                            if (window.selectedSound !== null) args.clip = window.selectedSound.id
+                            if (window.hasRange) {
+                                args.from = Math.max(window.rangeIn, 0)
+                                if (window.rangeOut >= 0) args.to = window.rangeOut
+                            }
+                            project.run("captions.transcribe", args)
+                        }
                         ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Turn the selected clip's speech into captions, on this computer")
+                        ToolTip.text: window.selectedSound !== null && window.selectedSound.transcribe === false
+                                      ? qsTr("This clip is set to be ignored for transcriptions (untick it in the inspector)")
+                                      : qsTr("Turn speech into captions, on this computer: the selected clip, or with nothing selected every clip "
+                                             + "with sound. With a part marked (I and O), only that part. Clips set to Ignore for transcriptions are left out")
                     }
                     ToolButton {
                         icon.source: Ui.icon("captions")
@@ -1498,6 +1527,16 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Redo %1 (Ctrl+Y)").arg(project.redoText)
                     }
                     ToolButton {
+                        objectName: "historyButton"
+                        icon.source: Ui.icon("history")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
+                        text: qsTr("History")
+                        onClicked: historyDialog.open()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Everything done to this project, undos and redos included, newest first. Saved with the project")
+                    }
+                    ToolButton {
                         icon.source: Ui.icon("guides")
                         icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
                         display: Ui.display
@@ -1749,8 +1788,19 @@ ApplicationWindow {
                     anchors.fill: parent
                     readonly property rect f: preview.frameRect
                     visible: f.x > 0.5 || f.y > 0.5 || f.x + f.width < width - 0.5 || f.y + f.height < height - 0.5
+                    // Only off the frame: a press on the frame goes to the editors (pictures, callouts, zooms),
+                    // which would otherwise lose their drags to this one.
+                    containmentMask: QtObject {
+                        function contains(point) {
+                            const f = preview.frameRect
+                            return !(point.x >= f.x && point.y >= f.y && point.x < f.x + f.width && point.y < f.y + f.height)
+                        }
+                    }
                     DragHandler {
                         id: pasteboardDrag
+                        objectName: "pasteboardDrag"
+                        // Never takes a drag the picture, callout or zoom editors already have.
+                        grabPermissions: PointerHandler.TakeOverForbidden
                         target: null
                         property point last
                         property bool onFrame: false
@@ -1915,6 +1965,367 @@ ApplicationWindow {
                     }
                 }
 
+                // Pictures on the canvas: click one to select it (as on the timeline); the selected one gets
+                // handles. Drag it to move, a corner to stretch (Ctrl: keep its shape; Shift: pull just that
+                // corner, out of square), an edge to stretch one way, the round handle above to turn it, or
+                // Alt+drag over it to crop to the rectangle drawn. Each drag is one undo step, on the clip's
+                // keyframe at the playhead or on the whole clip (window.transformMode).
+                Item {
+                    id: transformEditor
+                    objectName: "transformEditor"
+                    anchors.fill: parent
+                    visible: tabs.currentIndex === 1 && window.selectedZoom === null
+                    readonly property var map: preview.picturesMap
+                    readonly property var pic: {
+                        const id = timeline.selectedClip
+                        const list = preview.pictures
+                        for (let i = list.length - 1; i >= 0; --i)
+                            if (list[i].clip === id) return list[i]
+                        return null
+                    }
+                    readonly property bool editing: pic !== null && window.selectedVideo !== null && motionRow.inside
+                    // The geometry being dragged to ({cx, cy, w, h, rot, warp}), drawn until the command lands.
+                    property var pending: null
+                    readonly property var geom: pending !== null ? pending
+                                               : pic !== null ? { cx: pic.cx, cy: pic.cy, w: pic.w, h: pic.h, rot: pic.rotation, warp: pic.warp } : null
+                    readonly property var unit: [[0, 0], [1, 0], [1, 1], [0, 1]]
+
+                    function toItem(x, y) { return Qt.point(map[0] * x + map[1], map[2] * y + map[3]) }
+                    function toPic(p) { return Qt.point((p.x - map[1]) / map[0], (p.y - map[3]) / map[2]) }
+                    // A point in the picture's own frame (from its centre, before it is turned) in picture pixels.
+                    function world(g, lx, ly) {
+                        const a = g.rot * Math.PI / 180
+                        return Qt.point(g.cx + lx * Math.cos(a) - ly * Math.sin(a), g.cy + lx * Math.sin(a) + ly * Math.cos(a))
+                    }
+                    function local(g, p) {
+                        const a = -g.rot * Math.PI / 180, dx = p.x - g.cx, dy = p.y - g.cy
+                        return Qt.point(dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a))
+                    }
+                    // Corner i (0 top-left, clockwise) in the picture's frame, with its pull.
+                    function cornerLocal(g, i) {
+                        const wp = g.warp || [0, 0, 0, 0, 0, 0, 0, 0]
+                        return Qt.point((unit[i][0] - 0.5 + wp[2 * i]) * g.w, (unit[i][1] - 0.5 + wp[2 * i + 1]) * g.h)
+                    }
+                    function corners(g) {
+                        const out = []
+                        for (let i = 0; i < 4; ++i) {
+                            const l = cornerLocal(g, i)
+                            const w = world(g, l.x, l.y)
+                            out.push(toItem(w.x, w.y))
+                        }
+                        return out
+                    }
+                    function inside(poly, p) {
+                        let c = false
+                        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+                            if ((poly[i].y > p.y) !== (poly[j].y > p.y)
+                                && p.x < (poly[j].x - poly[i].x) * (p.y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x) c = !c
+                        }
+                        return c
+                    }
+                    // The callout or annotation under an item point, if any (its handle or its box).
+                    function overlayAt(p) {
+                        const r = preview.canvasRect, k = r.width / 1920
+                        const list = project.overlays
+                        for (let i = list.length - 1; i >= 0; --i) {
+                            const o = list[i]
+                            if (o.hidden || preview.position < o.start || preview.position >= o.start + o.duration) continue
+                            const d = calloutEditor.defaults[o.plugin] || { x: 960, y: 540 }
+                            const v = n => o.params[n] !== undefined ? o.params[n] : (d[n] !== undefined ? d[n] : 0)
+                            const cx = (p.x - r.x) / k, cy = (p.y - r.y) / k
+                            if (o.plugin === "highlight" || o.plugin === "blur") {
+                                if (cx >= v("x") && cy >= v("y") && cx <= v("x") + v("w") && cy <= v("y") + v("h")) return o.id
+                                continue
+                            }
+                            if (Math.hypot(cx - v("x"), cy - v("y")) < 70) return o.id
+                            if (d.targetX !== undefined && Math.hypot(cx - v("targetX"), cy - v("targetY")) < 40) return o.id
+                        }
+                        return ""
+                    }
+                    function pictureAt(p) {
+                        const list = preview.pictures
+                        for (let i = list.length - 1; i >= 0; --i) {
+                            const q = list[i]
+                            if (inside(corners({ cx: q.cx, cy: q.cy, w: q.w, h: q.h, rot: q.rotation, warp: q.warp }), p)) return q.clip
+                        }
+                        return ""
+                    }
+                    // Turns a geometry the picture was dragged to into motion values (see PreviewItem's pictures).
+                    function commit(g, how) {
+                        const m = motionRow.motion
+                        const s = m.scale !== undefined ? m.scale : 1
+                        let sx = m.sx !== undefined ? m.sx : 1, sy = m.sy !== undefined ? m.sy : 1, scale = s
+                        const values = {}
+                        if (how === "aspect") {
+                            scale = Math.max(0.05, Math.min(10, s * g.w / pic.w))
+                            values.scale = scale
+                        } else if (how === "stretch") {
+                            sx = Math.max(0.05, Math.min(20, g.w / (pic.w1 * s)))
+                            sy = Math.max(0.05, Math.min(20, g.h / (pic.h1 * s)))
+                            values.sx = sx
+                            values.sy = sy
+                        }
+                        if (how === "rotate") values.rotation = Math.max(-360, Math.min(360, (m.rotation || 0) + g.rot - pic.rotation))
+                        if (how === "warp") values.corners = g.warp
+                        if (how !== "rotate" && how !== "warp") {
+                            values.x = Math.round(Math.max(-3840, Math.min(3840, g.cx - pic.c0x - (pic.c1x - pic.c0x) * scale * sx)))
+                            values.y = Math.round(Math.max(-2160, Math.min(2160, g.cy - pic.c0y - (pic.c1y - pic.c0y) * scale * sy)))
+                        }
+                        Qt.callLater(() => { window.setKeyframe(values); transformEditor.pending = null })
+                    }
+                    function commitCrop(a, b) {
+                        const g = geom
+                        const la = local(g, toPic(a)), lb = local(g, toPic(b))
+                        const u0 = Math.max(0, Math.min(1, Math.min(la.x, lb.x) / g.w + 0.5)), u1 = Math.max(0, Math.min(1, Math.max(la.x, lb.x) / g.w + 0.5))
+                        const v0 = Math.max(0, Math.min(1, Math.min(la.y, lb.y) / g.h + 0.5)), v1 = Math.max(0, Math.min(1, Math.max(la.y, lb.y) / g.h + 0.5))
+                        if (u1 - u0 < 0.02 || v1 - v0 < 0.02) return
+                        const c = pic.crop, kw = 1 - c[0] - c[2], kh = 1 - c[1] - c[3]
+                        const clamp = v => Math.max(0, Math.min(0.9, v))
+                        const id = window.selectedVideo.id
+                        const crop = { clip: id, left: clamp(c[0] + u0 * kw), top: clamp(c[1] + v0 * kh),
+                                       right: clamp(c[2] + (1 - u1) * kw), bottom: clamp(c[3] + (1 - v1) * kh) }
+                        Qt.callLater(() => project.run("clip.set-crop", crop))
+                    }
+
+                    // A click picks what is under it: a callout or annotation first, then the top picture.
+                    TapHandler {
+                        objectName: "canvasPick"
+                        acceptedButtons: Qt.LeftButton
+                        onTapped: (point) => {
+                            const p = point.position
+                            const f = preview.frameRect
+                            const id = transformEditor.overlayAt(p) || transformEditor.pictureAt(p)
+                            if (id !== "") timeline.selectedClip = id
+                            else if (p.x >= f.x && p.y >= f.y && p.x <= f.x + f.width && p.y <= f.y + f.height) timeline.selectedClip = ""
+                        }
+                    }
+
+                    // The outline, and while cropping the rectangle being drawn.
+                    Canvas {
+                        id: outline
+                        anchors.fill: parent
+                        visible: transformEditor.editing
+                        property var band: null
+                        onPaint: {
+                            const ctx = getContext("2d")
+                            ctx.reset()
+                            if (!transformEditor.editing || transformEditor.geom === null) return
+                            const c = transformEditor.corners(transformEditor.geom)
+                            ctx.strokeStyle = transformEditor.pending !== null ? "#fde68a" : "#f59e0b"
+                            ctx.lineWidth = 1.5
+                            ctx.beginPath()
+                            ctx.moveTo(c[0].x, c[0].y)
+                            for (let i = 1; i < 4; ++i) ctx.lineTo(c[i].x, c[i].y)
+                            ctx.closePath()
+                            ctx.stroke()
+                            if (band !== null) {
+                                ctx.strokeStyle = "#38bdf8"
+                                ctx.setLineDash([5, 4])
+                                ctx.fillStyle = "#2238bdf8"
+                                const x = Math.min(band[0].x, band[1].x), y = Math.min(band[0].y, band[1].y)
+                                ctx.fillRect(x, y, Math.abs(band[1].x - band[0].x), Math.abs(band[1].y - band[0].y))
+                                ctx.strokeRect(x, y, Math.abs(band[1].x - band[0].x), Math.abs(band[1].y - band[0].y))
+                            }
+                        }
+                        Connections {
+                            target: transformEditor
+                            function onGeomChanged() { outline.requestPaint() }
+                            function onEditingChanged() { outline.requestPaint() }
+                            function onMapChanged() { outline.requestPaint() }
+                        }
+                        onBandChanged: requestPaint()
+                    }
+
+                    // Drag the picture: move it, or with Alt draw a rectangle to crop to.
+                    Item {
+                        id: body
+                        visible: transformEditor.editing
+                        anchors.fill: parent
+                        containmentMask: QtObject {
+                            function contains(point) {
+                                return transformEditor.editing && transformEditor.geom !== null
+                                       && transformEditor.inside(transformEditor.corners(transformEditor.geom), point)
+                            }
+                        }
+                        property bool cropping: false
+                        property point start
+                        DragHandler {
+                            id: bodyDrag
+                            objectName: "pictureDrag"
+                            target: null
+                            onActiveChanged: {
+                                if (active) {
+                                    body.cropping = (centroid.modifiers & Qt.AltModifier) !== 0
+                                    body.start = transformEditor.mapFromItem(null, centroid.scenePressPosition)
+                                    return
+                                }
+                                const end = transformEditor.mapFromItem(null, centroid.scenePosition)
+                                if (body.cropping) {
+                                    outline.band = null
+                                    transformEditor.commitCrop(body.start, end)
+                                } else {
+                                    follow(end)
+                                    transformEditor.commit(transformEditor.pending, "move")
+                                }
+                            }
+                            function follow(p) {
+                                if (body.cropping) {
+                                    outline.band = [body.start, p]
+                                    return
+                                }
+                                const a = transformEditor.toPic(body.start), b = transformEditor.toPic(p)
+                                const q = transformEditor.pic
+                                transformEditor.pending = { cx: q.cx + b.x - a.x, cy: q.cy + b.y - a.y, w: q.w, h: q.h, rot: q.rotation, warp: q.warp }
+                            }
+                            onCentroidChanged: if (active) follow(transformEditor.mapFromItem(null, centroid.scenePosition))
+                        }
+                        HoverHandler { cursorShape: bodyDrag.active ? (body.cropping ? Qt.CrossCursor : Qt.ClosedHandCursor) : Qt.OpenHandCursor }
+                    }
+
+                    // Corner handles (0-3, clockwise from top-left) and edge handles (4-7: top, right, bottom, left).
+                    Repeater {
+                        model: transformEditor.editing ? 8 : 0
+                        Rectangle {
+                            id: handle
+                            required property int index
+                            readonly property bool corner: index < 4
+                            readonly property var spot: {
+                                const g = transformEditor.geom
+                                if (g === null) return Qt.point(0, 0)
+                                const c = transformEditor.corners(g)
+                                if (corner) return c[index]
+                                const a = c[index - 4], b = c[(index - 3) % 4]
+                                return Qt.point((a.x + b.x) / 2, (a.y + b.y) / 2)
+                            }
+                            objectName: "transformHandle" + index
+                            x: spot.x - width / 2
+                            y: spot.y - height / 2
+                            width: corner ? 12 : 10
+                            height: width
+                            radius: corner ? 2 : 5
+                            color: drag.active ? "#fde68a" : "#f8fafc"
+                            border.color: "#b45309"
+                            border.width: 1.5
+                            DragHandler {
+                                id: drag
+                                target: null
+                                grabPermissions: PointerHandler.TakeOverForbidden // the picture's own drag never takes it
+                                property int how: 0 // 0 stretch, 1 keep aspect, 2 pull the corner
+                                onActiveChanged: {
+                                    if (active) {
+                                        how = (centroid.modifiers & Qt.ShiftModifier) && handle.corner ? 2 : (centroid.modifiers & Qt.ControlModifier) ? 1 : 0
+                                        return
+                                    }
+                                    follow(transformEditor.mapFromItem(null, centroid.scenePosition))
+                                    transformEditor.commit(transformEditor.pending, how === 2 ? "warp" : how === 1 ? "aspect" : "stretch")
+                                }
+                                onCentroidChanged: if (active) follow(transformEditor.mapFromItem(null, centroid.scenePosition))
+                                function follow(itemPoint) {
+                                    const q = transformEditor.pic
+                                    const g = { cx: q.cx, cy: q.cy, w: q.w, h: q.h, rot: q.rotation, warp: q.warp }
+                                    const p = transformEditor.local(g, transformEditor.toPic(itemPoint))
+                                    const i = handle.index
+                                    if (how === 2) {
+                                        const wp = (g.warp || [0, 0, 0, 0, 0, 0, 0, 0]).slice()
+                                        wp[2 * i] = Math.max(-0.45, Math.min(0.45, p.x / g.w - (transformEditor.unit[i][0] - 0.5)))
+                                        wp[2 * i + 1] = Math.max(-0.45, Math.min(0.45, p.y / g.h - (transformEditor.unit[i][1] - 0.5)))
+                                        transformEditor.pending = { cx: g.cx, cy: g.cy, w: g.w, h: g.h, rot: g.rot, warp: wp }
+                                        return
+                                    }
+                                    // Which way this handle pulls (-1, 0 or 1 across and down); the opposite side stays.
+                                    const dirs = [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [1, 0], [0, 1], [-1, 0]]
+                                    const dx = dirs[i][0], dy = dirs[i][1]
+                                    let w = g.w, h = g.h
+                                    if (dx !== 0) w = Math.max(8, dx * (p.x + dx * g.w / 2))
+                                    if (dy !== 0) h = Math.max(8, dy * (p.y + dy * g.h / 2))
+                                    if (how === 1) {
+                                        const f = dx !== 0 && dy !== 0 ? Math.max(w / g.w, h / g.h) : dx !== 0 ? w / g.w : h / g.h
+                                        w = g.w * f
+                                        h = g.h * f
+                                    }
+                                    // The fixed side's middle, then the new centre from it.
+                                    const ox = -dx * g.w / 2, oy = -dy * g.h / 2
+                                    const lc = Qt.point(dx !== 0 ? ox + dx * w / 2 : 0, dy !== 0 ? oy + dy * h / 2 : 0)
+                                    const c = transformEditor.world(g, lc.x, lc.y)
+                                    transformEditor.pending = { cx: c.x, cy: c.y, w: w, h: h, rot: g.rot, warp: g.warp }
+                                }
+                            }
+                            HoverHandler {
+                                cursorShape: handle.corner ? (handle.index % 2 === 0 ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor)
+                                                           : (handle.index % 2 === 0 ? Qt.SizeVerCursor : Qt.SizeHorCursor)
+                            }
+                            ToolTip.visible: hover.hovered && !drag.active
+                            ToolTip.delay: 600
+                            ToolTip.text: corner ? qsTr("Drag to stretch. Ctrl: keep its shape. Shift: pull only this corner")
+                                                 : qsTr("Drag to stretch this way. Ctrl: keep its shape")
+                            HoverHandler { id: hover }
+                        }
+                    }
+                    // The turn handle, above the top edge.
+                    Rectangle {
+                        id: rotateHandle
+                        objectName: "rotateHandle"
+                        visible: transformEditor.editing && transformEditor.geom !== null
+                        readonly property var spot: {
+                            const g = transformEditor.geom
+                            if (g === null) return Qt.point(0, 0)
+                            const c = transformEditor.corners(g)
+                            const mx = (c[0].x + c[1].x) / 2, my = (c[0].y + c[1].y) / 2
+                            const a = g.rot * Math.PI / 180
+                            return Qt.point(mx + 28 * Math.sin(a), my - 28 * Math.cos(a))
+                        }
+                        x: spot.x - width / 2
+                        y: spot.y - height / 2
+                        width: 16
+                        height: 16
+                        radius: 8
+                        color: rotDrag.active ? "#fde68a" : "#f8fafc"
+                        border.color: "#b45309"
+                        border.width: 1.5
+                        Text { anchors.centerIn: parent; text: "\u21bb"; font.pixelSize: 11; color: "#7c2d12" }
+                        DragHandler {
+                            id: rotDrag
+                            target: null
+                            grabPermissions: PointerHandler.TakeOverForbidden
+                            property real from: 0
+                            onActiveChanged: {
+                                const q = transformEditor.pic
+                                if (active) {
+                                    const p = transformEditor.toPic(transformEditor.mapFromItem(null, centroid.scenePressPosition))
+                                    from = Math.atan2(p.y - q.cy, p.x - q.cx) * 180 / Math.PI
+                                    return
+                                }
+                                follow(transformEditor.mapFromItem(null, centroid.scenePosition), centroid.modifiers)
+                                transformEditor.commit(transformEditor.pending, "rotate")
+                            }
+                            onCentroidChanged: if (active) follow(transformEditor.mapFromItem(null, centroid.scenePosition), centroid.modifiers)
+                            function follow(itemPoint, modifiers) {
+                                const q = transformEditor.pic
+                                const p = transformEditor.toPic(itemPoint)
+                                let rot = q.rotation + Math.atan2(p.y - q.cy, p.x - q.cx) * 180 / Math.PI - from
+                                if (modifiers & Qt.ShiftModifier) rot = Math.round(rot / 15) * 15
+                                transformEditor.pending = { cx: q.cx, cy: q.cy, w: q.w, h: q.h, rot: rot, warp: q.warp }
+                            }
+                        }
+                        HoverHandler { id: rotHover; cursorShape: Qt.PointingHandCursor }
+                        ToolTip.visible: rotHover.hovered && !rotDrag.active
+                        ToolTip.delay: 600
+                        ToolTip.text: qsTr("Drag to turn. Shift: in steps of 15\u00b0")
+                    }
+                    Label {
+                        visible: transformEditor.pending !== null && transformEditor.editing
+                        x: 8
+                        y: 8
+                        padding: 4
+                        background: Rectangle { color: "#cc1b1b1f"; radius: 4 }
+                        color: "#fde68a"
+                        text: transformEditor.pending === null ? "" :
+                              qsTr("%1 \u00d7 %2, %3\u00b0 \u2014 %4").arg(Math.round(transformEditor.pending.w)).arg(Math.round(transformEditor.pending.h))
+                                  .arg(Math.round(transformEditor.pending.rot))
+                                  .arg(window.transformMode === "clip" ? qsTr("whole clip") : qsTr("keyframe at the playhead"))
+                    }
+                }
+
                 // Handles for the selected callout: drag the box or the arrow's tip. Positions are in the
                 // 1920x1080 canvas, where the preview shows it (canvasRect). Each drag is one callout.set.
                 Item {
@@ -2051,80 +2462,6 @@ ApplicationWindow {
                         canvasX: calloutEditor.param("x") + calloutEditor.param("w")
                         canvasY: calloutEditor.param("y") + calloutEditor.param("h")
                         onDropped: calloutEditor.resize(cornerHandle)
-                    }
-                }
-
-                // The selected video clip's motion: drag anywhere on the picture to move it. Letting go sets a
-                // keyframe at the playhead with the new X and Y (one undo step), as the X and Y boxes do.
-                Item {
-                    id: motionEditor
-                    objectName: "motionEditor"
-                    readonly property real canvasWidth: preview.canvasRect.width
-                    readonly property real k: canvasWidth / 1920
-                    visible: window.selectedVideo !== null && motionRow.inside
-                    x: preview.canvasRect.x
-                    y: preview.canvasRect.y
-                    width: canvasWidth
-                    height: preview.canvasRect.height
-                    // Canvas pixels moved in this drag; kept after release, when activeTranslation is back to zero.
-                    property real dx: 0
-                    property real dy: 0
-
-                    DragHandler {
-                        id: motionDrag
-                        target: null
-                        onActiveChanged: {
-                            if (active) {
-                                motionEditor.dx = 0
-                                motionEditor.dy = 0
-                                return
-                            }
-                            if (window.selectedVideo === null || (motionEditor.dx === 0 && motionEditor.dy === 0)) return
-                            const m = motionRow.motion
-                            const x = Math.max(-3840, Math.min(3840, Math.round(m.x + motionEditor.dx)))
-                            const y = Math.max(-2160, Math.min(2160, Math.round(m.y + motionEditor.dy)))
-                            Qt.callLater(() => window.setKeyframe({ x: x, y: y }))
-                        }
-                        onActiveTranslationChanged: if (active) {
-                            motionEditor.dx = Math.round(activeTranslation.x / motionEditor.k)
-                            motionEditor.dy = Math.round(activeTranslation.y / motionEditor.k)
-                        }
-                    }
-                    HoverHandler { cursorShape: motionDrag.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor }
-
-                    // While dragging: an arrow from where the drag began to where it is, and how far that is.
-                    Canvas {
-                        id: motionGuide
-                        anchors.fill: parent
-                        visible: motionDrag.active
-                        onPaint: {
-                            const ctx = getContext("2d")
-                            ctx.reset()
-                            if (!motionDrag.active) return
-                            const p = motionDrag.centroid.pressPosition
-                            const q = motionDrag.centroid.position
-                            ctx.strokeStyle = "#f59e0b"
-                            ctx.lineWidth = 2
-                            ctx.setLineDash([6, 4])
-                            ctx.beginPath()
-                            ctx.moveTo(p.x, p.y)
-                            ctx.lineTo(q.x, q.y)
-                            ctx.stroke()
-                        }
-                        Connections {
-                            target: motionDrag
-                            function onActiveTranslationChanged() { motionGuide.requestPaint() }
-                            function onActiveChanged() { motionGuide.requestPaint() }
-                        }
-                    }
-                    Label {
-                        visible: motionDrag.active
-                        x: Math.min(parent.width - width - 4, motionDrag.centroid.position.x + 12)
-                        y: Math.max(4, motionDrag.centroid.position.y - height - 8)
-                        padding: 4
-                        background: Rectangle { color: "#cc1b1b1f"; radius: 4 }
-                        color: "#fde68a"
-                        text: qsTr("X %1, Y %2").arg(Math.round(motionRow.motion.x + motionEditor.dx)).arg(Math.round(motionRow.motion.y + motionEditor.dy))
                     }
                 }
 
@@ -2696,7 +3033,7 @@ ApplicationWindow {
                                 if (motionRow.onKey >= 0)
                                     project.run("clip.delete-keyframe", { clip: window.selectedVideo.id, at: preview.position })
                                 else
-                                    window.setKeyframe({})
+                                    window.setKeyframe({}, "keyframe")
                             }
                             ToolTip.visible: hovered
                             ToolTip.text: motionRow.onKey >= 0 ? qsTr("Remove the keyframe at the playhead")
@@ -2711,6 +3048,35 @@ ApplicationWindow {
                             onClicked: motionRow.seekKey(1)
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Go to the keyframe after the playhead")
+                        }
+                        // Whether moving, sizing and turning (here or with the handles on the picture) sets a keyframe
+                        // at the playhead or changes the whole clip.
+                        ComboBox {
+                            objectName: "transformModeBox"
+                            Layout.preferredWidth: 170
+                            textRole: "text"
+                            valueRole: "value"
+                            model: [{ text: qsTr("Changes: whole clip"), value: "clip" },
+                                    { text: qsTr("Changes: keyframe"), value: "keyframe" }]
+                            currentIndex: count > 0 ? indexOfValue(window.transformMode) : -1
+                            onActivated: window.transformMode = currentValue
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Whole clip: a move, size, stretch or turn applies to the clip from start to end (an animation keeps its shape and moves along). "
+                                               + "Keyframe: it is set at the playhead only, making a keyframe there, so the picture animates to it")
+                        }
+                        ToolButton {
+                            objectName: "resetTransformButton"
+                            icon.source: Ui.icon("refresh")
+                            icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                            display: Ui.display
+                            text: qsTr("Reset")
+                            onClicked: window.transformMode === "clip"
+                                       ? project.run("clip.reset-motion", { clip: window.selectedVideo.id, mode: "clip" })
+                                       : project.run("clip.reset-motion", { clip: window.selectedVideo.id, mode: "keyframe", at: preview.position })
+                            ToolTip.visible: hovered
+                            ToolTip.text: window.transformMode === "clip"
+                                          ? qsTr("Put the picture back as it was placed: no move, size, stretch, turn, corner pull, keyframes or crop (one undo step)")
+                                          : qsTr("Put the keyframe at the playhead back to no move, size, stretch, turn or corner pull (one undo step)")
                         }
                         ToolButton {
                             icon.source: Ui.icon("presets")
@@ -3190,6 +3556,25 @@ ApplicationWindow {
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Turn this clip down while other sound is heard, such as music under a voice-over")
                         }
+                        // Left out when transcribing the timeline or a marked part (music, game sound, a second mic).
+                        CheckBox {
+                            objectName: "ignoreTranscriptionBox"
+                            text: silent ? qsTr("Ignore for transcriptions (no sound heard)") : qsTr("Ignore for transcriptions")
+                            checked: window.selectedSound !== null && window.selectedSound.transcribe === false
+                            onToggled: window.setSound({ transcribe: !checked })
+                            // Nothing above a whisper in the clip's waveform: nothing to transcribe. (Telling speech from
+                            // music needs a voice detector; this only spots silence.)
+                            readonly property bool silent: {
+                                const c = window.selectedSound
+                                if (c === null || c.media === undefined) return false
+                                const p = project.peaks(c.media, c["in"], c["in"] + c.duration * (c.speed || 1), 200)
+                                if (p.length === 0) return false
+                                for (const v of p) if (Math.abs(v) > 0.02) return false
+                                return true
+                            }
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Leave this clip's sound out when transcribing the whole timeline or a marked part: music, game sound or a second microphone")
+                        }
                         // Steady background noise (fans, hum, hiss) taken out, measured from the clip's own pauses.
                         ComboBox {
                             id: denoiseBox
@@ -3420,6 +3805,77 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.Delete, "Backspace"]; onActivated: window.deleteSelected() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: ["Shift+Delete", "Ctrl+Delete"]; onActivated: window.rippleDeleteSelected() }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Escape"; onActivated: timeline.selectedClip = "" }
+    Shortcut { enabled: tabs.currentIndex === 1; sequence: "Ctrl+H"; onActivated: historyDialog.open() }
+
+    // The project's history log (ProjectController.history), newest first, with Undo and Redo at hand.
+    Dialog {
+        id: historyDialog
+        objectName: "historyDialog"
+        title: qsTr("History")
+        modal: false
+        anchors.centerIn: parent
+        width: Math.min(window.width - 80, 520)
+        height: Math.min(window.height - 80, 560)
+        standardButtons: Dialog.Close
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 8
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                opacity: 0.8
+                text: project.history.length > 0
+                      ? qsTr("%n step(s), newest first. The log is saved in the project file; Undo and Redo work on this session's steps.", "", project.history.length)
+                      : qsTr("Nothing done yet. Every change, undo and redo will be listed here and saved with the project.")
+            }
+            RowLayout {
+                ToolButton {
+                    icon.source: Ui.icon("undo")
+                    icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                    display: AbstractButton.TextBesideIcon
+                    text: project.canUndo ? qsTr("Undo %1").arg(project.undoText) : qsTr("Undo")
+                    enabled: project.canUndo
+                    onClicked: project.undo()
+                }
+                ToolButton {
+                    icon.source: Ui.icon("redo")
+                    icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                    display: AbstractButton.TextBesideIcon
+                    text: project.canRedo ? qsTr("Redo %1").arg(project.redoText) : qsTr("Redo")
+                    enabled: project.canRedo
+                    onClicked: project.redo()
+                }
+            }
+            ListView {
+                objectName: "historyList"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                model: project.history
+                ScrollBar.vertical: ScrollBar {}
+                delegate: RowLayout {
+                    required property var modelData
+                    width: ListView.view.width
+                    spacing: 10
+                    Label {
+                        text: {
+                            const d = new Date(modelData.at)
+                            return isNaN(d.getTime()) ? modelData.at : d.toLocaleString(Qt.locale(), Locale.ShortFormat)
+                        }
+                        opacity: 0.6
+                        Layout.preferredWidth: 150
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        color: modelData.kind === "undo" ? "#fca5a5" : modelData.kind === "redo" ? "#93c5fd" : palette.text
+                        text: modelData.kind === "undo" ? qsTr("Undo: %1").arg(modelData.label)
+                              : modelData.kind === "redo" ? qsTr("Redo: %1").arg(modelData.label) : modelData.label
+                    }
+                }
+            }
+        }
+    }
     Shortcut { enabled: tabs.currentIndex === 1 && !window.typing(); sequences: [StandardKey.Copy]; onActivated: window.copyClip() }
     Shortcut { enabled: tabs.currentIndex === 1 && !window.typing(); sequences: [StandardKey.Paste]; onActivated: window.pasteClip() }
     Shortcut { enabled: tabs.currentIndex === 1 && !window.typing(); sequence: "Ctrl+D"; onActivated: window.duplicateClip() }

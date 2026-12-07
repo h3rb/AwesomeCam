@@ -76,6 +76,12 @@ class PreviewItem : public QQuickRhiItem {
     Q_PROPERTY(QRectF canvasRect READ canvasRect NOTIFY viewChanged)
     // The project's frame (core::Canvas::frame), what is exported, in item coordinates. The rest is pasteboard.
     Q_PROPERTY(QRectF frameRect READ frameRect NOTIFY viewChanged)
+    // The pictures on screen at the playhead, top last: [{clip, track, cx, cy, w, h, rotation, warp[8], c0x,
+    // c0y, c1x, c1y, w1, h1, crop[4]}] in picture pixels (1920 across). c0: the centre of its place before any
+    // motion; c1, w1, h1: where it is shown with no motion (fitted, cropped). picturesMap: [ax, bx, ay, by],
+    // item x = ax * x + bx, item y = ay * y + by.
+    Q_PROPERTY(QVariantList pictures READ pictures NOTIFY picturesChanged)
+    Q_PROPERTY(QVariantList picturesMap READ picturesMap NOTIFY picturesChanged)
     // Registers preview.play, preview.pause, preview.seek and preview.status on the project's command bus.
     Q_PROPERTY(camawesome::app::ProjectController* project READ project WRITE setProject NOTIFY projectChanged)
 
@@ -200,6 +206,7 @@ signals:
     void cursorsChanged();
     void captionsChanged();
     void viewChanged();
+    void picturesChanged();
 
 protected:
     QQuickRhiItemRenderer* createRenderer() override;
@@ -210,6 +217,7 @@ private:
     // Where a source sits on the timeline.
     struct Placement {
         QString key;            // clip id and path: a source is reused while both stay the same
+        QString clipId;
         int track = 0;          // drawing order and layout slot
         int trackIndex = 0;     // its track's index in the project (filters pick layers by it)
         std::int64_t startNs = 0;
@@ -257,6 +265,12 @@ private:
     QVariantList overlays_;
     int overlaysVersion_ = 0;
     QVariantList filters_;
+    QVariantList pictures_;
+    QVariantList picturesMap_{1.0, 0.0, 1.0, 0.0};
+public:
+    QVariantList pictures() const { return pictures_; }
+    QVariantList picturesMap() const { return picturesMap_; }
+private:
     std::vector<render::FilterClip> filterClips_; // read by the renderer while the GUI thread is blocked
     QVariantList zooms_;
     std::vector<core::ZoomRegion> zoomRegions_; // read by the renderer while the GUI thread is blocked
