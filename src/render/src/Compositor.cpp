@@ -8,10 +8,49 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <stdexcept>
 
 namespace camawesome::render {
+
+namespace {
+
+// The unit square onto a layer's four corners (its rect, corners pulled by its warp, turned about the rect's
+// centre), as a projective map: the GPU divides by w, so the picture is drawn in perspective with no seam
+// between the quad's two triangles.
+QMatrix4x4 warpMatrix(const Layer& layer)
+{
+    const double w = layer.rect.width(), h = layer.rect.height();
+    const QPointF c = layer.rect.center();
+    const double turn = layer.rotationDeg * 3.14159265358979323846 / 180.0;
+    const double cs = std::cos(turn), sn = std::sin(turn);
+    static constexpr double unit[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+    double x[4], y[4];
+    for (int i = 0; i < 4; ++i) {
+        const double lx = (unit[i][0] - 0.5 + layer.warp[static_cast<std::size_t>(2 * i)]) * w;
+        const double ly = (unit[i][1] - 0.5 + layer.warp[static_cast<std::size_t>(2 * i + 1)]) * h;
+        x[i] = c.x() + lx * cs - ly * sn;
+        y[i] = c.y() + lx * sn + ly * cs;
+    }
+    // Heckbert's square-to-quad: (u, v) -> ((a u + b v + c) / (g u + h v + 1), (d u + e v + f) / (g u + h v + 1)).
+    const double dx1 = x[1] - x[2], dx2 = x[3] - x[2], dx3 = x[0] - x[1] + x[2] - x[3];
+    const double dy1 = y[1] - y[2], dy2 = y[3] - y[2], dy3 = y[0] - y[1] + y[2] - y[3];
+    double g = 0, hh = 0;
+    const double den = dx1 * dy2 - dx2 * dy1;
+    if (std::abs(den) > 1e-12 && (std::abs(dx3) > 1e-9 || std::abs(dy3) > 1e-9)) {
+        g = (dx3 * dy2 - dx2 * dy3) / den;
+        hh = (dx1 * dy3 - dx3 * dy1) / den;
+    }
+    const double a = x[1] - x[0] + g * x[1], b = x[3] - x[0] + hh * x[3];
+    const double d = y[1] - y[0] + g * y[1], e = y[3] - y[0] + hh * y[3];
+    return QMatrix4x4(static_cast<float>(a), static_cast<float>(b), 0, static_cast<float>(x[0]),
+                      static_cast<float>(d), static_cast<float>(e), 0, static_cast<float>(y[0]),
+                      0, 0, 1, 0,
+                      static_cast<float>(g), static_cast<float>(hh), 0, 1);
+}
+
+} // namespace
 
 // The scissor for `clip` (output pixels, top-left origin), or the whole output when it is empty. QRhi
 // scissors count from the bottom left.
@@ -216,10 +255,14 @@ void Compositor::prepare(QRhiResourceUpdateBatch* updates, QRhiRenderTarget* tar
 
         QMatrix4x4 model;
         const QPointF c = layer.rect.center();
-        model.translate(static_cast<float>(c.x()), static_cast<float>(c.y()));
-        if (layer.rotationDeg != 0) model.rotate(layer.rotationDeg, 0, 0, 1);
-        model.translate(static_cast<float>(-layer.rect.width() / 2), static_cast<float>(-layer.rect.height() / 2));
-        model.scale(static_cast<float>(layer.rect.width()), static_cast<float>(layer.rect.height()));
+        if (std::any_of(layer.warp.begin(), layer.warp.end(), [](float v) { return v != 0; })) {
+            model = warpMatrix(layer);
+        } else {
+            model.translate(static_cast<float>(c.x()), static_cast<float>(c.y()));
+            if (layer.rotationDeg != 0) model.rotate(layer.rotationDeg, 0, 0, 1);
+            model.translate(static_cast<float>(-layer.rect.width() / 2), static_cast<float>(-layer.rect.height() / 2));
+            model.scale(static_cast<float>(layer.rect.width()), static_cast<float>(layer.rect.height()));
+        }
         const QMatrix4x4 mvp = proj * model;
         std::memcpy(slot.uniforms.mvp, mvp.constData(), sizeof(slot.uniforms.mvp));
         slot.uniforms.params[0] = layer.opacity;
