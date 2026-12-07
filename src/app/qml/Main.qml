@@ -1595,6 +1595,7 @@ ApplicationWindow {
                 sounds: project.sounds.filter(c => !c.muted)
                 project: project
                 overlays: project.overlays.filter(c => !c.hidden)
+                filters: project.filters
                 // A selected zoom is edited on the whole picture, with its frame drawn over it.
                 zooms: window.selectedZoom !== null ? [] : project.zooms.filter(c => !c.hidden)
 

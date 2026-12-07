@@ -16,6 +16,7 @@ namespace camawesome::render {
 struct BlurRegion {
     QRectF rect;
     double block = 24;
+    int track = 0; // its annotation's track
 };
 
 // Draws each region over the picture: every layer under it again, pixelated and only inside the region.
@@ -35,6 +36,7 @@ inline void addBlurLayers(std::vector<Layer>& layers, const std::vector<BlurRegi
             copy.mask = QRectF((hit.x() - l.rect.x()) / l.rect.width(), (hit.y() - l.rect.y()) / l.rect.height(),
                                hit.width() / l.rect.width(), hit.height() / l.rect.height());
             copy.pixelate = static_cast<float>(b.block * unit);
+            copy.track = b.track;
             layers.push_back(copy);
         }
     }

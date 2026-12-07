@@ -12,6 +12,7 @@
 #include "camawesome/media/VideoDecoder.hpp"
 #include "camawesome/render/Accumulator.hpp"
 #include "camawesome/render/Compositor.hpp"
+#include "camawesome/render/Effects.hpp"
 #include "camawesome/render/Layout.hpp"
 #include "camawesome/render/Stage.hpp"
 #include "camawesome/render/Blur.hpp"
@@ -291,12 +292,17 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     std::vector<Overlay> overlays;
     std::vector<std::size_t> captionClips;
     std::vector<std::size_t> blurClips; // blur annotations
+    std::vector<FilterClip> filterClips;
     std::vector<BlurRegion> blurRegions;
     std::vector<plugins::Shape> captionShapes;
     for (std::size_t i = 0; i < clips.size(); ++i) {
         const auto& c = clips[i];
         if (c.durationNs <= 0 || c.startNs + c.durationNs <= options.fromNs || c.startNs >= endNs) continue;
         if (c.plugin == "zoom") continue; // zooms come in options.zooms
+        if (c.plugin == "filter") { // full-screen filters (Effects.hpp)
+            filterClips.push_back({c.track, c.startNs, c.durationNs, core::Json::parse(c.paramsJson, nullptr, false)});
+            continue;
+        }
         if (c.plugin == "blur") { // not a script: drawn by the compositor
             blurClips.push_back(i);
             continue;
@@ -507,6 +513,13 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     if (moments > 1) accumulator = std::make_unique<Accumulator>(rhi.get(), size, QRhiTexture::BGRA8);
     QRhiRenderTarget* drawTarget = accumulator ? static_cast<QRhiRenderTarget*>(accumulator->scene()) : target.get();
     const std::int64_t frameLengthNs = 1'000'000'000 / options.fps;
+    // Full-screen filters, when the project has any. Callouts and cursors count as being on the top overlay
+    // track (or over the video when there is none).
+    std::unique_ptr<Effects> effects;
+    int shapesTrack = 0;
+    for (std::size_t i : videoClips) shapesTrack = std::max(shapesTrack, clips[i].track);
+    for (const auto& o : overlays) shapesTrack = std::max(shapesTrack, clips[o.clip].track);
+    if (!filterClips.empty()) effects = std::make_unique<Effects>(rhi.get());
 
     for (std::int64_t step = 0; step < totalFrames * moments; ++step) {
         const std::int64_t k = step / moments;
@@ -551,6 +564,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             applyBorder(l, c.border);
             applyKey(l, c.chromaKey);
             applyAdjust(l, c.adjust);
+            l.track = c.track;
             if (l.frame != nullptr) layers.push_back(std::move(l));
         }
         shapes.clear();
@@ -594,7 +608,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             const core::Json bp = core::Json::parse(c.paramsJson, nullptr, false);
             if (!bp.is_object()) continue;
             blurRegions.push_back({QRectF(bp.value("x", 760.0), bp.value("y", 390.0), bp.value("w", 400.0), bp.value("h", 300.0)),
-                                   std::max(2.0, bp.value("block", 24.0))});
+                                   std::max(2.0, bp.value("block", 24.0)), c.track});
         }
         addBlurLayers(layers, blurRegions, stage);
         // Zoom: the part of the canvas on screen fills the frame, callouts included.
@@ -611,19 +625,37 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             for (Layer& l : layers) l.rect = map(l.rect);
             canvasRect = map(canvasRect);
         }
+        if (effects) std::stable_sort(layers.begin(), layers.end(), [](const Layer& a, const Layer& b) { return a.track < b.track; });
         QRhiCommandBuffer* cb = nullptr;
         if (rhi->beginOffscreenFrame(&cb) != QRhi::FrameOpSuccess) throw std::runtime_error("the GPU refused an export frame");
         QRhiResourceUpdateBatch* updates = rhi->nextResourceUpdateBatch();
-        compositor->prepare(updates, drawTarget, layers);
-        shapeRenderer->prepare(updates, drawTarget, shapes, canvasRect);
-        backgroundRenderer->prepare(updates, drawTarget, backgroundShapes, outerStage);
-        captionRenderer->prepare(updates, drawTarget, captionShapes, captionArea);
-        cb->beginPass(drawTarget, QColor(0, 0, 0), {1.0f, 0}, updates);
-        backgroundRenderer->draw(cb, size);
-        compositor->draw(cb, size);
-        shapeRenderer->draw(cb, size);
-        captionRenderer->draw(cb, size);
-        cb->endPass();
+        // With filter clips in the project, every frame goes through the filters' own textures.
+        QRhiRenderTarget* prepTarget = effects ? effects->sceneTarget(size) : drawTarget;
+        compositor->prepare(updates, prepTarget, layers);
+        shapeRenderer->prepare(updates, prepTarget, shapes, canvasRect);
+        backgroundRenderer->prepare(updates, prepTarget, backgroundShapes, outerStage);
+        captionRenderer->prepare(updates, prepTarget, captionShapes, captionArea);
+        if (effects) {
+            SceneParts parts;
+            parts.background = backgroundRenderer.get();
+            parts.compositor = compositor.get();
+            parts.shapes = shapeRenderer.get();
+            parts.captions = captionRenderer.get();
+            parts.layers = layers;
+            parts.shapesTrack = shapesTrack;
+            parts.clear = QColor(0, 0, 0);
+            parts.frame = QRectF(0, 0, width, height);
+            parts.unit = outerStage.width() / core::kCanvasWidth;
+            const auto steps = filterStepsAt(filterClips, options.trackKinds, t);
+            effects->render(cb, updates, parts, steps, drawTarget);
+        } else {
+            cb->beginPass(drawTarget, QColor(0, 0, 0), {1.0f, 0}, updates);
+            backgroundRenderer->draw(cb, size);
+            compositor->draw(cb, size);
+            shapeRenderer->draw(cb, size);
+            captionRenderer->draw(cb, size);
+            cb->endPass();
+        }
         if (accumulator) {
             accumulator->add(cb, 1.0f / static_cast<float>(moments), moment == 0);
             if (moment == moments - 1) accumulator->resolve(cb, target.get());
@@ -710,6 +742,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
     }
     // The compositor's GPU resources go before the device they live on.
     accumulator.reset();
+    effects.reset();
     shapeRenderer.reset();
     captionRenderer.reset();
     compositor.reset();

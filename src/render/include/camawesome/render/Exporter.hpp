@@ -99,6 +99,8 @@ struct ExportOptions {
     bool motionBlur = false;
     // The project's markers: those in the exported part become the file's chapters (core::chaptersFor).
     std::vector<core::Marker> markers;
+    // Each project track's kind (video, audio, overlay, filter ...), by index: filter clips find their tracks by it.
+    std::vector<std::string> trackKinds;
 };
 
 struct ExportProgress {

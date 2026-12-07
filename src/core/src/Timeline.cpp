@@ -5,6 +5,7 @@
 
 #include "camawesome/core/Captions.hpp"
 #include "camawesome/core/Crop.hpp"
+#include "camawesome/core/Filters.hpp"
 #include "camawesome/core/Keyframes.hpp"
 #include "camawesome/core/Zoom.hpp"
 
@@ -67,13 +68,16 @@ void place(Track& t, Clip c)
     if (c.start < 0) refuse("a clip cannot start before 0 s");
     const bool zoom = c.plugin == "zoom";
     const bool caption = c.plugin == "caption";
-    const bool plugin = !c.plugin.empty() && !zoom && !caption;
+    const bool filter = c.plugin == "filter";
+    const bool plugin = !c.plugin.empty() && !zoom && !caption && !filter;
+    if (filter && t.kind != "filter") refuse("a filter goes on a filter track, not " + t.id);
+    if (!filter && t.kind == "filter") refuse(t.id + " is a filter track: only filters go there");
     if (zoom && t.kind != "zoom") refuse("a zoom goes on the zoom track, not " + t.id);
     if (!zoom && t.kind == "zoom") refuse(t.id + " is the zoom track: only zooms go there");
     if (caption && t.kind != "caption") refuse("a caption goes on the caption track, not " + t.id);
     if (!caption && t.kind == "caption") refuse(t.id + " is the caption track: only captions go there");
     if (plugin && t.kind != "overlay") refuse("a " + c.plugin + " goes on an overlay track, not " + t.id);
-    if (!plugin && !zoom && !caption && t.kind == "overlay") refuse(t.id + " is an overlay track: only callouts go there");
+    if (!plugin && !zoom && !caption && !filter && t.kind == "overlay") refuse(t.id + " is an overlay track: only callouts go there");
     for (const auto& other : t.clips) {
         if (other.id != c.id && c.start < other.end() && other.start < c.end()) {
             refuse("clip would overlap " + other.id + " on " + t.id + " (" + std::to_string(toSeconds(other.start)) + " s to " +
@@ -136,6 +140,48 @@ Track& zoomTrack(Project& p)
     t.name = "Zoom";
     p.tracks.push_back(std::move(t));
     return p.tracks.back();
+}
+
+// The filter track a filter from `start` to `end` goes on when none is named: the top filter track with room
+// (on top of the tracks, so "below" covers everything), or a new one on top.
+Track& filterTrack(Project& p, Micros start, Micros end)
+{
+    for (auto it = p.tracks.rbegin(); it != p.tracks.rend(); ++it) {
+        if (it->kind == "caption" || it->kind == "zoom") continue; // drawn over everything anyway
+        if (it->kind != "filter") break;
+        const bool free = std::none_of(it->clips.begin(), it->clips.end(), [&](const Clip& c) { return start < c.end() && c.start < end; });
+        if (free) return *it;
+    }
+    const auto filters = std::count_if(p.tracks.begin(), p.tracks.end(), [](const Track& o) { return o.kind == "filter"; });
+    Track t;
+    t.id = newId(p, 't');
+    t.kind = "filter";
+    t.name = filters == 0 ? "Filters" : "Filters " + std::to_string(filters + 1);
+    // Under any caption or zoom track at the top, which are not pictures.
+    auto at = p.tracks.end();
+    while (at != p.tracks.begin() && ((at - 1)->kind == "caption" || (at - 1)->kind == "zoom")) --at;
+    return *p.tracks.insert(at, std::move(t));
+}
+
+// A filter clip's params checked and completed: its scope, its list of filters and its fade.
+Json filterClipParams(const Json& given, const Json& base)
+{
+    Json out = base.is_object() ? base : Json::object();
+    if (!out.contains("scope")) out["scope"] = "below";
+    if (!out.contains("filters")) out["filters"] = Json::array();
+    if (given.contains("scope")) out["scope"] = given["scope"];
+    if (given.contains("fade")) out["fade"] = std::clamp(given["fade"].get<double>(), 0.0, 10.0);
+    if (given.contains("filters")) {
+        Json list = Json::array();
+        try {
+            for (const auto& f : given["filters"]) list.push_back(normalizeFilter(f));
+        } catch (const std::invalid_argument& e) {
+            refuse(e.what());
+        }
+        if (list.size() > 16) refuse("a filter clip runs at most 16 filters");
+        out["filters"] = std::move(list);
+    }
+    return out;
 }
 
 // The project's caption track: captions follow one another, so there is one.
@@ -518,7 +564,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
             });
 
     bus.add({"track.add", "Add track",
-             schema(R"({"type":"object","properties":{"kind":{"enum":["video","audio","overlay","zoom","caption"],"default":"video"},
+             schema(R"({"type":"object","properties":{"kind":{"enum":["video","audio","overlay","zoom","caption","filter"],"default":"video"},
                         "name":{"type":"string","default":""},"at":{"type":"integer","minimum":0}},"additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {
@@ -959,7 +1005,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     const std::string plugin = a["plugin"].get<std::string>();
                     if (plugin.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != std::string::npos)
                         refuse("a plugin name has only letters, digits, - and _");
-                    if (plugin == "zoom" || plugin == "caption") refuse(plugin + " has its own commands");
+                    if (plugin == "zoom" || plugin == "caption" || plugin == "filter") refuse(plugin + " has its own commands");
                     Clip c;
                     c.plugin = plugin;
                     c.params = a.value("params", Json::object());
@@ -981,7 +1027,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
             [&p](const Json& a) {
                 return changing(p, [&] {
                     Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
-                    if (c.plugin.empty() || c.plugin == "zoom" || c.plugin == "caption") refuse(c.id + " is not an annotation");
+                    if (c.plugin.empty() || c.plugin == "zoom" || c.plugin == "caption" || c.plugin == "filter") refuse(c.id + " is not an annotation");
                     c.params.update(annotationParams(annotationKind(c.plugin), a["params"]));
                     return clipJson(c);
                 });
@@ -1438,6 +1484,54 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
                     if (c.plugin != "zoom") refuse(c.id + " is not a zoom");
                     c.params.update(zoomParams(a));
+                    return clipJson(c);
+                });
+            });
+
+    bus.add({"filter.types", "List the filters a filter clip can run: each one's type, name, group and params (name, kind, range, default)",
+             schema(R"({"type":"object","additionalProperties":false})"), false},
+            [](const Json&) {
+                CommandResult r;
+                r.value = {{"filters", filterTypesJson()}};
+                return r;
+            });
+
+    bus.add({"filter.add",
+             "Add a filter clip: while it plays, its filters run in order over `scope`: below (everything on the tracks "
+             "under its track), above (everything over it), layer (only the nearest video track under it) or frame (the "
+             "whole finished frame). Without a track it goes on the top filter track with room, made when needed. Each "
+             "filter is {type, its params..., mix 0..1}; filter.types lists them. fade: seconds to fade in and out",
+             schema(R"({"type":"object","properties":{"start":{"type":"number","minimum":0},"duration":{"type":"number","minimum":0.05,"default":5},
+                        "scope":{"enum":["below","above","layer","frame"]},"filters":{"type":"array","items":{"type":"object"}},
+                        "fade":{"type":"number","minimum":0,"maximum":10},"track":{"type":"string"},"name":{"type":"string","maxLength":80}},
+                        "required":["start"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    Clip c;
+                    c.plugin = "filter";
+                    c.params = filterClipParams(a, Json::object());
+                    if (a.contains("name")) c.params["name"] = a["name"];
+                    c.start = toMicros(a["start"]);
+                    c.duration = toMicros(a["duration"]);
+                    Track& t = a.contains("track") ? trackById(p, a["track"].get<std::string>()) : filterTrack(p, c.start, c.end());
+                    c.id = newId(p, 'c');
+                    Json out = clipJson(c);
+                    out["track"] = t.id;
+                    place(t, std::move(c));
+                    return out;
+                });
+            });
+
+    bus.add({"filter.set", "Change a filter clip: its scope, its whole list of filters (in order), its fade or its name",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},"scope":{"enum":["below","above","layer","frame"]},
+                        "filters":{"type":"array","items":{"type":"object"}},"fade":{"type":"number","minimum":0,"maximum":10},
+                        "name":{"type":"string","maxLength":80}},"required":["clip"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
+                    if (c.plugin != "filter") refuse(c.id + " is not a filter clip");
+                    c.params = filterClipParams(a, c.params);
+                    if (a.contains("name")) c.params["name"] = a["name"];
                     return clipJson(c);
                 });
             });

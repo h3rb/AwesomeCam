@@ -6,6 +6,7 @@
 #include "TaskbarProgress.hpp"
 
 #include "camawesome/core/Captions.hpp"
+#include "camawesome/core/Filters.hpp"
 #include "camawesome/core/Crop.hpp"
 #include "camawesome/plugins/Plugin.hpp"
 
@@ -481,6 +482,7 @@ bool ExportController::saveMarkerFrames(const QString& folder, int width, int he
     base.pluginsDir = pluginsDir().toStdString();
     base.userPluginsDir = userPluginsDir().toStdString();
     base.zooms = core::zoomRegions(project_->project());
+    base.trackKinds = core::trackKinds(project_->project());
     base.look = core::lookOf(project_->project().look);
     base.markers = markers;
     std::vector<render::ExportOptions> jobs;
@@ -576,6 +578,7 @@ bool ExportController::begin(const render::ExportOptions& options, bool captions
     if (withPlugins.pluginsDir.empty()) withPlugins.pluginsDir = pluginsDir().toStdString();
     if (withPlugins.userPluginsDir.empty()) withPlugins.userPluginsDir = userPluginsDir().toStdString();
     withPlugins.zooms = core::zoomRegions(project_->project());
+    withPlugins.trackKinds = core::trackKinds(project_->project());
     withPlugins.look = core::lookOf(project_->project().look);
     withPlugins.markers = project_->project().markers;
     // The captions file is written when the video is done, from the timeline as it is now.

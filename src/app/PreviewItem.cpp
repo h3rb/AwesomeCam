@@ -7,6 +7,7 @@
 
 #include "camawesome/media/AudioOutput.hpp"
 
+#include "camawesome/core/Filters.hpp"
 #include "camawesome/render/Layout.hpp"
 
 #include "camawesome/plugins/CursorShapes.hpp"
@@ -92,6 +93,7 @@ public:
             shapes_ = std::make_unique<render::ShapeRenderer>(rhi());
             captionRenderer_ = std::make_unique<render::ShapeRenderer>(rhi());
             backgroundRenderer_ = std::make_unique<render::ShapeRenderer>(rhi());
+            effects_.reset();
             compositorRhi_ = rhi();
         }
     }
@@ -164,6 +166,7 @@ public:
             render::applyBorder(l, place.border);
             render::applyKey(l, place.chromaKey);
             render::applyAdjust(l, place.adjust);
+            l.track = place.trackIndex;
             const bool current = l.frame != nullptr && media::covers(*l.frame, st);
             allCover = allCover && current;
             allResponded = allResponded && l.frame != nullptr &&
@@ -199,7 +202,7 @@ public:
                 const QVariantMap bp = o.value(QStringLiteral("params")).toMap();
                 blurs.push_back({QRectF(bp.value(QStringLiteral("x"), 760).toDouble(), bp.value(QStringLiteral("y"), 390).toDouble(),
                                         bp.value(QStringLiteral("w"), 400).toDouble(), bp.value(QStringLiteral("h"), 300).toDouble()),
-                                 std::max(2.0, bp.value(QStringLiteral("block"), 24).toDouble())});
+                                 std::max(2.0, bp.value(QStringLiteral("block"), 24).toDouble()), o.value(QStringLiteral("track")).toInt()});
             }
             render::addBlurLayers(layers_, blurs, QRectF(origin, canvas));
         }
@@ -227,6 +230,18 @@ public:
         } else if (pasteboard) {
             clip_ = QRect(QPoint(0, 0), px);
         }
+        // Filter clips on the playhead (Effects.hpp). Callouts and cursors count as being on the top overlay track.
+        steps_.clear();
+        useEffects_ = !item->filterClips_.empty() && item->project_ != nullptr;
+        if (useEffects_) {
+            steps_ = render::filterStepsAt(item->filterClips_, core::trackKinds(item->project_->project()), t);
+            shapesTrack_ = 0;
+            for (const auto& l : layers_) shapesTrack_ = std::max(shapesTrack_, l.track);
+            for (const QVariant& v : item->overlays_) shapesTrack_ = std::max(shapesTrack_, v.toMap().value(QStringLiteral("track")).toInt());
+            std::stable_sort(layers_.begin(), layers_.end(), [](const render::Layer& a, const render::Layer& b) { return a.track < b.track; });
+            frameOnScreen_ = frameOnScreen.intersected(QRectF(QPointF(0, 0), QSizeF(px)));
+            unit_ = k;
+        }
         log.uploadedFrames = compositor_ != nullptr ? compositor_->uploadedFrames() : 0;
         log.uploadedBytes = compositor_ != nullptr ? compositor_->uploadedBytes() : 0;
     }
@@ -236,9 +251,29 @@ public:
         QRhiResourceUpdateBatch* updates = rhi()->nextResourceUpdateBatch();
         compositor_->setClip(clip_);
         shapes_->setClip(clip_);
+        captionRenderer_->setClip(clip_);
+        if (useEffects_) {
+            if (effects_ == nullptr) effects_ = std::make_unique<render::Effects>(rhi());
+            QRhiRenderTarget* scene = effects_->sceneTarget(renderTarget()->pixelSize());
+            compositor_->prepare(updates, scene, layers_);
+            shapes_->prepare(updates, scene, shapeList_, canvas_);
+            captionRenderer_->prepare(updates, scene, captionShapes_, wholeCanvas_);
+            backgroundRenderer_->prepare(updates, scene, backgroundShapes_, backgroundCanvas_);
+            render::SceneParts parts;
+            parts.background = backgroundRenderer_.get();
+            parts.compositor = compositor_.get();
+            parts.shapes = shapes_.get();
+            parts.captions = captionRenderer_.get();
+            parts.layers = layers_;
+            parts.shapesTrack = shapesTrack_;
+            parts.clear = QColor(18, 18, 20);
+            parts.frame = frameOnScreen_;
+            parts.unit = unit_;
+            effects_->render(cb, updates, parts, steps_, renderTarget());
+            return;
+        }
         compositor_->prepare(updates, renderTarget(), layers_);
         shapes_->prepare(updates, renderTarget(), shapeList_, canvas_);
-        captionRenderer_->setClip(clip_);
         captionRenderer_->prepare(updates, renderTarget(), captionShapes_, wholeCanvas_);
         backgroundRenderer_->prepare(updates, renderTarget(), backgroundShapes_, backgroundCanvas_);
         cb->beginPass(renderTarget(), QColor(18, 18, 20), {1.0f, 0}, updates);
@@ -367,6 +402,12 @@ private:
     QRectF canvas_;
     QRect clip_;
     std::unique_ptr<render::Compositor> compositor_;
+    std::unique_ptr<render::Effects> effects_;
+    bool useEffects_ = false;
+    std::vector<render::FilterStep> steps_;
+    int shapesTrack_ = 0;
+    QRectF frameOnScreen_;
+    double unit_ = 1;
     QRhi* compositorRhi_ = nullptr;
     std::vector<render::Layer> layers_;
     std::vector<std::shared_ptr<const media::DecodedFrame>> lastShown_;
@@ -522,6 +563,26 @@ void PreviewItem::setOverlays(const QVariantList& overlays)
     update();
 }
 
+void PreviewItem::setFilters(const QVariantList& filters)
+{
+    if (filters == filters_) return;
+    filters_ = filters;
+    filterClips_.clear();
+    for (const QVariant& v : filters) {
+        const QVariantMap m = v.toMap();
+        if (m.value(QStringLiteral("hidden")).toBool()) continue;
+        render::FilterClip c;
+        c.track = m.value(QStringLiteral("track")).toInt();
+        c.startNs = static_cast<std::int64_t>(std::llround(m.value(QStringLiteral("start")).toDouble() * 1e9));
+        c.durationNs = static_cast<std::int64_t>(std::llround(m.value(QStringLiteral("duration")).toDouble() * 1e9));
+        c.params = core::Json::parse(QJsonDocument(QJsonObject::fromVariantMap(m.value(QStringLiteral("params")).toMap())).toJson(QJsonDocument::Compact).toStdString(),
+                                     nullptr, false);
+        filterClips_.push_back(std::move(c));
+    }
+    emit filtersChanged();
+    update();
+}
+
 void PreviewItem::setClips(const QVariantList& clips)
 {
     if (clips == clips_ && !clips.isEmpty()) return;
@@ -570,6 +631,7 @@ void PreviewItem::openSources(bool reuse)
         w.path = c.value(QStringLiteral("path")).toString();
         w.place.key = c.value(QStringLiteral("id")).toString() + QLatin1Char('|') + w.path;
         w.place.track = std::clamp(c.value(QStringLiteral("track")).toInt(), 0, 3);
+        w.place.trackIndex = c.value(QStringLiteral("track")).toInt();
         w.place.startNs = toNsSeconds(c.value(QStringLiteral("start")));
         w.place.inNs = toNsSeconds(c.value(QStringLiteral("in")));
         w.place.durationNs = toNsSeconds(c.value(QStringLiteral("duration")));

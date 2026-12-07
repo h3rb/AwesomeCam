@@ -14,6 +14,7 @@
 #include "StripTest.hpp"
 #include "WindowPlacement.hpp"
 #include "camawesome/core/BuildInfo.hpp"
+#include "camawesome/core/Filters.hpp"
 
 #include <QCommandLineParser>
 #include <QDir>
@@ -170,6 +171,7 @@ int main(int argc, char* argv[])
         o.fps = parser.value(exportFpsOption).toInt();
         o.pluginsDir = camawesome::app::ExportController::pluginsDir().toStdString();
         o.zooms = camawesome::core::zoomRegions(project.project());
+        o.trackKinds = camawesome::core::trackKinds(project.project());
         o.look = camawesome::core::lookOf(project.project().look);
         o.markers = project.project().markers;
         const auto clips = camawesome::app::ExportController::clipsOf(project.project());
