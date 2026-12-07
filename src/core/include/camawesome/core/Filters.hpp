@@ -79,6 +79,38 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 }
 )";
 
+// The "depthblur" filter: a depth map chooses how blurred each point is (iParams: focus, in-focus band, radius in
+// output pixels, highlight boost; iColor.a 1 when white is far).
+inline const char* const kDepthBlurShader = R"(float depthAt(vec2 p)
+{
+    float d = dot(texture(iChannel1, p).rgb, vec3(0.299, 0.587, 0.114));
+    return iColor.a > 0.5 ? 1.0 - d : d;
+}
+float blurAt(vec2 p) { return clamp((abs(depthAt(p) - iParams.x) - iParams.y * 0.5) * 4.0, 0.0, 1.0) * iParams.z; }
+void mainImage(out vec4 fragColor, in vec2 fragCoord)
+{
+    vec2 uv = fragCoord / iResolution.xy;
+    float coc = blurAt(uv);
+    vec4 centre = texture(iChannel0, uv);
+    if (coc < 0.5) { fragColor = centre; return; }
+    vec3 sum = vec3(0.0);
+    float alpha = 0.0, total = 0.0;
+    for (int i = 0; i < 64; ++i) {
+        float r = sqrt((float(i) + 0.5) / 64.0) * coc;
+        float a = float(i) * 2.3999632;
+        vec2 q = uv + vec2(cos(a), sin(a)) * r / iResolution.xy;
+        vec4 s = texture(iChannel0, q);
+        // A sharp point in front does not smear over its blurred surroundings.
+        float w = clamp(blurAt(q) - r + 1.0, 0.0, 1.0) + 0.02;
+        w *= 1.0 + iParams.w * 6.0 * pow(max(max(s.r, s.g), s.b), 6.0);
+        sum += s.rgb * w;
+        alpha += s.a * w;
+        total += w;
+    }
+    fragColor = vec4(sum / total, alpha / total);
+}
+)";
+
 struct FilterType {
     const char* type;
     const char* label;
@@ -296,6 +328,14 @@ inline const std::vector<FilterType>& filterTypes()
           P{"angle", "Light from (°)", 0, 360, 135, "Where the light comes from."},
           P{"tile", "Repeat", 0.25, 8, 1, "How many times the picture repeats across."},
           P{"color", "Glare colour", 0, 0, 0, "The light's colour.", nullptr, true, "#ffffff"}}},
+        {"depthblur", "Depth of field (depth map)", "Blur", "True depth of field from a depth map you choose (light near, dark far, "
+                                                           "as depth tools make them): points away from the focus blur by how far they are.",
+         {P{"image", "Depth map", 0, 0, 0, "A greyscale depth picture of the shot, the same shape as the frame.", nullptr, false, "#ffffff", true, ""},
+          P{"focus", "Focus", 0, 1, 0.8, "The depth that stays sharp: 1 is the nearest, 0 the farthest."},
+          P{"band", "In focus", 0, 1, 0.15, "How deep the sharp zone is."},
+          P{"radius", "Blur", 0, 64, 16, "The most blur, in canvas pixels."},
+          P{"highlights", "Bokeh highlights", 0, 1, 0.4, "How strongly bright points bloom into discs."},
+          P{"invert", "Depth map", 0, 1, 0, "Which way the depth map runs.", "Light is near|Light is far"}}},
     };
     return types;
 }
