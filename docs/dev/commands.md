@@ -1,6 +1,6 @@
 # Commands
 
-Everything that changes a project goes through `core::CommandBus` (`src/core/include/camawesome/core/CommandBus.hpp`). The UI, the CLI and (later) the agent socket and MCP server call the same commands by name with JSON params, so anything a person can do, an agent can do and undo. Why: [decision 0017](../../2nd/decisions/0017%20Command%20bus.md).
+Everything that changes a project goes through `core::CommandBus` (`src/core/include/awesomecam/core/CommandBus.hpp`). The UI, the CLI and (later) the agent socket and MCP server call the same commands by name with JSON params, so anything a person can do, an agent can do and undo. Why: [decision 0017](../../2nd/decisions/0017%20Command%20bus.md).
 
 ## Adding a command
 
@@ -40,7 +40,7 @@ Tests: `tests/core/CommandBusTest.cpp`.
 
 ## Timeline commands
 
-`addTimelineCommands(bus, project)` (`src/core/include/camawesome/core/Timeline.hpp`) registers the first real commands. Times in params and results are **seconds**. The model holds whole microseconds. Ids are `m`, `t` or `c` plus a number, unique in the project and never reused.
+`addTimelineCommands(bus, project)` (`src/core/include/awesomecam/core/Timeline.hpp`) registers the first real commands. Times in params and results are **seconds**. The model holds whole microseconds. Ids are `m`, `t` or `c` plus a number, unique in the project and never reused.
 
 | Command | Params | Returns |
 |---|---|---|
@@ -162,19 +162,19 @@ Clips on a track never overlap; a change that would overlap is refused and chang
 | `record.save-replay` | none | `{saving: true}`: writes the kept seconds to "Replay <date time>" in the output folder while recording goes on, from the screen's keyframe just before them; `record.status` gives the file as `lastFile` once it is written. Refused when not in instant replay or while a save runs |
 | `record.status` | none | `{recording, saving, replay, savingReplay, seconds, lastFile, message}` |
 
-When a recording closes without an error, the Record tab puts it at the end of the first video track (`ProjectController::appendFile`, one undo step), unless "Add the recording to the end of the timeline" is off. `camawesome --record SECONDS` starts and stops through these commands and checks that the recording landed on the timeline.
+When a recording closes without an error, the Record tab puts it at the end of the first video track (`ProjectController::appendFile`, one undo step), unless "Add the recording to the end of the timeline" is off. `awesomecam --record SECONDS` starts and stops through these commands and checks that the recording landed on the timeline.
 
 ## In the app
 
-`ProjectController` (`src/app`, a QML element) owns the `Project` and the bus. QML calls `run(name, params)`, `undo()`, `redo()`, and helpers built on commands: `addFiles` (probes each file with FFmpeg, then `media.add`, `track.add` and `clip.add` as one step). A picture (PNG, JPEG, BMP, WebP or TIFF) is media a day long that shows the same frame throughout (`media::VideoDecoder::open` decodes it once), so its clip can be trimmed to any length; it is added 5 s long. See-through parts of a picture (PNG, WebP, GIF) stay see-through: the decoder gives such a picture an alpha plane (`PlaneLayout::Yuva420p`) and the layer shader uses it. An animated GIF plays over and over for as long as its clip, 5 s to start with (its frames are decoded once). Tracks above the first start as solid, upright tiles in a corner; keyframes place, size, turn and animate them. It also offers `splitAt` (every clip under the playhead, one step). It exposes `clips` for the preview, `tracks` for the timeline strip, and `canUndo`, `undoText`, `modified`, `filePath` and `error`. `save` and `load` write and read the project document; loading clears the history. The timeline strip (`TimelineStrip.qml`) turns each gesture into one command when the mouse is released: `clip.move` (with `track` when dropped on another row) and `clip.trim`. It runs the command on the next event-loop turn, because the change rebuilds the delegate that handled the gesture. The strip has a time ruler and zooms: Ctrl+wheel zooms around the pointer, the wheel scrolls, and `=`, `-` and `0` (or Ctrl+=, Ctrl+- and Ctrl+0) zoom in, zoom out and fit. While zoomed, it scrolls to keep the playhead in view. Zoom and scroll are view state, not commands. Clips with sound show a loudness outline: `Waveforms` decodes each file once on a worker thread into 100 peaks per second, and the strip asks `peaks(media, from, to, count)` for the part on screen only. `camawesome --strip-test FILE a.mp4 b.mp4` drives the strip with synthetic mouse input: select, split, trim, move, a refused move, delete, a move to another track, a click and a drag at 4× zoom, scrolled, then undo everything. `camawesome --edit-test FILE a.mp4 b.mp4` runs a split, a move, a refused overlap, undo, redo, save and open, and prints each step.
+`ProjectController` (`src/app`, a QML element) owns the `Project` and the bus. QML calls `run(name, params)`, `undo()`, `redo()`, and helpers built on commands: `addFiles` (probes each file with FFmpeg, then `media.add`, `track.add` and `clip.add` as one step). A picture (PNG, JPEG, BMP, WebP or TIFF) is media a day long that shows the same frame throughout (`media::VideoDecoder::open` decodes it once), so its clip can be trimmed to any length; it is added 5 s long. See-through parts of a picture (PNG, WebP, GIF) stay see-through: the decoder gives such a picture an alpha plane (`PlaneLayout::Yuva420p`) and the layer shader uses it. An animated GIF plays over and over for as long as its clip, 5 s to start with (its frames are decoded once). Tracks above the first start as solid, upright tiles in a corner; keyframes place, size, turn and animate them. It also offers `splitAt` (every clip under the playhead, one step). It exposes `clips` for the preview, `tracks` for the timeline strip, and `canUndo`, `undoText`, `modified`, `filePath` and `error`. `save` and `load` write and read the project document; loading clears the history. The timeline strip (`TimelineStrip.qml`) turns each gesture into one command when the mouse is released: `clip.move` (with `track` when dropped on another row) and `clip.trim`. It runs the command on the next event-loop turn, because the change rebuilds the delegate that handled the gesture. The strip has a time ruler and zooms: Ctrl+wheel zooms around the pointer, the wheel scrolls, and `=`, `-` and `0` (or Ctrl+=, Ctrl+- and Ctrl+0) zoom in, zoom out and fit. While zoomed, it scrolls to keep the playhead in view. Zoom and scroll are view state, not commands. Clips with sound show a loudness outline: `Waveforms` decodes each file once on a worker thread into 100 peaks per second, and the strip asks `peaks(media, from, to, count)` for the part on screen only. `awesomecam --strip-test FILE a.mp4 b.mp4` drives the strip with synthetic mouse input: select, split, trim, move, a refused move, delete, a move to another track, a click and a drag at 4× zoom, scrolled, then undo everything. `awesomecam --edit-test FILE a.mp4 b.mp4` runs a split, a move, a refused overlap, undo, redo, save and open, and prints each step.
 
-The saved form is `Project::toJson()` (`"format": "camawesome-project/0"`). `Project::fromJson()` refuses unknown media and overlapping clips.
+The saved form is `Project::toJson()` (`"format": "awesomecam-project/0"`). `Project::fromJson()` refuses unknown media and overlapping clips.
 
 ## Autosave journal
 
-`core::Journal` (`src/core/include/camawesome/core/Journal.hpp`) records every undoable change the bus makes, so a crash loses nothing. `ProjectController` owns one per run, in `<app data>/autosave` (or the portable data folder), and restarts it on New, Open and Save. At startup it offers journals left by runs that are gone (their `QLockFile` is free) through `recoverable`, and `recover(path)` replays one, undo history included. Why: [decision 0018](../../2nd/decisions/0018%20Autosave%20journal.md).
+`core::Journal` (`src/core/include/awesomecam/core/Journal.hpp`) records every undoable change the bus makes, so a crash loses nothing. `ProjectController` owns one per run, in `<app data>/autosave` (or the portable data folder), and restarts it on New, Open and Save. At startup it offers journals left by runs that are gone (their `QLockFile` is free) through `recoverable`, and `recover(path)` replays one, undo history included. Why: [decision 0018](../../2nd/decisions/0018%20Autosave%20journal.md).
 
-`camawesome --journal-crash FILE a.mp4 b.mp4` edits, writes the project to FILE and exits without cleaning up. `camawesome --journal-recover FILE` then recovers the newest journal and checks that it matches FILE and that undo still works.
+`awesomecam --journal-crash FILE a.mp4 b.mp4` edits, writes the project to FILE and exits without cleaning up. `awesomecam --journal-recover FILE` then recovers the newest journal and checks that it matches FILE and that undo still works.
 
 ## Project commands
 
@@ -222,9 +222,9 @@ The saved form is `Project::toJson()` (`"format": "camawesome-project/0"`). `Pro
 
 ## Agent socket
 
-Local programs and AI agents can drive a running app through the same bus. It's off by default. Switch it on with the "Agents" button in the Preview toolbar (remembered) or with `camawesome --agent` (this run only, and the app prints `agent: Listening on …` to stderr). The app then listens on the local socket `camawesome-agent`: a named pipe on Windows, a Unix socket in the temp folder elsewhere. Only the signed-in user's processes can connect. If another CamAwesome already answers on that name, the second one doesn't listen and says so. Why: [decision 0019](../../2nd/decisions/0019%20Agent%20socket.md).
+Local programs and AI agents can drive a running app through the same bus. It's off by default. Switch it on with the "Agents" button in the Preview toolbar (remembered) or with `awesomecam --agent` (this run only, and the app prints `agent: Listening on …` to stderr). The app then listens on the local socket `awesomecam-agent`: a named pipe on Windows, a Unix socket in the temp folder elsewhere. Only the signed-in user's processes can connect. If another AwesomeCam already answers on that name, the second one doesn't listen and says so. Why: [decision 0019](../../2nd/decisions/0019%20Agent%20socket.md).
 
-The protocol is JSON-RPC 2.0, one request per line, answered one line per request (`core::rpc::handleLine`, `src/core/include/camawesome/core/Rpc.hpp`). The method is a command name, and `params` are its params. Requests run on the GUI thread one at a time, exactly as a click would, so they show up in the UI, the undo history and the autosave journal. Notifications (no `id`) and batches work. There are three extra methods: `commands.list` (each command's `name`, `summary`, `params` schema and whether it is `undoable`), `undo` and `redo`.
+The protocol is JSON-RPC 2.0, one request per line, answered one line per request (`core::rpc::handleLine`, `src/core/include/awesomecam/core/Rpc.hpp`). The method is a command name, and `params` are its params. Requests run on the GUI thread one at a time, exactly as a click would, so they show up in the UI, the undo history and the autosave journal. Notifications (no `id`) and batches work. There are three extra methods: `commands.list` (each command's `name`, `summary`, `params` schema and whether it is `undoable`), `undo` and `redo`.
 
 | `error.code` | Meaning | `error.data.code` |
 |---|---|---|
@@ -235,22 +235,22 @@ The protocol is JSON-RPC 2.0, one request per line, answered one line per reques
 | -32000 | the command refused or failed (an overlap, a missing clip) | `failed` |
 | -32001 / -32002 | nothing to undo / redo | `nothing_to_undo` / `nothing_to_redo` |
 
-`camawesome-cli call METHOD [PARAMS]` sends one request and prints the result. It exits with 0 for a result, 1 when the command was refused, and 2 when nothing is listening or the arguments are wrong.
+`awesomecam-cli call METHOD [PARAMS]` sends one request and prints the result. It exits with 0 for a result, 1 when the command was refused, and 2 when nothing is listening or the arguments are wrong.
 
 ```sh
-camawesome-cli call --list
-camawesome-cli call project.get
-camawesome-cli call clip.split '{"clip":"c3","at":1.5}'
-camawesome-cli call undo
-camawesome-cli call record.start '{"target":"display","fps":60}'
+awesomecam-cli call --list
+awesomecam-cli call project.get
+awesomecam-cli call clip.split '{"clip":"c3","at":1.5}'
+awesomecam-cli call undo
+awesomecam-cli call record.start '{"target":"display","fps":60}'
 ```
 
 ## MCP server
 
-`camawesome-cli mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout, so MCP clients such as Claude Code or Claude Desktop can drive a running CamAwesome. It turns each command from `commands.list` into a tool, with `.` and `-` replaced by `_` (`clip.split` becomes `clip_split`, `project.add-files` becomes `project_add_files`), plus `undo` and `redo`. The tool's input schema is the command's params schema. A tool call goes to the agent socket on a fresh connection, so the app can start or restart while the client stays connected. A refused command comes back as a tool result with `isError: true` and the bus's message, which the model can read and correct.
+`awesomecam-cli mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server on stdin and stdout, so MCP clients such as Claude Code or Claude Desktop can drive a running AwesomeCam. It turns each command from `commands.list` into a tool, with `.` and `-` replaced by `_` (`clip.split` becomes `clip_split`, `project.add-files` becomes `project_add_files`), plus `undo` and `redo`. The tool's input schema is the command's params schema. A tool call goes to the agent socket on a fresh connection, so the app can start or restart while the client stays connected. A refused command comes back as a tool result with `isError: true` and the bus's message, which the model can read and correct.
 
 ```sh
-claude mcp add camawesome -- camawesome-cli mcp
+claude mcp add awesomecam -- awesomecam-cli mcp
 ```
 
 The app has to be running with agents allowed (`--agent`, or "Agents" on). Until it is, `tools/list` fails with a message saying so.

@@ -1,16 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "camawesome/core/Journal.hpp"
+#include "awesomecam/core/Journal.hpp"
+#include "awesomecam/core/Formats.hpp"
 
 #include <stdexcept>
 #include <system_error>
 #include <vector>
 
-namespace camawesome::core {
+namespace awesomecam::core {
 
 namespace {
 
-constexpr const char* kFormat = "camawesome-journal/0";
+constexpr const char* kFormat = "awesomecam-journal/0";
 
 // The header and every complete line that parses. A line cut off by a crash is dropped, and so is
 // anything after it (it cannot be trusted to follow on).
@@ -31,7 +32,7 @@ Parsed parse(const std::filesystem::path& path)
     } catch (const Json::exception&) {
         throw std::invalid_argument(path.string() + " has no journal header");
     }
-    if (!p.header.is_object() || p.header.value("format", "") != kFormat) throw std::invalid_argument(path.string() + " is not a " + kFormat + " file");
+    if (!p.header.is_object() || !isJournalFormat(p.header.value("format", std::string()))) throw std::invalid_argument(path.string() + " is not a " + kFormat + " file");
     while (std::getline(in, line)) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (line.empty()) continue;
@@ -128,4 +129,4 @@ Journal::Replayed Journal::replay(const std::filesystem::path& path, Project& pr
     return r;
 }
 
-} // namespace camawesome::core
+} // namespace awesomecam::core

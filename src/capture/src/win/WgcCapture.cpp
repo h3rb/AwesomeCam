@@ -6,7 +6,7 @@
 // Why WGC over DXGI Desktop Duplication: it captures single windows (Duplication only does whole outputs),
 // works across adapters on hybrid-GPU laptops, has no per-output session limit, and on Windows 11 24H2+
 // (build 26100) MinUpdateInterval lifts the default pacing so high-refresh displays deliver every frame.
-#include "camawesome/capture/Capture.hpp"
+#include "awesomecam/capture/Capture.hpp"
 
 #include <windows.h>
 #include <d3d11_4.h>
@@ -27,7 +27,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace camawesome::capture {
+namespace awesomecam::capture {
 
 namespace wgc = winrt::Windows::Graphics::Capture;
 namespace wdx = winrt::Windows::Graphics::DirectX;
@@ -292,4 +292,4 @@ std::int64_t monotonicNowNs()
     return (c / frequency) * 1'000'000'000 + (c % frequency) * 1'000'000'000 / frequency;
 }
 
-} // namespace camawesome::capture
+} // namespace awesomecam::capture

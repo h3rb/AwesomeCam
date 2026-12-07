@@ -13,7 +13,7 @@ extern "C" {
 #include <stdexcept>
 #include <string>
 
-namespace camawesome::media {
+namespace awesomecam::media {
 
 namespace {
 
@@ -250,4 +250,4 @@ void Muxer::finish()
     avio_closep(&format_->pb);
 }
 
-} // namespace camawesome::media
+} // namespace awesomecam::media

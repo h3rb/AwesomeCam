@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "camawesome/render/Accumulator.hpp"
+#include "awesomecam/render/Accumulator.hpp"
 
 #include <QFile>
 
 #include <stdexcept>
 #include <string>
 
-namespace camawesome::render {
+namespace awesomecam::render {
 
 namespace {
 
@@ -43,8 +43,8 @@ Accumulator::Accumulator(QRhi* rhi, QSize size, QRhiTexture::Format sceneFormat)
     : rhi_(rhi), size_(size), res_(std::make_unique<Resources>())
 {
     Resources& r = *res_;
-    r.vs = loadBlitShader(":/camawesome/render/shaders/blit.vert.qsb");
-    r.fs = loadBlitShader(":/camawesome/render/shaders/blit.frag.qsb");
+    r.vs = loadBlitShader(":/awesomecam/render/shaders/blit.vert.qsb");
+    r.fs = loadBlitShader(":/awesomecam/render/shaders/blit.frag.qsb");
     r.sampler.reset(rhi_->newSampler(QRhiSampler::Nearest, QRhiSampler::Nearest, QRhiSampler::None, QRhiSampler::ClampToEdge,
                                      QRhiSampler::ClampToEdge));
     r.sampler->create();
@@ -131,4 +131,4 @@ void Accumulator::resolve(QRhiCommandBuffer* cb, QRhiRenderTarget* out)
     cb->endPass();
 }
 
-} // namespace camawesome::render
+} // namespace awesomecam::render

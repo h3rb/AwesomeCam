@@ -5,7 +5,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
-import CamAwesome
+import AwesomeCam
 
 ApplicationWindow {
     id: window
@@ -31,10 +31,10 @@ ApplicationWindow {
         dark: "#101012"
         light: "#3a3a40"
     }
-    // "name.camawesome * - CamAwesome 1.0": the star marks unsaved changes, also in a project never saved.
+    // "name.awesomecam * - AwesomeCam 1.0": the star marks unsaved changes, also in a project never saved.
     title: (project.filePath !== "" ? project.filePath.split("/").pop() + (project.modified ? " *" : "") + " - "
                                     : project.modified ? qsTr("Untitled") + " * - " : "")
-           + qsTr("CamAwesome %1").arg(appVersion) + (portableMode ? qsTr(" (portable)") : "")
+           + qsTr("AwesomeCam %1").arg(appVersion) + (portableMode ? qsTr(" (portable)") : "")
 
     ProjectController {
         id: project
@@ -56,7 +56,7 @@ ApplicationWindow {
         property bool vertical: false
         property bool square: false
     }
-    // JSON-RPC for agents and camawesome-cli call: off unless switched on (toolbar) or --agent.
+    // JSON-RPC for agents and awesomecam-cli call: off unless switched on (toolbar) or --agent.
     AgentServer {
         id: agent
         objectName: "agent"
@@ -69,9 +69,14 @@ ApplicationWindow {
         objectName: "exporter"
         project: project
     }
-    // camawesome project.camawesome opens the project; camawesome a.mkv b.mkv makes a timeline from the files.
+    // A saved project: .awesomecam, or .camawesome from when the app was called CamAwesome.
+    function isProjectFile(path) {
+        const p = String(path).toLowerCase()
+        return p.endsWith(".awesomecam") || p.endsWith(".camawesome")
+    }
+    // awesomecam project.awesomecam opens the project; awesomecam a.mkv b.mkv makes a timeline from the files.
     Component.onCompleted: {
-        if (initialFiles.length === 1 && initialFiles[0].toLowerCase().endsWith(".camawesome"))
+        if (initialFiles.length === 1 && window.isProjectFile(initialFiles[0]))
             project.load(initialFiles[0])
         else if (initialFiles.length > 0)
             project.addFiles(initialFiles)
@@ -87,7 +92,7 @@ ApplicationWindow {
     FileDialog {
         id: openDialog
         title: qsTr("Open project")
-        nameFilters: [qsTr("CamAwesome projects (*.camawesome)"), qsTr("All files (*)")]
+        nameFilters: [qsTr("AwesomeCam projects (*.awesomecam *.camawesome)"), qsTr("All files (*)")]
         onAccepted: project.loadUrl(selectedFile)
     }
     // Unsaved changes are asked about before New, Open and closing the window: a clean exit drops the
@@ -153,8 +158,8 @@ ApplicationWindow {
         id: saveDialog
         title: qsTr("Save project")
         fileMode: FileDialog.SaveFile
-        defaultSuffix: "camawesome"
-        nameFilters: [qsTr("CamAwesome projects (*.camawesome)")]
+        defaultSuffix: "awesomecam"
+        nameFilters: [qsTr("AwesomeCam projects (*.awesomecam)")]
         onAccepted: {
             const then = window.afterSave
             window.afterSave = null
@@ -815,9 +820,9 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     elide: Text.ElideRight
                     color: "#fecaca"
-                    text: qsTr("CamAwesome crashed last time. A crash report was saved on this computer; nothing was sent. Attach it to a bug report to help fix it.")
+                    text: qsTr("AwesomeCam crashed last time. A crash report was saved on this computer; nothing was sent. Attach it to a bug report to help fix it.")
                 }
-                Button { icon.source: Ui.icon("about"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; display: AbstractButton.TextBesideIcon; ToolTip.visible: hovered; ToolTip.text: qsTr("Open the folder with the crash report CamAwesome saved. Nothing is sent anywhere"); text: qsTr("Show report"); onClicked: crashReports.openFolder() }
+                Button { icon.source: Ui.icon("about"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; display: AbstractButton.TextBesideIcon; ToolTip.visible: hovered; ToolTip.text: qsTr("Open the folder with the crash report AwesomeCam saved. Nothing is sent anywhere"); text: qsTr("Show report"); onClicked: crashReports.openFolder() }
                 Button { icon.source: Ui.icon("close"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; display: AbstractButton.TextBesideIcon; ToolTip.visible: hovered; ToolTip.text: qsTr("Hide this notice; the report stays in its folder"); text: qsTr("Dismiss"); onClicked: crashReports.dismiss() }
             }
         }
@@ -839,7 +844,7 @@ ApplicationWindow {
                     elide: Text.ElideRight
                     color: "#fde68a"
                     text: recoveryBanner.item === null ? ""
-                          : qsTr("CamAwesome closed before %n change(s) to %1 were saved.", "", recoveryBanner.item.entries)
+                          : qsTr("AwesomeCam closed before %n change(s) to %1 were saved.", "", recoveryBanner.item.entries)
                                 .arg(recoveryBanner.item.file !== "" ? recoveryBanner.item.file.split("/").pop() : qsTr("an unsaved project"))
                 }
                 Button {
@@ -924,7 +929,7 @@ ApplicationWindow {
                 text: qsTr("Preferences")
                 onClicked: preferencesDialog.open()
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("How CamAwesome looks: buttons with an icon and a label, or the icon alone")
+                ToolTip.text: qsTr("How AwesomeCam looks: buttons with an icon and a label, or the icon alone")
                 Dialog {
                     id: preferencesDialog
                     objectName: "preferencesDialog"
@@ -1077,7 +1082,7 @@ ApplicationWindow {
                     width: parent.width
                     spacing: 4
                     ToolButton { icon.source: Ui.icon("new"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; display: Ui.display; ToolTip.visible: hovered; ToolTip.text: qsTr("Start a new, empty project (Ctrl+N). If this one has unsaved changes, you are asked first"); text: qsTr("New"); onClicked: window.askNew() }
-                    ToolButton { icon.source: Ui.icon("open"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; display: Ui.display; ToolTip.visible: hovered; ToolTip.text: qsTr("Open a saved .camawesome project (Ctrl+O). If this one has unsaved changes, you are asked first"); text: qsTr("Open…"); onClicked: window.askOpen() }
+                    ToolButton { icon.source: Ui.icon("open"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; display: Ui.display; ToolTip.visible: hovered; ToolTip.text: qsTr("Open a saved .awesomecam project (Ctrl+O). If this one has unsaved changes, you are asked first"); text: qsTr("Open…"); onClicked: window.askOpen() }
                     ToolButton { icon.source: Ui.icon("save"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; display: Ui.display; ToolTip.visible: hovered; ToolTip.text: qsTr("Save the project (Ctrl+S). The media stays where it is; the project remembers where"); text: qsTr("Save"); onClicked: window.saveProject() }
                     ToolButton { icon.source: Ui.icon("save-as"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; display: Ui.display; ToolTip.visible: hovered; ToolTip.text: qsTr("Save the project under another name or in another folder (Ctrl+Shift+S)"); text: qsTr("Save as…"); onClicked: saveDialog.open() }
                     ToolSeparator {}
@@ -1739,7 +1744,7 @@ ApplicationWindow {
                         onToggled: agentSettings.enabled = checked
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Let local programs and AI agents edit this project through the command bus " +
-                                           "(camawesome-cli call). Only your user account can connect.\n%1").arg(agent.status)
+                                           "(awesomecam-cli call). Only your user account can connect.\n%1").arg(agent.status)
                     }
                 }
             }
@@ -2555,7 +2560,7 @@ ApplicationWindow {
                             onClicked: tabs.currentIndex = 0
                         }
                         Button { text: qsTr("Add media…"); icon.source: Ui.icon("add-media"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; onClicked: addDialog.open(); ToolTip.visible: hovered; ToolTip.text: qsTr("Bring in video, sound and picture files, each on a track of its own (Ctrl+I)") }
-                        Button { icon.source: Ui.icon("open"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; display: AbstractButton.TextBesideIcon; ToolTip.visible: hovered; ToolTip.text: qsTr("Open a saved .camawesome project"); text: qsTr("Open project…"); onClicked: window.askOpen() }
+                        Button { icon.source: Ui.icon("open"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; display: AbstractButton.TextBesideIcon; ToolTip.visible: hovered; ToolTip.text: qsTr("Open a saved .awesomecam project"); text: qsTr("Open project…"); onClicked: window.askOpen() }
                     }
                     Label {
                         Layout.alignment: Qt.AlignHCenter
@@ -2580,7 +2585,7 @@ ApplicationWindow {
                             delegate: ToolButton {
                                 required property string modelData
                                 Layout.alignment: Qt.AlignHCenter
-                                text: modelData.split("/").pop().replace(/\.camawesome$/i, "")
+                                text: modelData.split("/").pop().replace(/\.(awesomecam|camawesome)$/i, "")
                                 onClicked: project.load(modelData)
                                 ToolTip.visible: hovered
                                 ToolTip.text: Qt.platform.os === "windows" ? modelData.replace(/\//g, "\\") : modelData
@@ -2590,7 +2595,7 @@ ApplicationWindow {
                     Label {
                         Layout.alignment: Qt.AlignHCenter
                         Layout.topMargin: 18
-                        text: qsTr("CamAwesome %1").arg(appVersion)
+                        text: qsTr("AwesomeCam %1").arg(appVersion)
                         color: "#52525b"
                         font.pixelSize: 11
                     }
@@ -2604,7 +2609,7 @@ ApplicationWindow {
                     keys: ["text/uri-list"]
                     onDropped: drop => {
                         if (!drop.hasUrls) return
-                        const saved = drop.urls.find(u => u.toString().toLowerCase().endsWith(".camawesome"))
+                        const saved = drop.urls.find(u => window.isProjectFile(u.toString()))
                         if (saved !== undefined) project.loadUrl(saved)
                         else project.addUrls(drop.urls)
                         drop.acceptProposedAction()

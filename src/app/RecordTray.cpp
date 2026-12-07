@@ -9,7 +9,7 @@
 #include <QPixmap>
 #include <QSystemTrayIcon>
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 namespace {
 
@@ -53,7 +53,7 @@ RecordTray::RecordTray(QObject* parent) : QObject(parent)
     if (!QSystemTrayIcon::isSystemTrayAvailable()) return;
     menu_ = std::make_unique<QMenu>();
     toggle_ = menu_->addAction(tr("Start recording"), this, &RecordTray::toggleRequested);
-    menu_->addAction(tr("Show CamAwesome"), this, &RecordTray::showRequested);
+    menu_->addAction(tr("Show AwesomeCam"), this, &RecordTray::showRequested);
     menu_->addSeparator();
     menu_->addAction(tr("Quit"), this, &RecordTray::quitRequested);
 
@@ -114,7 +114,7 @@ void RecordTray::updateIcon()
 void RecordTray::updateTip()
 {
     if (icon_ == nullptr) return;
-    icon_->setToolTip(recording_ ? tr("CamAwesome: recording %1").arg(clock(seconds_)) : tr("CamAwesome"));
+    icon_->setToolTip(recording_ ? tr("AwesomeCam: recording %1").arg(clock(seconds_)) : tr("AwesomeCam"));
 }
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

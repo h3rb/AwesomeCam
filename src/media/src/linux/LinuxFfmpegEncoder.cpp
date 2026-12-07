@@ -8,7 +8,7 @@
 //   software: libx264 (or libopenh264), so a recording never fails outright; flagged in the stats.
 // Shared-memory frames are copied once (into a VA surface, or by swscale) inside the capture callback,
 // because PipeWire reuses the buffer as soon as the callback returns.
-#include "camawesome/media/VideoEncoder.hpp"
+#include "awesomecam/media/VideoEncoder.hpp"
 #include "../ffmpeg/Muxer.hpp"
 
 extern "C" {
@@ -32,7 +32,7 @@ extern "C" {
 #include <thread>
 #include <vector>
 
-namespace camawesome::media {
+namespace awesomecam::media {
 
 namespace {
 
@@ -617,4 +617,4 @@ std::unique_ptr<VideoEncoder> createHardwareEncoder()
     return createPlatformEncoder(nullptr, nullptr);
 }
 
-} // namespace camawesome::media
+} // namespace awesomecam::media

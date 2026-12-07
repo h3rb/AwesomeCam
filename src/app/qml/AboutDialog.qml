@@ -4,12 +4,12 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// About CamAwesome: version, copyright, and every license the shipped binaries carry (embedded at build
+// About AwesomeCam: version, copyright, and every license the shipped binaries carry (embedded at build
 // time from the repository's LICENSE, NOTICE.md, THIRD_PARTY_NOTICES.md and licenses/).
 Dialog {
     id: about
     objectName: "aboutDialog"
-    title: qsTr("About CamAwesome")
+    title: qsTr("About AwesomeCam")
     modal: true
     standardButtons: Dialog.Close
     width: Math.min(820, parent !== null ? parent.width - 80 : 820)
@@ -20,7 +20,7 @@ Dialog {
     readonly property var documents: [
         { title: qsTr("Notice"), file: "NOTICE.md", markdown: true },
         { title: qsTr("Third-party"), file: "THIRD_PARTY_NOTICES.md", markdown: true },
-        { title: qsTr("GPL-3.0 (CamAwesome)"), file: "LICENSE", markdown: false },
+        { title: qsTr("GPL-3.0 (AwesomeCam)"), file: "LICENSE", markdown: false },
         { title: qsTr("LGPL-3.0 (Qt, FFmpeg)"), file: "licenses/LGPL-3.0.txt", markdown: false },
         { title: qsTr("MIT (QuickJS-ng)"), file: "licenses/MIT-quickjs-ng.txt", markdown: false },
         { title: qsTr("MIT (whisper.cpp)"), file: "licenses/MIT-whisper.cpp.txt", markdown: false },
@@ -50,7 +50,7 @@ Dialog {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             textFormat: Text.StyledText
-            text: "<b>" + qsTr("CamAwesome %1").arg(appVersion) + "</b>" + (portableMode ? qsTr(" (portable)") : "")
+            text: "<b>" + qsTr("AwesomeCam %1").arg(appVersion) + "</b>" + (portableMode ? qsTr(" (portable)") : "")
                   + "<br>" + qsTr("Copyright © 2026 Entergalactic LC. Free software under the GNU General Public License, version 3 or later, with no warranty.")
                   + "<br>" + qsTr("Built with Qt %1.").arg(qtVersion)
         }

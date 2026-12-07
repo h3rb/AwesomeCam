@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "camawesome/media/AudioMixer.hpp"
+#include "awesomecam/media/AudioMixer.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -11,7 +11,7 @@
 #include <stdexcept>
 #include <vector>
 
-using namespace camawesome::media;
+using namespace awesomecam::media;
 
 namespace {
 

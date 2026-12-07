@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "camawesome/media/AudioMixer.hpp"
+#include "awesomecam/media/AudioMixer.hpp"
 
-#include "camawesome/media/Denoiser.hpp"
-#include "camawesome/media/VoiceClarity.hpp"
+#include "awesomecam/media/Denoiser.hpp"
+#include "awesomecam/media/VoiceClarity.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,7 +11,7 @@
 #include <functional>
 #include <utility>
 
-namespace camawesome::media {
+namespace awesomecam::media {
 
 namespace {
 
@@ -415,4 +415,4 @@ std::vector<float> AudioMixer::clickSound(int sampleRate)
     return out;
 }
 
-} // namespace camawesome::media
+} // namespace awesomecam::media

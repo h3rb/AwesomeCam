@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=AwesomeCam
+GenericName=Screen Recorder and Video Editor
+Comment=Record your screen and edit with transitions and annotations
+Exec=awesomecam %F
+Icon=awesomecam
+Terminal=false
+Categories=AudioVideo;Video;Recorder;AudioVideoEditing;
+Keywords=screen;recorder;screencast;video;editor;capture;

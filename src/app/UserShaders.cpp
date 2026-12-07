@@ -4,7 +4,7 @@
 
 #include "ExportController.hpp"
 
-#include "camawesome/core/Filters.hpp"
+#include "awesomecam/core/Filters.hpp"
 
 #include <QDir>
 #include <QFile>
@@ -13,7 +13,7 @@
 #include <QSaveFile>
 #include <QVariantMap>
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 namespace {
 
@@ -186,4 +186,4 @@ bool removeShaderPreset(const QString& path)
     return QFile::remove(fi.absoluteFilePath());
 }
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

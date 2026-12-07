@@ -22,20 +22,20 @@ Microphones and system audio go into the same file on their own tracks: [audio.m
 
 | Path | What |
 |---|---|
-| `src/capture/include/camawesome/capture/Capture.hpp` | Platform-neutral interface: displays, windows, `ScreenCapture`, `InputRecorder` |
+| `src/capture/include/awesomecam/capture/Capture.hpp` | Platform-neutral interface: displays, windows, `ScreenCapture`, `InputRecorder` |
 | `src/capture/src/win/` | Windows backends: `WgcCapture.cpp`, `RawInputRecorder.cpp` |
 | `src/capture/src/linux/` | Linux backends (portal and PipeWire): [capture-linux.md](capture-linux.md) |
 | `src/capture/src/Unsupported.cpp` | Stub for platforms without a backend (macOS) |
-| `src/media/` | `VideoEncoder` interface; `win/D3D11FfmpegEncoder.cpp` needs `CAMAWESOME_WITH_FFMPEG=ON`. `Recording` puts video and audio tracks in one file ([audio.md](audio.md)) |
-| `src/cli/CaptureCommand.cpp` | `camawesome-cli capture` bench and `camawesome-cli pattern` test window |
+| `src/media/` | `VideoEncoder` interface; `win/D3D11FfmpegEncoder.cpp` needs `AWESOMECAM_WITH_FFMPEG=ON`. `Recording` puts video and audio tracks in one file ([audio.md](audio.md)) |
+| `src/cli/CaptureCommand.cpp` | `awesomecam-cli capture` bench and `awesomecam-cli pattern` test window |
 | `src/capture/src/win/MfCamera.cpp` | Webcams through Media Foundation, each on its own video track ([decision 0015](../../2nd/decisions/0015%20Webcam%20capture%20on%20Windows.md)) |
-| `src/media/src/ffmpeg/Repair.cpp`, `src/cli/RepairCommand.cpp` | `camawesome-cli repair`: closes a recording that was cut off |
+| `src/media/src/ffmpeg/Repair.cpp`, `src/cli/RepairCommand.cpp` | `awesomecam-cli repair`: closes a recording that was cut off |
 
 ## Measuring
 
 ```powershell
-camawesome-cli capture --list
-camawesome-cli capture --display 1 --seconds 600 --out rec.mkv --input --gate --json gate.json
+awesomecam-cli capture --list
+awesomecam-cli capture --display 1 --seconds 600 --out rec.mkv --input --gate --json gate.json
 ```
 
 Gate on the primary display (`--list` marks it; on REMORSE it is display 1). `--gate` opens the test pattern (a window over the middle quarter of the display that changes every vsync, run as a child process so its cost is not counted) and applies spike 2's pass criteria:
@@ -75,7 +75,7 @@ About a second is lost: the cluster or fragment being written. Power loss can al
 Exports are not written this way (`media::RecordingOptions::crashSafe` off): an exported MP4 is a plain one with its index at the front (`faststart`), which every player and editor reads and which seeks at once on the web. Both MP4 and Matroska exports carry the project's markers in the exported part as chapters (`core::chaptersFor`).
 
 ```powershell
-camawesome-cli repair rec.mkv            # writes rec.repaired.mkv with its length and seek index
+awesomecam-cli repair rec.mkv            # writes rec.repaired.mkv with its length and seek index
 scripts/crash-test.ps1 -Seconds 8 -Mic   # records, kills the recorder, reports what survived, repairs
 ```
 
@@ -84,9 +84,9 @@ scripts/crash-test.ps1 -Seconds 8 -Mic   # records, kills the recorder, reports 
 ## Webcam
 
 ```powershell
-camawesome-cli capture --list                                   # cameras are listed with the displays
-camawesome-cli capture --display 1 --webcam brio --mic default-mic --out rec.mkv
-camawesome-cli capture --webcam c922 --webcam-size 1280x720 --webcam-fps 60 --out rec.mkv
+awesomecam-cli capture --list                                   # cameras are listed with the displays
+awesomecam-cli capture --display 1 --webcam brio --mic default-mic --out rec.mkv
+awesomecam-cli capture --webcam c922 --webcam-size 1280x720 --webcam-fps 60 --out rec.mkv
 ```
 
 The camera goes on its own video track, named after the camera. The closest mode the camera offers to `--webcam-size` and `--webcam-fps` (default 1920x1080 at 30) is used; the `webcam` line in the output says which, how many frames arrived, and which clock timed them (`sample` is right; `arrival` means the camera gives no capture time and the track runs late by the camera's latency, typically 30 to 90 ms).

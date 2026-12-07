@@ -41,7 +41,7 @@
       "name": "core-only",
       "displayName": "Core and CLI only (no Qt), host compiler",
       "inherits": ["base", "debug"],
-      "cacheVariables": { "CAMAWESOME_BUILD_APP": "OFF" }
+      "cacheVariables": { "AWESOMECAM_BUILD_APP": "OFF" }
     }
   ],
   "buildPresets": [
