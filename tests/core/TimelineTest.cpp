@@ -3,6 +3,7 @@
 #include "camawesome/core/Captions.hpp"
 #include "camawesome/core/Chapters.hpp"
 #include "camawesome/core/Crop.hpp"
+#include "camawesome/core/Faces.hpp"
 #include "camawesome/core/Filters.hpp"
 #include "camawesome/core/Look.hpp"
 #include "camawesome/core/Timeline.hpp"
@@ -1412,4 +1413,27 @@ TEST_CASE("a user shader filter keeps its code and picture as text", "[core][fil
     const Json d = normalizeFilter({{"type", "depthblur"}, {"image", "C:/maps/depth.png"}, {"invert", 1}});
     CHECK(d["invert"] == 1.0);
     CHECK(d["focus"] == 0.8);
+}
+
+TEST_CASE("faces found in a clip are kept, and blended between samples", "[core][faces]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "talk.mp4"}, {"duration", 20.0}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {{"name", "Video"}})["id"].get<std::string>();
+    const auto c = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 0.0}, {"duration", 10.0}})["id"].get<std::string>();
+    const Json a = Json::array({1.0, 0.4, 0.2, 0.2, 0.3, 0.45, 0.3, 0.55, 0.3, 0.47, 0.45, 0.53, 0.45});
+    const Json b = Json::array({2.0, 0.5, 0.2, 0.2, 0.3, 0.55, 0.3, 0.65, 0.3, 0.57, 0.45, 0.63, 0.45});
+    bus.execute("clip.set-faces", {{"clip", c}, {"faces", Json::array({a, b})}});
+    const Json& params = p.tracks[0].clips[0].params;
+    REQUIRE(params["faces"].size() == 2);
+    auto mid = facesAt(params, 1.5);
+    REQUIRE(mid.size() == 1);
+    CHECK(mid[0][0] == Catch::Approx(0.45));
+    CHECK(facesAt(params, 5.0).empty()); // too long after the last sample
+    CHECK(facesAt(params, 0.8).size() == 1);
+    CHECK(failure(bus, "clip.set-faces", {{"clip", c}, {"faces", Json::array({Json::array({1.0, 0.5})})}}).find("12 numbers") != std::string::npos);
+    bus.undo();
+    CHECK_FALSE(p.tracks[0].clips[0].params.contains("faces"));
 }

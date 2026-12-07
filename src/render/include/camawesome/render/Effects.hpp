@@ -3,6 +3,7 @@
 #pragma once
 
 #include "camawesome/core/CommandBus.hpp"
+#include "camawesome/core/Faces.hpp"
 #include "camawesome/render/Compositor.hpp"
 
 #include <QColor>
@@ -81,7 +82,18 @@ struct SceneParts {
     QColor clear{0, 0, 0};
     QRectF frame;      // the exported frame's part of the target, in pixels (where filters apply)
     double unit = 1;   // output pixels per canvas pixel
+    // Faces for user shaders (faceEyes, faceMouth): up to two, each both eyes then both mouth corners, in uv
+    // of the frame from its bottom left; all 0 for none (faceUniforms makes them).
+    std::array<float, 16> faces{};
 };
+
+// A picture drawn at `rect` (pixels of the target) and the faces found in it (core::facesAt).
+struct FaceLayer {
+    QRectF rect;
+    std::vector<core::FacePoints> faces;
+};
+// SceneParts::faces for the faces of `layers` (the later ones, drawn on top, first) in `frame`.
+std::array<float, 16> faceUniforms(std::span<const FaceLayer> layers, QRectF frame);
 
 // Full-screen filters: draws a frame through textures of its own so filter clips can change parts of it,
 // then copies the result to the target. Lives on the render thread of the QRhi it was made with.

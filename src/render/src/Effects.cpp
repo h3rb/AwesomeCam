@@ -59,6 +59,10 @@ layout(binding = 3) uniform sampler2D camawesome_img;
 #define iColor u.p[1]
 #define iFrame int(u.info.y * 60.0)
 #define iMouse vec4(0.0)
+// Faces (faces.find) under the filter: up to two, each its eyes (xy, zw) and mouth corners, in uv.
+vec4 faceEyes(int i) { return i == 0 ? u.p[2] : u.p[4]; }
+vec4 faceMouth(int i) { return i == 0 ? u.p[3] : u.p[5]; }
+bool hasFace(int i) { vec4 e = faceEyes(i); return distance(e.xy, e.zw) > 1e-5; }
 vec2 camawesome_tex(vec2 c) { return u.flags.y > 0.5 ? vec2(c.x, 1.0 - c.y) : c; }
 vec2 camawesome_frameUV(vec2 st) { vec2 q = clamp(vec2(st.x, 1.0 - st.y), 0.0, 1.0); return u.frame.xy + q * u.frame.zw; }
 vec4 camawesome_straight(vec4 c) { return c.a > 1e-5 ? vec4(c.rgb / c.a, c.a) : vec4(0.0); }
@@ -134,6 +138,27 @@ double wobble(double t, double seed)
 
 } // namespace
 
+std::array<float, 16> faceUniforms(std::span<const FaceLayer> layers, QRectF frame)
+{
+    std::array<float, 16> out{};
+    if (frame.width() <= 0 || frame.height() <= 0) return out;
+    std::size_t n = 0;
+    for (auto it = layers.rbegin(); it != layers.rend() && n < 2; ++it) {
+        for (const core::FacePoints& f : it->faces) {
+            if (n == 2) break;
+            // Eyes then mouth corners: numbers 4..11 of the face, parts of the picture from its top left.
+            for (std::size_t j = 0; j < 4; ++j) {
+                const double x = it->rect.x() + f[4 + 2 * j] * it->rect.width();
+                const double y = it->rect.y() + f[5 + 2 * j] * it->rect.height();
+                out[n * 8 + 2 * j] = static_cast<float>((x - frame.x()) / frame.width());
+                out[n * 8 + 2 * j + 1] = static_cast<float>(1.0 - (y - frame.y()) / frame.height());
+            }
+            ++n;
+        }
+    }
+    return out;
+}
+
 std::string checkUserShader(const std::string& code)
 {
     std::string error;
@@ -190,6 +215,24 @@ std::vector<FilterPass> filterPasses(const core::Json& filter, double seconds, d
         FilterPass* p = one(kUserShaderKind, {v("amount"), v("glare"), v("shine"), v("angle") / 360.0f, c[0], c[1], c[2], v("tile")});
         p->code = core::kHeightmapShader;
         p->image = text("image");
+    } else if (type == "faceblur" || type == "eyes" || type == "bigeyes" || type == "lips") {
+        FilterPass* p = nullptr;
+        if (type == "faceblur") {
+            p = one(kUserShaderKind, {v("mode"), v("size"), v("padding")});
+            p->code = core::kFaceBlurShader;
+        } else if (type == "eyes") {
+            const std::string image = text("image");
+            p = one(kUserShaderKind, {v("size"), v("wobble"), 0, 0, 0, 0, 0, image.empty() ? 0.0f : 1.0f});
+            p->code = core::kFaceEyesShader;
+            p->image = image;
+        } else if (type == "bigeyes") {
+            p = one(kUserShaderKind, {v("amount")});
+            p->code = core::kBigEyesShader;
+        } else {
+            const auto c = rgb("color");
+            p = one(kUserShaderKind, {v("strength"), v("selective"), v("height"), 0, c[0], c[1], c[2], 1.0f});
+            p->code = core::kLipsShader;
+        }
     } else if (type == "depthblur") {
         FilterPass* p = one(kUserShaderKind, {v("focus"), v("band"), v("radius") * u, v("highlights"), 0, 0, 0, v("invert")});
         p->code = core::kDepthBlurShader;
@@ -653,7 +696,10 @@ void Effects::render(QRhiCommandBuffer* cb, QRhiResourceUpdateBatch* updates, co
         QRhiTexture* img = nullptr;
         if (fp.kind == kUserShaderKind) {
             user = r.userPipeline(target, fp.code);
-            if (user != nullptr) img = r.image(fp.image, b);
+            if (user != nullptr) {
+                img = r.image(fp.image, b);
+                std::memcpy(u.p + 8, parts.faces.data(), sizeof(float) * 16);
+            }
             else u.info[0] = COPY; // code that does not compile leaves the picture as it was
         }
         b->updateDynamicBuffer(ub, 0, sizeof(PassUniforms), &u);
