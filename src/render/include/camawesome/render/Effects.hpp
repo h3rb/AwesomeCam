@@ -42,6 +42,10 @@ inline constexpr int kUserShaderKind = 200;
 // with line numbers counted in `code`. Safe on any thread; needs no GPU.
 std::string checkUserShader(const std::string& code);
 
+// Compiles user shaders (FilterPass::code) on a worker thread, for every graphics API, so the first frame that
+// shows one does not wait for the compiler. Safe on any thread; already compiled ones are skipped.
+void prepareUserShaders(const std::vector<std::string>& codes);
+
 // A filter (core/Filters.hpp) as the passes that draw it, at `seconds` into its clip. `unit` is output pixels
 // per canvas pixel, `aspect` the frame's width over its height.
 std::vector<FilterPass> filterPasses(const core::Json& filter, double seconds, double unit, double aspect);

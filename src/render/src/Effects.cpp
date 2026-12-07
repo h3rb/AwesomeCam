@@ -11,6 +11,7 @@
 #include <QImage>
 #include <QImageReader>
 #include <QRegularExpression>
+#include <QThreadPool>
 #include <rhi/qrhi.h>
 #include <rhi/qshaderbaker.h>
 
@@ -21,6 +22,8 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <mutex>
+#include <set>
 #include <stdexcept>
 #include <tuple>
 
@@ -164,6 +167,44 @@ std::array<float, 64> faceUniforms(std::span<const FaceLayer> layers, QRectF fra
         }
     }
     return out;
+}
+
+namespace {
+// User shaders compiled ahead by prepareUserShaders, for every graphics API.
+std::mutex preparedMutex;
+std::map<std::string, QShader> prepared;
+std::set<std::string> preparing;
+
+QShader preparedShader(const std::string& code)
+{
+    std::lock_guard lock(preparedMutex);
+    const auto it = prepared.find(code);
+    return it != prepared.end() ? it->second : QShader();
+}
+} // namespace
+
+void prepareUserShaders(const std::vector<std::string>& codes)
+{
+    for (const std::string& code : codes) {
+        {
+            std::lock_guard lock(preparedMutex);
+            if (code.empty() || prepared.count(code) != 0 || !preparing.insert(code).second) continue;
+        }
+        QThreadPool::globalInstance()->start([code] {
+            const QShader s = bakeUserShader(code,
+                                             {{QShader::SpirvShader, QShaderVersion(100)},
+                                              {QShader::HlslShader, QShaderVersion(50)},
+                                              {QShader::MslShader, QShaderVersion(12)},
+                                              {QShader::GlslShader, QShaderVersion(330)},
+                                              {QShader::GlslShader, QShaderVersion(150)},
+                                              {QShader::GlslShader, QShaderVersion(300, QShaderVersion::GlslEs)}},
+                                             nullptr);
+            std::lock_guard lock(preparedMutex);
+            preparing.erase(code);
+            if (prepared.size() > 64) prepared.clear();
+            if (s.isValid()) prepared.emplace(code, s);
+        });
+    }
 }
 
 std::string checkUserShader(const std::string& code)
@@ -429,6 +470,8 @@ struct Effects::Resources {
         auto it = userShaders.find(code);
         if (it != userShaders.end()) return it->second;
         if (userShaders.size() > 32) userShaders.clear(), userPipelines.clear();
+        // Compiled ahead on a worker thread, when the preview was given its filters.
+        if (QShader ready = preparedShader(code); ready.isValid()) return userShaders.emplace(code, ready).first->second;
         QList<QShaderBaker::GeneratedShader> targets;
         switch (rhi->backend()) {
         case QRhi::D3D11:
