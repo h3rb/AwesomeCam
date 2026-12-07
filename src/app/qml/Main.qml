@@ -489,6 +489,22 @@ ApplicationWindow {
     readonly property var selectedTitle: selectedAnnotation !== null && (selectedAnnotation.plugin === "title" || selectedAnnotation.plugin === "lower-third")
                                          ? selectedAnnotation : null
     readonly property var selectedCallout: selectedAnnotation !== null && selectedAnnotation.plugin === "callout" ? selectedAnnotation : null
+    // The selected clip when it is a filter clip ({id, track, params: {scope, filters, fade, name}, ...}), else null.
+    readonly property var selectedFilter: {
+        const id = timeline.selectedClip
+        if (id === "") return null
+        for (const f of project.filters)
+            if (f.id === id) return f
+        return null
+    }
+    // The filter clips as the preview shows them while a filter setting is being dragged; null when as saved.
+    property var liveFilters: null
+    // A filter clip at the playhead, 5 s long: a preset by name, or one filter by type.
+    function addFilterClip(args) {
+        const a = Object.assign({ start: preview.position, duration: 5 }, args)
+        const r = project.run("filter.add", a)
+        if (r !== undefined && r !== null) timeline.selectedClip = r.id
+    }
     // The selected clip when it is a zoom ({id, start, duration, scale, x, y, ease}), else null.
     readonly property var selectedZoom: {
         const id = timeline.selectedClip
@@ -1344,6 +1360,67 @@ ApplicationWindow {
                         }
                     }
                     ToolButton {
+                        id: effectsButton
+                        objectName: "effectsButton"
+                        icon.source: Ui.icon("effects")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
+                        text: qsTr("Effects")
+                        enabled: project.tracks.length > 0
+                        onClicked: effectsMenu.popup()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Add a filter clip at the playhead: a ready-made look, or one filter to build on. It changes "
+                                           + "everything on the tracks below it; select it to change what it applies to and its settings")
+                        Menu {
+                            id: effectsMenu
+                            Menu {
+                                id: presetsSub
+                                title: qsTr("Looks (presets)")
+                                Instantiator {
+                                    model: project.filterPresets
+                                    delegate: MenuItem {
+                                        required property var modelData
+                                        text: modelData.name
+                                        ToolTip.visible: hovered
+                                        ToolTip.text: modelData.tip
+                                        ToolTip.delay: 300
+                                        onTriggered: window.addFilterClip({ preset: modelData.name })
+                                    }
+                                    onObjectAdded: (index, object) => presetsSub.insertItem(index, object)
+                                    onObjectRemoved: (index, object) => presetsSub.removeItem(object)
+                                }
+                            }
+                            MenuSeparator {}
+                            Instantiator {
+                                model: {
+                                    const out = []
+                                    for (const t of project.filterTypes) if (out.indexOf(t.group) < 0) out.push(t.group)
+                                    return out
+                                }
+                                delegate: Menu {
+                                    id: groupSub
+                                    required property string modelData
+                                    title: qsTr("%1 filters").arg(modelData)
+                                    Instantiator {
+                                        model: project.filterTypes.filter(t => t.group === groupSub.modelData)
+                                        delegate: MenuItem {
+                                            required property var modelData
+                                            text: modelData.label
+                                            ToolTip.visible: hovered
+                                            ToolTip.text: modelData.tip
+                                            ToolTip.delay: 300
+                                            onTriggered: window.addFilterClip({ filters: [{ type: modelData.type }] })
+                                        }
+                                        onObjectAdded: (index, object) => groupSub.insertItem(index, object)
+                                        onObjectRemoved: (index, object) => groupSub.removeItem(object)
+                                    }
+                                }
+                                onObjectAdded: (index, object) => effectsMenu.insertMenu(index + 2, object)
+                                onObjectRemoved: (index, object) => effectsMenu.removeMenu(object)
+                            }
+                        }
+                    }
+                    ToolButton {
                         icon.source: Ui.icon("zoom")
                         icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
                         display: Ui.display
@@ -1595,7 +1672,7 @@ ApplicationWindow {
                 sounds: project.sounds.filter(c => !c.muted)
                 project: project
                 overlays: project.overlays.filter(c => !c.hidden)
-                filters: project.filters
+                filters: window.liveFilters !== null ? window.liveFilters : project.filters.filter(c => !c.hidden)
                 // A selected zoom is edited on the whole picture, with its frame drawn over it.
                 zooms: window.selectedZoom !== null ? [] : project.zooms.filter(c => !c.hidden)
 
@@ -2187,6 +2264,15 @@ ApplicationWindow {
                 Flow {
                     width: parent.width
                     spacing: 4
+                    FilterInspector {
+                        width: parent.width
+                        visible: window.selectedFilter !== null
+                        clip: window.selectedFilter
+                        project: project
+                        types: project.filterTypes
+                        presets: project.filterPresets
+                        onLive: (filters) => window.liveFilters = filters
+                    }
                     Label {
                         objectName: "inspectorEmpty"
                         visible: timeline.selectedClip === ""

@@ -1488,11 +1488,12 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 });
             });
 
-    bus.add({"filter.types", "List the filters a filter clip can run: each one's type, name, group and params (name, kind, range, default)",
+    bus.add({"filter.types", "List the filters a filter clip can run (each one's type, name, group and params: name, kind, range, "
+                             "default) and the ready-made presets",
              schema(R"({"type":"object","additionalProperties":false})"), false},
             [](const Json&) {
                 CommandResult r;
-                r.value = {{"filters", filterTypesJson()}};
+                r.value = {{"filters", filterTypesJson()}, {"presets", filterPresets()}};
                 return r;
             });
 
@@ -1500,17 +1501,27 @@ void addTimelineCommands(CommandBus& bus, Project& p)
              "Add a filter clip: while it plays, its filters run in order over `scope`: below (everything on the tracks "
              "under its track), above (everything over it), layer (only the nearest video track under it) or frame (the "
              "whole finished frame). Without a track it goes on the top filter track with room, made when needed. Each "
-             "filter is {type, its params..., mix 0..1}; filter.types lists them. fade: seconds to fade in and out",
+             "filter is {type, its params..., mix 0..1}; filter.types lists them. fade: seconds to fade in and out. preset: "
+             "one of filter.types' presets by name (scope, filters and name from it unless given)",
              schema(R"({"type":"object","properties":{"start":{"type":"number","minimum":0},"duration":{"type":"number","minimum":0.05,"default":5},
                         "scope":{"enum":["below","above","layer","frame"]},"filters":{"type":"array","items":{"type":"object"}},
-                        "fade":{"type":"number","minimum":0,"maximum":10},"track":{"type":"string"},"name":{"type":"string","maxLength":80}},
+                        "fade":{"type":"number","minimum":0,"maximum":10},"track":{"type":"string"},"name":{"type":"string","maxLength":80},
+                        "preset":{"type":"string"}},
                         "required":["start"],"additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {
                     Clip c;
                     c.plugin = "filter";
-                    c.params = filterClipParams(a, Json::object());
-                    if (a.contains("name")) c.params["name"] = a["name"];
+                    Json given = a;
+                    if (a.contains("preset")) {
+                        const Json* preset = findFilterPreset(a["preset"].get<std::string>());
+                        if (preset == nullptr) refuse("no filter preset called \"" + a["preset"].get<std::string>() + "\"");
+                        if (!given.contains("scope")) given["scope"] = (*preset)["scope"];
+                        if (!given.contains("filters")) given["filters"] = (*preset)["filters"];
+                        if (!given.contains("name")) given["name"] = (*preset)["name"];
+                    }
+                    c.params = filterClipParams(given, Json::object());
+                    if (given.contains("name")) c.params["name"] = given["name"];
                     c.start = toMicros(a["start"]);
                     c.duration = toMicros(a["duration"]);
                     Track& t = a.contains("track") ? trackById(p, a["track"].get<std::string>()) : filterTrack(p, c.start, c.end());
