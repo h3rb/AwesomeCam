@@ -1349,4 +1349,7 @@ TEST_CASE("a user shader filter keeps its code and picture as text", "[core][fil
     const Json h = normalizeFilter({{"type", "heightmap"}, {"image", "C:/maps/bumps.png"}});
     CHECK(h["image"] == "C:/maps/bumps.png");
     CHECK(h["tile"] == 1.0);
+    const Json d = normalizeFilter({{"type", "depthblur"}, {"image", "C:/maps/depth.png"}, {"invert", 1}});
+    CHECK(d["invert"] == 1.0);
+    CHECK(d["focus"] == 0.8);
 }

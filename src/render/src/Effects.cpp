@@ -190,6 +190,10 @@ std::vector<FilterPass> filterPasses(const core::Json& filter, double seconds, d
         FilterPass* p = one(kUserShaderKind, {v("amount"), v("glare"), v("shine"), v("angle") / 360.0f, c[0], c[1], c[2], v("tile")});
         p->code = core::kHeightmapShader;
         p->image = text("image");
+    } else if (type == "depthblur") {
+        FilterPass* p = one(kUserShaderKind, {v("focus"), v("band"), v("radius") * u, v("highlights"), 0, 0, 0, v("invert")});
+        p->code = core::kDepthBlurShader;
+        p->image = text("image");
     } else if (type == "grayscale") one(GRAY, {v("amount")});
     else if (type == "sepia") one(SEPIA, {v("amount")});
     else if (type == "invert") one(INVERT, {v("threshold")});
