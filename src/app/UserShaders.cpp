@@ -27,7 +27,9 @@ const BuiltIn kBuiltIns[] = {
     {"Ripple from the centre", core::kDefaultUserShader},
     {"Heightmap glare (choose a Picture)", core::kHeightmapShader},
     {"Thermal camera", R"(// name: Thermal camera
-// Brightness as heat: Setting 1 is contrast, Setting 2 mixes the original back in.
+// Brightness as heat.
+// p1: Contrast
+// p2: Original mixed back
 vec3 heat(float t)
 {
     t = clamp(t, 0.0, 1.0);
@@ -43,7 +45,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 }
 )"},
     {"Kaleidoscope", R"(// name: Kaleidoscope
-// Setting 1 is the number of mirrors, Setting 2 how fast it turns.
+// p1: Mirrors
+// p2: Turning (middle is still)
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
 {
     vec2 uv = fragCoord / iResolution.xy - 0.5;
@@ -60,7 +63,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 )"},
     {"Drifting sparkles (particles)", R"(// name: Drifting sparkles (particles)
 // Particles in a shader: each cell of a grid holds one spark, placed and timed from its cell number, so
-// scrubbing and the export agree. Setting 1 is how many, Setting 2 their size, Setting 3 their speed; Colour tints them.
+// scrubbing and the export agree.
+// p1: How many
+// p2: Size
+// p3: Speed
+// color: Spark colour
 float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
 {
@@ -79,7 +86,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 }
 )"},
     {"Scanline glow", R"(// name: Scanline glow
-// Bright lines with a soft bloom: Setting 1 is line darkness, Setting 2 the glow, Colour tints it.
+// Bright lines with a soft bloom.
+// p1: Line darkness
+// p2: Glow
+// color: Glow colour
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
 {
     vec2 uv = fragCoord / iResolution.xy;

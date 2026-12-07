@@ -48,6 +48,11 @@ inline const char* const kDefaultUserShader = R"(// name: Ripple from the centre
 //   iResolution  the frame's size in pixels      iTime  seconds into the clip
 //   iParams      Settings 1 to 4 as x, y, z, w (each 0..1)
 //   iColor       the Colour setting, as rgb
+// A line "// p1: Name" (p1 to p4, color, image) names that setting in the inspector.
+// p1: Wave count
+// p2: Wave height
+// p3: Tint
+// color: Tint colour
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
 {
     vec2 uv = fragCoord / iResolution.xy;
