@@ -535,6 +535,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
 
         // Picture.
         layers.clear();
+        std::vector<FaceLayer> faceLayers;
         for (std::size_t i : videoClips) {
             const auto& c = clips[i];
             auto& s = videoStates[i];
@@ -551,6 +552,10 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             applyTransition(l, *look, stage.size());
             l.frame = frameAt(c, s, t);
             fitToFrame(l);
+            if (effects && !c.faces.is_null() && l.frame != nullptr) {
+                auto found = core::facesAt(c.faces, static_cast<double>(c.sourceNs(t)) / 1e9);
+                if (!found.empty()) faceLayers.push_back({l.rect, std::move(found)});
+            }
             applyCrop(l, c.crop);
             applyShape(l, c.shape);
             applyBorder(l, c.border);
@@ -622,6 +627,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             };
             for (Layer& l : layers) l.rect = map(l.rect);
             canvasRect = map(canvasRect);
+            for (FaceLayer& f : faceLayers) f.rect = map(f.rect);
         }
         if (effects) std::stable_sort(layers.begin(), layers.end(), [](const Layer& a, const Layer& b) { return a.track < b.track; });
         QRhiCommandBuffer* cb = nullptr;
@@ -644,6 +650,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             parts.clear = QColor(0, 0, 0);
             parts.frame = QRectF(0, 0, width, height);
             parts.unit = outerStage.width() / core::kCanvasWidth;
+            parts.faces = faceUniforms(faceLayers, parts.frame);
             const auto steps = filterStepsAt(filterClips, options.trackKinds, t);
             effects->render(cb, updates, parts, steps, drawTarget);
         } else {

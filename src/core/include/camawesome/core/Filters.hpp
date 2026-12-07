@@ -79,6 +79,117 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 }
 )";
 
+// Face effects: built-in shaders that follow the faces found in the video under them (faces.find). The shader
+// wrapper gives every user shader hasFace(i), faceEyes(i) (both eyes, xy and zw) and faceMouth(i) (the mouth's
+// corners), i 0 or 1, in uv like fragCoord / iResolution.xy.
+inline const char* const kFaceBlurShader = R"(void mainImage(out vec4 fragColor, in vec2 fragCoord)
+{
+    vec2 uv = fragCoord / iResolution.xy;
+    vec4 c = texture(iChannel0, uv);
+    float inside = 0.0;
+    for (int i = 0; i < 2; ++i) {
+        if (!hasFace(i)) continue;
+        vec4 e = faceEyes(i) * iResolution.xyxy;
+        vec4 m = faceMouth(i) * iResolution.xyxy;
+        float d = distance(e.xy, e.zw);
+        vec2 centre = mix((e.xy + e.zw) * 0.5, (m.xy + m.zw) * 0.5, 0.35);
+        vec2 r = vec2(1.3, 1.75) * d * (1.0 + iParams.z);
+        inside = max(inside, 1.0 - smoothstep(0.85, 1.0, length((fragCoord - centre) / r)));
+    }
+    if (inside <= 0.0) { fragColor = c; return; }
+    float cell = mix(6.0, 48.0, iParams.y) * iResolution.y / 1080.0;
+    vec4 hidden = vec4(0.0);
+    if (iParams.x < 0.5) {
+        hidden = texture(iChannel0, (floor(fragCoord / cell) + 0.5) * cell / iResolution.xy);
+    } else {
+        for (int y = -3; y <= 3; ++y)
+            for (int x = -3; x <= 3; ++x) hidden += texture(iChannel0, (fragCoord + vec2(float(x), float(y)) * cell * 0.4) / iResolution.xy);
+        hidden /= 49.0;
+    }
+    fragColor = mix(c, hidden, inside);
+}
+)";
+
+inline const char* const kFaceEyesShader = R"(void mainImage(out vec4 fragColor, in vec2 fragCoord)
+{
+    vec2 uv = fragCoord / iResolution.xy;
+    vec4 o = texture(iChannel0, uv);
+    for (int i = 0; i < 2; ++i) {
+        if (!hasFace(i)) continue;
+        vec4 e = faceEyes(i) * iResolution.xyxy;
+        vec2 axis = normalize(e.zw - e.xy);
+        vec2 up = vec2(-axis.y, axis.x);
+        float r = distance(e.xy, e.zw) * mix(0.18, 0.6, iParams.x);
+        for (int k = 0; k < 2; ++k) {
+            vec2 eye = k == 0 ? e.xy : e.zw;
+            vec2 q = fragCoord - eye;
+            q = vec2(dot(q, axis), dot(q, up)) / r;
+            if (iColor.a > 0.5) {
+                // The chosen picture, square on the eye and turned with the face.
+                vec2 t = q * 0.5 + 0.5;
+                if (t.x >= 0.0 && t.x <= 1.0 && t.y >= 0.0 && t.y <= 1.0) {
+                    vec4 s = texture(iChannel1, t);
+                    o.rgb = o.rgb * (1.0 - s.a) + s.rgb;
+                }
+            } else {
+                // Googly eyes: a white disc with a black rim and a pupil that rolls about.
+                float l = length(q);
+                float white = 1.0 - smoothstep(0.95, 1.0, l);
+                float rim = smoothstep(0.86, 0.93, l);
+                float seed = float(i * 2 + k) * 1.7;
+                vec2 look = vec2(sin(iTime * 3.1 + seed), cos(iTime * 2.3 + seed * 1.3)) * 0.45 * iParams.y + vec2(0.0, -0.35) * (1.0 - iParams.y);
+                float pupil = 1.0 - smoothstep(0.38, 0.44, length(q - look));
+                o.rgb = mix(o.rgb, mix(vec3(1.0), vec3(0.02), max(rim, pupil)), white);
+            }
+        }
+    }
+    fragColor = o;
+}
+)";
+
+inline const char* const kBigEyesShader = R"(void mainImage(out vec4 fragColor, in vec2 fragCoord)
+{
+    vec2 p = fragCoord;
+    for (int i = 0; i < 2; ++i) {
+        if (!hasFace(i)) continue;
+        vec4 e = faceEyes(i) * iResolution.xyxy;
+        float radius = distance(e.xy, e.zw) * 0.5;
+        for (int k = 0; k < 2; ++k) {
+            vec2 eye = k == 0 ? e.xy : e.zw;
+            vec2 q = p - eye;
+            float l = length(q) / radius;
+            if (l < 1.0) p = eye + q * mix(1.0, smoothstep(0.0, 1.0, l) * 0.6 + 0.4 * l, iParams.x);
+        }
+    }
+    fragColor = texture(iChannel0, p / iResolution.xy);
+}
+)";
+
+inline const char* const kLipsShader = R"(void mainImage(out vec4 fragColor, in vec2 fragCoord)
+{
+    vec2 uv = fragCoord / iResolution.xy;
+    vec4 c = texture(iChannel0, uv);
+    vec3 o = c.rgb;
+    for (int i = 0; i < 2; ++i) {
+        if (!hasFace(i)) continue;
+        vec4 m = faceMouth(i) * iResolution.xyxy;
+        vec2 axis = normalize(m.zw - m.xy);
+        vec2 up = vec2(-axis.y, axis.x);
+        float w = distance(m.xy, m.zw) * 0.5;
+        vec2 q = fragCoord - (m.xy + m.zw) * 0.5;
+        vec2 r = vec2(dot(q, axis) / (w * 1.12), dot(q, up) / (w * mix(0.35, 0.8, iParams.z)));
+        float inside = 1.0 - smoothstep(0.65, 1.0, length(r));
+        // Lips are redder than the skin round them: with Only the lips up, the rest keeps its colour.
+        float red = clamp((c.r - max(c.g, c.b)) * 5.0, 0.0, 1.0);
+        float k = inside * mix(1.0, red, iParams.y) * iParams.x;
+        float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+        vec3 tinted = iColor.rgb * l * 1.7;
+        o = mix(o, clamp(tinted, 0.0, 1.0), k);
+    }
+    fragColor = vec4(o, c.a);
+}
+)";
+
 // The "depthblur" filter: a depth map chooses how blurred each point is (iParams: focus, in-focus band, radius in
 // output pixels, highlight boost; iColor.a 1 when white is far).
 inline const char* const kDepthBlurShader = R"(float depthAt(vec2 p)
@@ -336,6 +447,23 @@ inline const std::vector<FilterType>& filterTypes()
           P{"radius", "Blur", 0, 64, 16, "The most blur, in canvas pixels."},
           P{"highlights", "Bokeh highlights", 0, 1, 0.4, "How strongly bright points bloom into discs."},
           P{"invert", "Depth map", 0, 1, 0, "Which way the depth map runs.", "Light is near|Light is far"}}},
+        // Face: these follow the faces that Find faces found in the video under them.
+        {"faceblur", "Face blur", "Face", "Hides faces: pixelates or blurs each face found (use Find faces first).",
+         {P{"mode", "Kind", 0, 1, 0, "Big pixels, or a blur.", "Pixelate|Blur"},
+          P{"size", "Strength", 0, 1, 0.4, "How big the pixels are, or how strong the blur."},
+          P{"padding", "Margin", 0, 1, 0.2, "How far past the face it reaches."}}},
+        {"eyes", "Eye replacement", "Face", "Puts a picture on each eye, turned with the face; without a picture, googly eyes "
+                                             "(use Find faces first).",
+         {P{"image", "Eye picture", 0, 0, 0, "A picture (PNG with see-through parts works best) drawn on each eye.", nullptr, false, "#ffffff", true, ""},
+          P{"size", "Size", 0, 1, 0.5, "How big, against the distance between the eyes."},
+          P{"wobble", "Wobble", 0, 1, 0.5, "How much googly pupils roll about."}}},
+        {"bigeyes", "Big eyes", "Face", "Swells the eyes, cartoon style (use Find faces first).",
+         {P{"amount", "Amount", 0, 1, 0.6, "How much bigger."}}},
+        {"lips", "Lip colour", "Face", "Recolours the lips, like lipstick (use Find faces first).",
+         {P{"color", "Colour", 0, 0, 0, "The lips' new colour.", nullptr, true, "#c2185b"},
+          P{"strength", "Strength", 0, 1, 0.6, "How strongly."},
+          P{"selective", "Only the lips", 0, 1, 0.7, "How much it keeps to red parts, leaving skin and teeth alone."},
+          P{"height", "Mouth height", 0, 1, 0.4, "How open the mouth area is."}}},
     };
     return types;
 }

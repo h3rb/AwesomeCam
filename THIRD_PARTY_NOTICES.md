@@ -8,6 +8,8 @@ Components shipped with CamAwesome binaries. Update this file in the same change
 | FFmpeg (libavcodec, libavformat, libavutil, libswscale, libswresample) | 9.1 (BtbN `win64-lgpl-shared` build) | LGPL-3.0-or-later ([text](licenses/LGPL-3.0.txt)) | Shared libraries next to the executable | Dynamic linking; license text in the About screen; source for the exact version; users may replace the DLLs. Never a GPL or `--enable-nonfree` build without a decision note |
 | QuickJS-ng | 0.18.0 | MIT ([text](licenses/MIT-quickjs-ng.txt)) | Compiled into the plugins library | Keep the copyright and permission notice |
 | whisper.cpp and ggml | 1.9.6 | MIT ([text](licenses/MIT-whisper.cpp.txt)) | Compiled in (speech to text) | Keep the copyright and permission notice |
+| ONNX Runtime (CPU) | 1.32.0 | MIT ([text](licenses/MIT-onnxruntime.txt)); its own third-party notices ship beside it as `onnxruntime-ThirdPartyNotices.txt` | Shared library next to the executable (face finding), in builds with `CAMAWESOME_WITH_ONNX` | Keep the copyright and permission notice, and its third-party notices |
+| YuNet face detection model (OpenCV Zoo, `face_detection_yunet_2023mar.onnx`) | 2023mar | MIT ([text](licenses/MIT-yunet.txt)) | Model file in `models/` next to the executable, in builds with `CAMAWESOME_WITH_ONNX` | Keep the copyright and permission notice |
 | nlohmann/json | 3.12.0 | MIT ([text](licenses/MIT-nlohmann-json.txt)) | Header-only, compiled in | Keep the copyright and permission notice |
 
 The LGPL-3.0 text builds on the GNU GPL version 3, which is CamAwesome's own [LICENSE](LICENSE).
@@ -22,6 +24,8 @@ Not shipped: speech models (downloaded by the user from inside the app, on reque
 - QuickJS-ng: https://github.com/quickjs-ng/quickjs/releases/tag/v0.18.0
 - whisper.cpp: https://github.com/ggml-org/whisper.cpp/releases/tag/v1.9.6
 - nlohmann/json: https://github.com/nlohmann/json/releases/tag/v3.12.0
+- ONNX Runtime: https://github.com/microsoft/onnxruntime/releases/tag/v1.32.0
+- YuNet: https://huggingface.co/opencv/face_detection_yunet (from https://github.com/opencv/opencv_zoo)
 
 ## Replacing the libraries
 
