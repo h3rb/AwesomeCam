@@ -191,3 +191,17 @@ TEST_CASE("a following crop holds still near the middle, then glides after the c
     g.update(0.02, 0.5, 5'000'000'000LL);
     CHECK(g.x == 0.15);
 }
+
+TEST_CASE("a cursor's colours and pictures come from its clip's params", "[core][cursor]")
+{
+    const auto s = CursorStyle::fromParams({{"cursorColor", "#ff0000"}, {"clickColor", "#00FF80"}, {"cursorImage", "C:/a.png"}});
+    CHECK(s.cursorRgb[0] == Catch::Approx(1.0));
+    CHECK(s.cursorRgb[1] == Catch::Approx(0.0));
+    CHECK(s.clickRgb[1] == Catch::Approx(1.0));
+    CHECK(s.clickRgb[2] == Catch::Approx(128.0 / 255.0));
+    CHECK(s.cursorImage == "C:/a.png");
+    CHECK(s.clickImage.empty());
+    std::array<float, 3> keep{0.5f, 0.5f, 0.5f};
+    CHECK_FALSE(CursorStyle::parseHex("red", keep));
+    CHECK(keep[0] == 0.5f);
+}

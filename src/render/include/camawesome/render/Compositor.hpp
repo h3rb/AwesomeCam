@@ -43,6 +43,11 @@ struct Layer {
     // The project track it comes from (its index): filters (Effects.hpp) pick layers by it. Blur regions
     // take the track of their annotation.
     int track = 0;
+    // Stretched across and down about its centre by fitToFrame, after the picture is fitted to its place.
+    std::array<double, 2> stretch{1, 1};
+    // Each corner pulled off its place (top-left, top-right, bottom-right, bottom-left; x then y) as fractions
+    // of rect's size before the rotation: drawn as that four-sided shape, in perspective. All 0: the rect.
+    std::array<float, 8> warp{};
 };
 
 // Draws decoded frames as layers with the GPU: uploads each new frame's planes once, converts YUV to RGB

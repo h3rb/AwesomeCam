@@ -90,6 +90,10 @@ public:
     // dirty flags and the UI. kind: "execute", "undo" or "redo".
     using Observer = std::function<void(const std::string& kind, const std::string& name, const Json& params)>;
     void setObserver(Observer observer);
+    // Called once per undo step: when one is recorded (a command, or a group when it ends), undone or redone,
+    // with its label. kind: "do", "undo" or "redo". For the project's history log.
+    using StepObserver = std::function<void(const std::string& kind, const std::string& label)>;
+    void setStepObserver(StepObserver observer);
 
 private:
     struct Impl;

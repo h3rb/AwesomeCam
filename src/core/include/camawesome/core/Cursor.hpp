@@ -5,6 +5,8 @@
 #include "camawesome/core/AutoZoom.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <cmath>
 #include <sstream>
 #include <stdexcept>
@@ -43,10 +45,39 @@ struct CursorStyle {
     bool highlight = false;
     bool clickSound = false;
     bool spotlight = false;
+    // The arrow's colour, and the click rings' and highlight's (red, green, blue, 0 to 1).
+    std::array<float, 3> cursorRgb{1.0f, 1.0f, 1.0f};
+    std::array<float, 3> clickRgb{1.0f, 0.78f, 0.2f};
+    // A picture (PNG, or an animated GIF) drawn in place of the arrow, its top-left on the pointer, or in place
+    // of each click ring, centred on the click. Empty: the arrow, the rings.
+    std::string cursorImage;
+    std::string clickImage;
+    // "#rrggbb" to 0..1 channels; anything else leaves `out` as it is.
+    static bool parseHex(const std::string& hex, std::array<float, 3>& out)
+    {
+        if (hex.size() != 7 || hex[0] != '#') return false;
+        std::array<float, 3> v{};
+        for (int i = 0; i < 3; ++i) {
+            int n = 0;
+            for (int j = 1 + 2 * i; j < 3 + 2 * i; ++j) {
+                const char ch = static_cast<char>(std::tolower(static_cast<unsigned char>(hex[static_cast<std::size_t>(j)])));
+                const int d = ch >= '0' && ch <= '9' ? ch - '0' : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10 : -1;
+                if (d < 0) return false;
+                n = n * 16 + d;
+            }
+            v[static_cast<std::size_t>(i)] = static_cast<float>(n) / 255.0f;
+        }
+        out = v;
+        return true;
+    }
     static CursorStyle fromParams(const Json& p)
     {
         CursorStyle s;
         if (!p.is_object()) return s;
+        if (p.contains("cursorColor") && p["cursorColor"].is_string()) parseHex(p["cursorColor"].get<std::string>(), s.cursorRgb);
+        if (p.contains("clickColor") && p["clickColor"].is_string()) parseHex(p["clickColor"].get<std::string>(), s.clickRgb);
+        s.cursorImage = p.value("cursorImage", std::string());
+        s.clickImage = p.value("clickImage", std::string());
         s.show = p.value("cursor", true);
         s.scale = std::clamp(p.value("cursorScale", 1.0), 0.25, 8.0);
         s.smooth = std::clamp(p.value("cursorSmooth", 0.0), 0.0, 1.0);

@@ -17,6 +17,7 @@
 #include "camawesome/plugins/Plugin.hpp"
 #include "camawesome/render/Compositor.hpp"
 #include "camawesome/render/ShapeRenderer.hpp"
+#include "camawesome/render/Sprites.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -51,7 +52,12 @@ std::vector<core::Keyframe> keyframesFrom(const QVariant& v)
         f.at = static_cast<core::Micros>(std::llround(m.value(QStringLiteral("at")).toDouble() * 1e6));
         f.motion = {m.value(QStringLiteral("x"), 0.0).toDouble(), m.value(QStringLiteral("y"), 0.0).toDouble(),
                     m.value(QStringLiteral("scale"), 1.0).toDouble(), m.value(QStringLiteral("opacity"), 1.0).toDouble(),
-                    m.value(QStringLiteral("rotation"), 0.0).toDouble()};
+                    m.value(QStringLiteral("rotation"), 0.0).toDouble(), m.value(QStringLiteral("sx"), 1.0).toDouble(),
+                    m.value(QStringLiteral("sy"), 1.0).toDouble()};
+        const QVariantList corners = m.value(QStringLiteral("corners")).toList();
+        if (corners.size() == 8)
+            for (int i = 0; i < 8; ++i)
+                f.motion.corners[static_cast<std::size_t>(i)] = std::clamp(corners[i].toDouble(), -core::kMaxCornerPull, core::kMaxCornerPull);
         f.ease = core::easeFrom(m.value(QStringLiteral("ease")).toString().toStdString());
         out.push_back(f);
     }
@@ -148,6 +154,11 @@ public:
             beforeSeek_ = lastShown_;
         }
         bool allResponded = !item->tracks_.empty();
+        // Where each picture is, for the editor's handles (picturesChanged): in picture pixels (1920 across the
+        // canvas the pictures are placed on), with what turns those into item coordinates.
+        QVariantList pictures;
+        const double pictureUnit = canvas.width() / core::kCanvasWidth;
+        const auto toPicture = [&](QPointF o) { return QPointF((o.x() - origin.x()) / pictureUnit, (o.y() - origin.y()) / pictureUnit); };
         for (std::size_t i = 0; i < item->tracks_.size(); ++i) {
             // A clip off the playhead draws nothing; its source waits on its first (or last) frame.
             if (!item->showing(i, t)) continue;
@@ -176,6 +187,30 @@ public:
                 if (l.frame != nullptr && l.frame != lastShown_[i]) ++log.distinctFrames[i];
             }
             lastShown_[i] = l.frame;
+            if (l.frame != nullptr) {
+                render::Layer still = render::placeTrack(static_cast<std::size_t>(place.track), canvas, origin);
+                const QPointF c0 = toPicture(still.rect.center());
+                still.frame = l.frame;
+                render::fitToFrame(still);
+                render::applyCrop(still, place.crop);
+                render::applyShape(still, place.shape);
+                const QPointF c1 = toPicture(still.rect.center());
+                const QPointF cd = toPicture(l.rect.center());
+                QVariantList warp;
+                for (float v : l.warp) warp.push_back(v);
+                pictures.push_back(QVariantMap{
+                    {QStringLiteral("clip"), place.clipId},
+                    {QStringLiteral("track"), place.trackIndex},
+                    {QStringLiteral("cx"), cd.x()}, {QStringLiteral("cy"), cd.y()},
+                    {QStringLiteral("w"), l.rect.width() / pictureUnit}, {QStringLiteral("h"), l.rect.height() / pictureUnit},
+                    {QStringLiteral("rotation"), l.rotationDeg},
+                    {QStringLiteral("warp"), warp},
+                    {QStringLiteral("c0x"), c0.x()}, {QStringLiteral("c0y"), c0.y()},
+                    {QStringLiteral("c1x"), c1.x()}, {QStringLiteral("c1y"), c1.y()},
+                    {QStringLiteral("w1"), still.rect.width() / pictureUnit}, {QStringLiteral("h1"), still.rect.height() / pictureUnit},
+                    {QStringLiteral("crop"), QVariantList{place.crop.left, place.crop.top, place.crop.right, place.crop.bottom}},
+                });
+            }
             layers_.push_back(std::move(l));
         }
         if (!item->playing_ && log.seekFirstId != item->seekId_ && allResponded) {
@@ -207,7 +242,7 @@ public:
             render::addBlurLayers(layers_, blurs, QRectF(origin, canvas));
         }
         runPlugins(item, t, log);
-        addCursors(item, t);
+        addCursors(item, t, origin, canvas.width() / core::kCanvasWidth);
         canvas_ = QRectF(origin, canvas);
         wholeCanvas_ = canvas_;
         captionShapes_.clear();
@@ -221,6 +256,19 @@ public:
         zoom.top = origin.y();
         zoom.unit = canvas.width() / core::kCanvasWidth;
         zoom.view = core::zoomViewAt(item->zoomRegions_, t);
+        {
+            // Picture pixels to item coordinates: placed on the canvas, then any zoom, then device pixels.
+            const double dpr = item->width() > 0 ? px.width() / item->width() : 1.0;
+            const auto mx = [&](double x) { return zoom.view.whole() ? x : zoom.mapX(x); };
+            const auto my = [&](double y) { return zoom.view.whole() ? y : zoom.mapY(y); };
+            const double bx = mx(origin.x()), by = my(origin.y());
+            const QVariantList map{(mx(origin.x() + pictureUnit) - bx) / dpr, bx / dpr, (my(origin.y() + pictureUnit) - by) / dpr, by / dpr};
+            if (map != item->picturesMap_ || pictures != item->pictures_) {
+                item->picturesMap_ = map;
+                item->pictures_ = pictures;
+                QMetaObject::invokeMethod(item, &PreviewItem::picturesChanged, Qt::QueuedConnection);
+            }
+        }
         if (!zoom.view.whole()) {
             const auto map = [&zoom](const QRectF& r) {
                 return QRectF(QPointF(zoom.mapX(r.left()), zoom.mapY(r.top())), QPointF(zoom.mapX(r.right()), zoom.mapY(r.bottom())));
@@ -363,18 +411,25 @@ private:
     }
 
     // Recorded cursors, under the callouts.
-    void addCursors(PreviewItem* item, std::int64_t t)
+    void addCursors(PreviewItem* item, std::int64_t t, QPointF origin, double unit)
     {
         cursorShapes_.clear();
+        std::vector<plugins::CursorSprite> sprites;
         for (const auto& c : item->cursorClips_) {
             if (!c.style.show || t < c.startNs || t >= c.startNs + c.durationNs) continue;
             const core::Micros rt = (c.inNs + static_cast<std::int64_t>(static_cast<double>(t - c.startNs) * c.speed)) / 1000;
             render::Layer placed = render::placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), QSizeF(core::kCanvasWidth, core::kCanvasHeight));
             if (!c.keyframes.empty()) render::applyMotion(placed, core::motionAt(c.keyframes, rt), 1.0);
-            const QRectF r = placed.rect;
-            plugins::appendCursorShapes(cursorShapes_, core::cursorAt(*c.path, rt, c.style.smooth), core::clickRingsAt(*c.path, rt), c.style,
+            const QRectF r = render::pictureRect(placed, c.path->aspect);
+            const core::CursorState cursor = core::cursorAt(*c.path, rt, c.style.smooth);
+            const auto rings = core::clickRingsAt(*c.path, rt);
+            plugins::appendCursorShapes(cursorShapes_, cursor, rings, c.style,
                                         static_cast<float>(r.x()), static_cast<float>(r.y()), static_cast<float>(r.width()),
-                                        static_cast<float>(r.height()), c.path->aspect);
+                                        static_cast<float>(r.height()), 0.0);
+            sprites.clear();
+            plugins::appendCursorSprites(sprites, cursor, rings, c.style, static_cast<double>(t - c.startNs) / 1e9, static_cast<float>(r.x()),
+                                         static_cast<float>(r.y()), static_cast<float>(r.width()), static_cast<float>(r.height()), 0.0);
+            render::addSpriteLayers(layers_, sprites, sprites_, origin, unit, c.track);
         }
         if (!cursorShapes_.empty()) shapeList_.insert(shapeList_.begin(), cursorShapes_.begin(), cursorShapes_.end());
     }
@@ -403,6 +458,7 @@ private:
     QRect clip_;
     std::unique_ptr<render::Compositor> compositor_;
     std::unique_ptr<render::Effects> effects_;
+    render::SpriteFrames sprites_; // cursor and click pictures
     bool useEffects_ = false;
     std::vector<render::FilterStep> steps_;
     int shapesTrack_ = 0;
@@ -518,6 +574,10 @@ void PreviewItem::setCursors(const QVariantList& cursors)
         c.style.rings = m.value(QStringLiteral("clickRings"), true).toBool();
         c.style.highlight = m.value(QStringLiteral("highlight"), false).toBool();
         c.style.spotlight = m.value(QStringLiteral("spotlight"), false).toBool();
+        core::CursorStyle::parseHex(m.value(QStringLiteral("cursorColor")).toString().toStdString(), c.style.cursorRgb);
+        core::CursorStyle::parseHex(m.value(QStringLiteral("clickColor")).toString().toStdString(), c.style.clickRgb);
+        c.style.cursorImage = m.value(QStringLiteral("cursorImage")).toString().toStdString();
+        c.style.clickImage = m.value(QStringLiteral("clickImage")).toString().toStdString();
         // A muted track's clicks are silent too.
         c.style.clickSound = m.value(QStringLiteral("clickSound"), false).toBool() && !m.value(QStringLiteral("muted"), false).toBool();
         c.keyframes = keyframesFrom(m.value(QStringLiteral("keyframes")));
@@ -630,6 +690,7 @@ void PreviewItem::openSources(bool reuse)
         Wanted w;
         w.path = c.value(QStringLiteral("path")).toString();
         w.place.key = c.value(QStringLiteral("id")).toString() + QLatin1Char('|') + w.path;
+        w.place.clipId = c.value(QStringLiteral("id")).toString();
         w.place.track = std::clamp(c.value(QStringLiteral("track")).toInt(), 0, 3);
         w.place.trackIndex = c.value(QStringLiteral("track")).toInt();
         w.place.startNs = toNsSeconds(c.value(QStringLiteral("start")));
