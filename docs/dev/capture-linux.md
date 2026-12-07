@@ -12,7 +12,7 @@ cursor metadata ───────────────┘ ─▶ <file>.i
 PipeWire audio nodes (mics, sink monitors) ─▶ one track each, same file
 ```
 
-- **Session.** `--session portal` (default) asks `org.freedesktop.portal.ScreenCast`, the only route a Flatpak can take and the one every Wayland desktop with a portal backend offers (GNOME, KDE, wlroots). The desktop shows its own picker. We ask for `persist_mode=2` and save the restore token in `~/.local/state/camawesome/`, so later runs skip the picker where the backend allows. `--session mutter` calls `org.gnome.Mutter.ScreenCast` directly: the same PipeWire stream with no dialog, for benches and headless GNOME only.
+- **Session.** `--session portal` (default) asks `org.freedesktop.portal.ScreenCast`, the only route a Flatpak can take and the one every Wayland desktop with a portal backend offers (GNOME, KDE, wlroots). The desktop shows its own picker. We ask for `persist_mode=2` and save the restore token in `~/.local/state/awesomecam/`, so later runs skip the picker where the backend allows. `--session mutter` calls `org.gnome.Mutter.ScreenCast` directly: the same PipeWire stream with no dialog, for benches and headless GNOME only.
 - **Frames.** A `pw_stream` per capture. We offer BGRx/BGRA/RGBx/RGBA at any size, `framerate 0/1` (frames come when the screen changes) and `maxFramerate` = `--fps`, so the rate stays adjustable up to 120 and beyond. With `--dmabuf` we also offer DMA-BUF (linear or implicit modifier) ahead of shared memory. Each callback takes the newest buffer and gives older ones straight back.
 - **Timestamps.** The buffer's `spa_meta_header.pts`, which GNOME stamps with `CLOCK_MONOTONIC`, the same clock as audio and input. If a producer uses another clock (more than 1 s from now), arrival time is used instead.
 - **Crop.** `spa_meta_videocrop` from the compositor, then `--region` (desktop coordinates), applied by the encoder.
@@ -43,9 +43,9 @@ PipeWire already runs every device against one graph clock and resamples followe
 
 ```bash
 bash scripts/setup-linux-capture.sh        # once: PipeWire, portals, gnome-shell, sway, VA-API tools, ffmpeg
-cmake --preset linux-gcc-release -DCAMAWESOME_WITH_FFMPEG=ON && cmake --build --preset linux-gcc-release
+cmake --preset linux-gcc-release -DAWESOMECAM_WITH_FFMPEG=ON && cmake --build --preset linux-gcc-release
 scripts/linux-test-desktop.sh gnome --size 1920x1080 --refresh 120 -- \
-    build/linux-gcc-release/src/cli/camawesome-cli capture --session mutter --fps 120 --seconds 30 --gate --out /tmp/a.mkv
+    build/linux-gcc-release/src/cli/awesomecam-cli capture --session mutter --fps 120 --seconds 30 --gate --out /tmp/a.mkv
 ```
 
 `linux-test-desktop.sh` starts a private D-Bus session, PipeWire and WirePlumber (unless already running), and a headless compositor that renders into memory:

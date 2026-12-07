@@ -32,3 +32,6 @@ Numbered, never renumbered. Superseded decisions stay, marked as such.
 | [[decisions/0026 On-device transcription\|0026]] | On-device transcription | Accepted |
 | [[decisions/0027 Transitions\|0027]] | Transitions | Accepted |
 | [[decisions/0028 Export framing and the look\|0028]] | Export framing and the look | Accepted |
+| [[decisions/0029 Plugin API 1\|0029]] | Plugin API 1 | Accepted |
+| [[decisions/0030 Keyframes\|0030]] | Keyframes | Accepted |
+| [[decisions/0031 The name AwesomeCam\|0031]] | The name AwesomeCam | Accepted |

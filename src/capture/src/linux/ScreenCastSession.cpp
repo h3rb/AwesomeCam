@@ -19,7 +19,7 @@
 #include <random>
 #include <stdexcept>
 
-namespace camawesome::capture::linux_detail {
+namespace awesomecam::capture::linux_detail {
 
 namespace {
 
@@ -52,7 +52,7 @@ constexpr auto kPickerTimeout = std::chrono::minutes(2); // the user may take a 
 std::string randomToken()
 {
     static std::mt19937 rng{std::random_device{}()};
-    return "camawesome" + std::to_string(rng() % 1000000000u);
+    return "awesomecam" + std::to_string(rng() % 1000000000u);
 }
 
 std::filesystem::path tokenFile(guint32 types)
@@ -61,7 +61,7 @@ std::filesystem::path tokenFile(guint32 types)
     const char* home = std::getenv("HOME");
     std::filesystem::path dir = state && *state ? std::filesystem::path(state)
                                                 : std::filesystem::path(home ? home : "/tmp") / ".local/state";
-    return dir / "camawesome" / ("screencast-restore-" + std::to_string(types));
+    return dir / "awesomecam" / ("screencast-restore-" + std::to_string(types));
 }
 
 std::string readToken(guint32 types)
@@ -410,4 +410,4 @@ std::unique_ptr<ScreenCastSession> openScreenCast(const CaptureOptions& options,
     throw std::runtime_error("unknown capture session '" + options.session + "' (portal or mutter)");
 }
 
-} // namespace camawesome::capture::linux_detail
+} // namespace awesomecam::capture::linux_detail

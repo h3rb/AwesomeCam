@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // File decoding for the timeline preview: FFmpeg demux and decode, hardware where the platform offers
 // it (D3D11VA on Windows, VA-API on Linux), frames handed over in system memory as NV12 or YUV 4:2:0.
-#include "camawesome/media/VideoDecoder.hpp"
+#include "awesomecam/media/VideoDecoder.hpp"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -18,7 +18,7 @@ extern "C" {
 #include <algorithm>
 #include <vector>
 
-namespace camawesome::media {
+namespace awesomecam::media {
 
 namespace {
 
@@ -422,4 +422,4 @@ std::unique_ptr<VideoDecoder> VideoDecoder::open(const std::string& path, const 
     return std::make_unique<FfmpegVideoDecoder>(path, options);
 }
 
-} // namespace camawesome::media
+} // namespace awesomecam::media

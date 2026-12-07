@@ -1,20 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Speech to text with whisper.cpp, on the CPU.
-#include "camawesome/transcribe/Transcriber.hpp"
+#include "awesomecam/transcribe/Transcriber.hpp"
 
 #include <stdexcept>
 
-#ifdef CAMAWESOME_HAVE_WHISPER
+#ifdef AWESOMECAM_HAVE_WHISPER
 #include <whisper.h>
 
 #include <algorithm>
 #include <thread>
 #endif
 
-namespace camawesome::transcribe {
+namespace awesomecam::transcribe {
 
-#ifdef CAMAWESOME_HAVE_WHISPER
+#ifdef AWESOMECAM_HAVE_WHISPER
 
 bool available()
 {
@@ -122,4 +122,4 @@ std::vector<Segment> transcribe(const std::vector<float>&, const Options&, const
 
 #endif
 
-} // namespace camawesome::transcribe
+} // namespace awesomecam::transcribe

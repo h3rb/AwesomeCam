@@ -31,4 +31,4 @@ The editor (M4 in the [dev plan](https://claude.ai/artifact/3Fio2kpAxDZQFUnU7vDb
 
 ## Timeline model (added)
 
-`core::Project` (media, tracks, clips) with the first commands: `media.add`, `track.add`, `clip.add`/`move`/`trim`/`split`/`delete` and `project.get`. Params are in seconds and the model is in microseconds. Ids are deterministic, so redo reproduces them. Undo restores a snapshot of the project (simple and always correct; per-command inverses can come later if large projects need them). The save format is `camawesome-project/0` JSON. Core probes no media, so the caller supplies durations.
+`core::Project` (media, tracks, clips) with the first commands: `media.add`, `track.add`, `clip.add`/`move`/`trim`/`split`/`delete` and `project.get`. Params are in seconds and the model is in microseconds. Ids are deterministic, so redo reproduces them. Undo restores a snapshot of the project (simple and always correct; per-command inverses can come later if large projects need them). The save format is `awesomecam-project/0` JSON. Core probes no media, so the caller supplies durations.

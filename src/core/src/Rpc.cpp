@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "camawesome/core/Rpc.hpp"
+#include "awesomecam/core/Rpc.hpp"
 
 #include <exception>
 
-namespace camawesome::core::rpc {
+namespace awesomecam::core::rpc {
 
 namespace {
 
@@ -93,4 +93,4 @@ std::optional<std::string> handleLine(CommandBus& bus, const std::string& line)
     return response->dump(-1, ' ', false, Json::error_handler_t::replace);
 }
 
-} // namespace camawesome::core::rpc
+} // namespace awesomecam::core::rpc

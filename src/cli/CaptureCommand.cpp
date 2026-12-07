@@ -1,18 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-// `camawesome-cli capture`: records the screen and measures the pipeline (spikes 2 and 3's pass/fail bench).
-// `camawesome-cli pattern`: a window that changes every vsync, so the bench can tell drops from idle.
+// `awesomecam-cli capture`: records the screen and measures the pipeline (spikes 2 and 3's pass/fail bench).
+// `awesomecam-cli pattern`: a window that changes every vsync, so the bench can tell drops from idle.
 // Windows and Linux share the bench; the platform pieces (CPU and GPU meters, the test pattern, synthetic
 // frames) sit in the #ifdef blocks below.
 #include "CaptureCommand.hpp"
 
-#include "camawesome/capture/Audio.hpp"
-#include "camawesome/capture/Camera.hpp"
-#include "camawesome/capture/Capture.hpp"
-#include "camawesome/capture/FrameStats.hpp"
-#include "camawesome/media/Recording.hpp"
-#include "camawesome/media/VideoEncoder.hpp"
-#include "camawesome/recorder/Session.hpp"
+#include "awesomecam/capture/Audio.hpp"
+#include "awesomecam/capture/Camera.hpp"
+#include "awesomecam/capture/Capture.hpp"
+#include "awesomecam/capture/FrameStats.hpp"
+#include "awesomecam/media/Recording.hpp"
+#include "awesomecam/media/VideoEncoder.hpp"
+#include "awesomecam/recorder/Session.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -50,11 +50,11 @@
 extern char** environ;
 #endif
 
-namespace camawesome::cli {
+namespace awesomecam::cli {
 
-namespace cap = camawesome::capture;
-namespace med = camawesome::media;
-namespace rec = camawesome::recorder;
+namespace cap = awesomecam::capture;
+namespace med = awesomecam::media;
+namespace rec = awesomecam::recorder;
 
 namespace {
 
@@ -176,7 +176,7 @@ std::optional<Args> parse(const std::vector<std::string>& argv)
 void printUsage()
 {
     std::cout <<
-        "Usage: camawesome-cli capture [options]\n"
+        "Usage: awesomecam-cli capture [options]\n"
         "  --list                 list displays, windows and audio devices\n"
         "  --display N            capture display N (default 0)\n"
         "  --window HWND          capture a window instead\n"
@@ -316,7 +316,7 @@ private:
     int samples_ = 0;
 };
 
-// Runs `camawesome-cli pattern` as a child so its rendering cost stays out of our CPU numbers.
+// Runs `awesomecam-cli pattern` as a child so its rendering cost stays out of our CPU numbers.
 class PatternProcess {
 public:
     PatternProcess(int display, double seconds)
@@ -440,7 +440,7 @@ public:
         const std::string source = "testsrc2=size=" + std::to_string(w) + "x" + std::to_string(h) +
                                    ":rate=" + std::to_string(static_cast<int>(fps + 0.5));
         std::vector<std::string> args = {"ffplay", "-hide_banner", "-loglevel", "error", "-an", "-noborder",
-                                         "-window_title", "CamAwesome test pattern", "-left",
+                                         "-window_title", "AwesomeCam test pattern", "-left",
                                          std::to_string(display.bounds.x + w / 2), "-top",
                                          std::to_string(display.bounds.y + h / 2), "-t",
                                          std::to_string(static_cast<int>(seconds) + 5), "-f", "lavfi", "-i", source};
@@ -989,10 +989,10 @@ int runPattern(const std::vector<std::string>& argv)
         return DefWindowProcW(h, m, w, l);
     };
     wc.hInstance = GetModuleHandleW(nullptr);
-    wc.lpszClassName = L"CamAwesomePattern";
+    wc.lpszClassName = L"AwesomeCamPattern";
     RegisterClassW(&wc);
     const int w = b.width / 2, h = b.height / 2;
-    const HWND hwnd = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, L"CamAwesome test pattern", WS_POPUP | WS_VISIBLE,
+    const HWND hwnd = CreateWindowExW(WS_EX_TOPMOST, wc.lpszClassName, L"AwesomeCam test pattern", WS_POPUP | WS_VISIBLE,
                                       b.x + b.width / 4, b.y + b.height / 4, w, h, nullptr, nullptr, wc.hInstance, nullptr);
 
     winrt::com_ptr<ID3D11Device> device;
@@ -1086,4 +1086,4 @@ int runPatternCommand(int argc, char** argv)
 #endif
 }
 
-} // namespace camawesome::cli
+} // namespace awesomecam::cli

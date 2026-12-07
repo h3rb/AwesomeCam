@@ -13,7 +13,7 @@ The editor needs to turn a timeline into a video file. The plan calls for a head
 - **One D3D11 device for compositing and encoding.** It is created by the exporter with video support and imported into QRhi, so the rendered texture goes straight to the recorder's hardware encoder (the video processor converts it to NV12). Frames never come back to the CPU.
 - **Reuse the recorder's `Recording`** (encoder, AAC track, muxer) with a new `offline` option: submissions wait for room instead of dropping, and the audio writer stops filling silence by the wall clock.
 - **Sound**: every audio stream of every clip is decoded, resampled to 48 kHz stereo and summed into one track, sample-exact against the frame clock.
-- **Runs in-process on a worker thread** (`ExportController`), and on the main thread for `camawesome --export`. A separate render-worker process can come later; the exporter has no UI dependencies, so it moves as is.
+- **Runs in-process on a worker thread** (`ExportController`), and on the main thread for `awesomecam --export`. A separate render-worker process can come later; the exporter has no UI dependencies, so it moves as is.
 - Windows first. Linux will need the compositor on Vulkan or OpenGL with a read-back (or DMA-BUF export) into the VA-API encoder.
 
 ## Alternatives

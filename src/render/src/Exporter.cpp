@@ -1,29 +1,29 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Export: the preview's compositor on a headless GPU device, straight into the hardware encoder.
-#include "camawesome/render/Exporter.hpp"
+#include "awesomecam/render/Exporter.hpp"
 
-#include "camawesome/media/AudioMixer.hpp"
-#include "camawesome/media/AudioReader.hpp"
-#include "camawesome/media/FrameSource.hpp"
-#include "camawesome/media/GifWriter.hpp"
-#include "camawesome/media/Loudness.hpp"
-#include "camawesome/media/Recording.hpp"
-#include "camawesome/media/VideoDecoder.hpp"
-#include "camawesome/render/Accumulator.hpp"
-#include "camawesome/render/Compositor.hpp"
-#include "camawesome/render/Effects.hpp"
-#include "camawesome/render/Sprites.hpp"
-#include "camawesome/render/Layout.hpp"
-#include "camawesome/render/Stage.hpp"
-#include "camawesome/render/Blur.hpp"
-#include "camawesome/render/ShapeRenderer.hpp"
+#include "awesomecam/media/AudioMixer.hpp"
+#include "awesomecam/media/AudioReader.hpp"
+#include "awesomecam/media/FrameSource.hpp"
+#include "awesomecam/media/GifWriter.hpp"
+#include "awesomecam/media/Loudness.hpp"
+#include "awesomecam/media/Recording.hpp"
+#include "awesomecam/media/VideoDecoder.hpp"
+#include "awesomecam/render/Accumulator.hpp"
+#include "awesomecam/render/Compositor.hpp"
+#include "awesomecam/render/Effects.hpp"
+#include "awesomecam/render/Sprites.hpp"
+#include "awesomecam/render/Layout.hpp"
+#include "awesomecam/render/Stage.hpp"
+#include "awesomecam/render/Blur.hpp"
+#include "awesomecam/render/ShapeRenderer.hpp"
 
-#include "camawesome/core/CursorFollow.hpp"
-#include "camawesome/plugins/CursorShapes.hpp"
-#include "camawesome/plugins/CaptionShapes.hpp"
-#include "camawesome/plugins/LookShapes.hpp"
-#include "camawesome/plugins/Plugin.hpp"
+#include "awesomecam/core/CursorFollow.hpp"
+#include "awesomecam/plugins/CursorShapes.hpp"
+#include "awesomecam/plugins/CaptionShapes.hpp"
+#include "awesomecam/plugins/LookShapes.hpp"
+#include "awesomecam/plugins/Plugin.hpp"
 
 #include <QImage>
 #include <QString>
@@ -45,7 +45,7 @@
 #include <winrt/base.h>
 #endif
 
-namespace camawesome::render {
+namespace awesomecam::render {
 
 #ifdef _WIN32
 namespace {
@@ -768,4 +768,4 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
 #endif
 }
 
-} // namespace camawesome::render
+} // namespace awesomecam::render

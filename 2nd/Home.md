@@ -1,4 +1,4 @@
-# CamAwesome
+# AwesomeCam
 
 A better alternative to TechSmith Camtasia: screen recording and video editing.
 

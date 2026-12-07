@@ -1,6 +1,6 @@
-# Contributing to CamAwesome
+# Contributing to AwesomeCam
 
-CamAwesome is GPL-3.0-or-later software owned by Entergalactic LC and built by the CamAwesome Team.
+AwesomeCam is GPL-3.0-or-later software owned by Entergalactic LC and built by the AwesomeCam Team.
 
 ## Before your first pull request
 
@@ -24,4 +24,4 @@ CamAwesome is GPL-3.0-or-later software owned by Entergalactic LC and built by t
 
 ## Reporting bugs
 
-Open a GitHub issue with the version (`camawesome-cli --version`), OS, GPU, and steps to reproduce.
+Open a GitHub issue with the version (`awesomecam-cli --version`), OS, GPU, and steps to reproduce.

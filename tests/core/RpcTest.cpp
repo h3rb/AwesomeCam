@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "camawesome/core/Rpc.hpp"
-#include "camawesome/core/Timeline.hpp"
+#include "awesomecam/core/Rpc.hpp"
+#include "awesomecam/core/Timeline.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <string>
 
-using namespace camawesome::core;
+using namespace awesomecam::core;
 
 namespace {
 

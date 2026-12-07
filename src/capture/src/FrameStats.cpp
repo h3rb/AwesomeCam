@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "camawesome/capture/FrameStats.hpp"
+#include "awesomecam/capture/FrameStats.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace camawesome::capture {
+namespace awesomecam::capture {
 
 namespace {
 // Timestamps jitter around vsync. A frame up to this fraction of a target period early still meets its
@@ -86,4 +86,4 @@ FrameStats::Summary FrameStats::summary() const
     return s;
 }
 
-} // namespace camawesome::capture
+} // namespace awesomecam::capture

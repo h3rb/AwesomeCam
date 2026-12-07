@@ -11,8 +11,8 @@
 .NOTES
   Needs QT_ROOT_DIR and NSIS 3 (makensis; CPack finds the default install folder). Downloads FFmpeg if missing.
   Output: build\windows-msvc-release\dist\, plus build\portable-latest\ (the ZIP) and build\portable-test-latest\
-  (the ZIP unzipped, CamAwesome.exe at its top). The test copy's data\ folder (portable settings) is kept across
-  rebuilds. Close CamAwesome if it runs from the test copy, or the script stops.
+  (the ZIP unzipped, AwesomeCam.exe at its top). The test copy's data\ folder (portable settings) is kept across
+  rebuilds. Close AwesomeCam if it runs from the test copy, or the script stops.
 #>
 param(
     [ValidateSet("dev", "github", "winget", "steam", "msstore", "epic", "gog", "itch")]
@@ -30,8 +30,8 @@ $dist = Join-Path $bin "dist"
 & (Join-Path $PSScriptRoot "fetch-ffmpeg.ps1")
 
 & (Join-Path $PSScriptRoot "build.ps1") -Preset $preset `
-    -ConfigureArgs @("-DCAMAWESOME_CHANNEL=$Channel", "-DCAMAWESOME_VERSION_SUFFIX=$VersionSuffix", "-DCAMAWESOME_WARNINGS_AS_ERRORS=ON",
-                     "-DCAMAWESOME_WITH_FFMPEG=ON")
+    -ConfigureArgs @("-DAWESOMECAM_CHANNEL=$Channel", "-DAWESOMECAM_VERSION_SUFFIX=$VersionSuffix", "-DAWESOMECAM_WARNINGS_AS_ERRORS=ON",
+                     "-DAWESOMECAM_WITH_FFMPEG=ON")
 
 $generators = "ZIP"
 if ((Get-Command makensis.exe -ErrorAction SilentlyContinue) -or (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
@@ -58,25 +58,25 @@ Get-ChildItem $dist -File | Where-Object Extension -in ".zip", ".exe" | ForEach-
 Write-Host "Packages in $dist"
 
 if (-not $NoTestCopy) {
-    $zip = Get-ChildItem $dist -Filter "CamAwesome-*-windows-x64-portable.zip" | Select-Object -First 1
+    $zip = Get-ChildItem $dist -Filter "AwesomeCam-*-windows-x64-portable.zip" | Select-Object -First 1
     if (-not $zip) { throw "No portable ZIP in $dist" }
 
     $latest = Join-Path $root "build\portable-latest"
     New-Item -ItemType Directory -Force $latest | Out-Null
-    Get-ChildItem $latest -Filter "CamAwesome-*-portable.zip" | Remove-Item -Force
+    Get-ChildItem $latest -Filter "AwesomeCam-*-portable.zip" | Remove-Item -Force
     Copy-Item $zip.FullName $latest
 
     # Unzipped copy for review. Its data\ folder holds the reviewer's portable settings, so it survives rebuilds.
     $test = Join-Path $root "build\portable-test-latest"
     New-Item -ItemType Directory -Force $test | Out-Null
     $testFull = (Resolve-Path $test).Path.TrimEnd('\') + '\'
-    $running = Get-Process camawesome -ErrorAction SilentlyContinue |
+    $running = Get-Process awesomecam -ErrorAction SilentlyContinue |
         Where-Object { $_.Path -and $_.Path.StartsWith($testFull, [StringComparison]::OrdinalIgnoreCase) }
     if ($running) {
-        throw "CamAwesome is running from $test. Close it, then run this script again (or pass -NoTestCopy)."
+        throw "AwesomeCam is running from $test. Close it, then run this script again (or pass -NoTestCopy)."
     }
     Get-ChildItem $test -Force | Where-Object Name -ne "data" | Remove-Item -Recurse -Force
-    $tmp = Join-Path ([IO.Path]::GetTempPath()) ("camawesome-portable-" + [Guid]::NewGuid().ToString("N"))
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ("awesomecam-portable-" + [Guid]::NewGuid().ToString("N"))
     try {
         Expand-Archive $zip.FullName $tmp
         $top = Get-ChildItem $tmp -Directory | Select-Object -First 1

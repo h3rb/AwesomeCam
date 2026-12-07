@@ -10,7 +10,7 @@ The project needs a named owner for copyright notices, installers, store account
 ## Decision
 
 - Copyright holder: **Entergalactic LC, a Wyoming limited liability company**.
-- Team credit: **CamAwesome Team**. A credit, not a legal entity; never used alone in a copyright line.
+- Team credit: **AwesomeCam Team**. A credit, not a legal entity; never used alone in a copyright line.
 - Notice form: `Copyright (C) 2026 Entergalactic LC`. Source files carry `SPDX-FileCopyrightText: 2026 Entergalactic LC`.
 - Store, signing and package-manager accounts are opened in the company's name.
 

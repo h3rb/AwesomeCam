@@ -1,19 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "camawesome/vision/Depth.hpp"
+#include "awesomecam/vision/Depth.hpp"
 
 #include "Frames.hpp"
-#include "camawesome/media/VideoDecoder.hpp"
+#include "awesomecam/media/VideoDecoder.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
-#ifdef CAMAWESOME_HAVE_ONNX
+#ifdef AWESOMECAM_HAVE_ONNX
 #include <onnxruntime_cxx_api.h>
 #endif
 
-namespace camawesome::vision {
+namespace awesomecam::vision {
 
 const DepthModelInfo& depthModel()
 {
@@ -69,10 +69,10 @@ void decodeFrameBgr(const std::string& path, double seconds, std::vector<std::ui
     FrameReader().read(path, seconds, bgr, width, height);
 }
 
-#ifdef CAMAWESOME_HAVE_ONNX
+#ifdef AWESOMECAM_HAVE_ONNX
 
 struct DepthEstimator::Model {
-    Ort::Env env{ORT_LOGGING_LEVEL_ERROR, "camawesome-depth"};
+    Ort::Env env{ORT_LOGGING_LEVEL_ERROR, "awesomecam-depth"};
     Ort::Session session{nullptr};
     std::string inName, outName;
 };
@@ -201,7 +201,7 @@ struct DepthEstimator::Model {};
 
 DepthEstimator::DepthEstimator(const std::string&, int, bool)
 {
-    throw std::runtime_error("this build of CamAwesome cannot estimate depth (built without ONNX Runtime)");
+    throw std::runtime_error("this build of AwesomeCam cannot estimate depth (built without ONNX Runtime)");
 }
 
 DepthEstimator::~DepthEstimator() = default;
@@ -218,4 +218,4 @@ DepthMap estimateDepth(const std::string& modelPath, const std::uint8_t* bgr, in
 
 #endif
 
-} // namespace camawesome::vision
+} // namespace awesomecam::vision

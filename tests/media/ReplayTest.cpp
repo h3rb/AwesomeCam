@@ -3,9 +3,9 @@
 // Replay recordings: the encoders run as usual, but the last seconds stay in memory and saveReplay() writes
 // them to a file of their own, starting on a keyframe and timed from zero. Needs a GPU with a hardware
 // H.264 encoder; skips where there is none (CI VMs).
-#include "camawesome/media/AudioReader.hpp"
-#include "camawesome/media/Recording.hpp"
-#include "camawesome/media/VideoDecoder.hpp"
+#include "awesomecam/media/AudioReader.hpp"
+#include "awesomecam/media/Recording.hpp"
+#include "awesomecam/media/VideoDecoder.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -24,7 +24,7 @@
 #include <thread>
 #include <vector>
 
-using namespace camawesome;
+using namespace awesomecam;
 namespace fs = std::filesystem;
 
 namespace {
@@ -93,8 +93,8 @@ TEST_CASE("a replay recording keeps the last seconds and saves them on demand", 
     std::vector<winrt::com_ptr<ID3D11Texture2D>> sources;
     for (int s = 0; s < kSeconds; ++s) sources.push_back(makeGreyTexture(device.get(), kWidth, kHeight, level(s)));
 
-    const fs::path buffer = fs::temp_directory_path() / "camawesome-replay-test-buffer.mkv";
-    const fs::path saved = fs::temp_directory_path() / "camawesome-replay-test.mkv";
+    const fs::path buffer = fs::temp_directory_path() / "awesomecam-replay-test-buffer.mkv";
+    const fs::path saved = fs::temp_directory_path() / "awesomecam-replay-test.mkv";
     fs::remove(buffer);
     fs::remove(saved);
 
@@ -189,7 +189,7 @@ TEST_CASE("a replay recording keeps the last seconds and saves them on demand", 
 
 TEST_CASE("an ordinary recording has no replay to save", "[media]")
 {
-    const fs::path path = fs::temp_directory_path() / "camawesome-replay-test-plain.mkv";
+    const fs::path path = fs::temp_directory_path() / "awesomecam-replay-test-plain.mkv";
     auto recording = media::createRecording(path.string());
     if (recording == nullptr) SKIP("no FFmpeg");
     CHECK_THROWS_AS(recording->saveReplay(path.string() + ".replay.mkv"), std::logic_error);

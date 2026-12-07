@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "camawesome/core/Captions.hpp"
-#include "camawesome/transcribe/Transcriber.hpp"
+#include "awesomecam/core/Captions.hpp"
+#include "awesomecam/transcribe/Transcriber.hpp"
 
 #include <QObject>
 #include <QString>
@@ -13,7 +13,7 @@
 #include <thread>
 #include <vector>
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 // One transcription at a time, on a worker thread: reads a clip's sound at 16 kHz, runs whisper.cpp on it
 // and hands back captions in timeline time, on the GUI thread.
@@ -40,8 +40,8 @@ public:
                const transcribe::Options& options, Done done);
     void cancel() { cancel_ = true; }
 
-    // The speech model to use: `requested` if given, else $CAMAWESOME_WHISPER_MODEL, else the first
-    // ggml-*.bin in the app's models/ folder or the user's data folder (…/CamAwesome/models). Empty if none.
+    // The speech model to use: `requested` if given, else $AWESOMECAM_WHISPER_MODEL, else the first
+    // ggml-*.bin in the app's models/ folder or the user's data folder (…/AwesomeCam/models). Empty if none.
     static QString findModel(const QString& requested);
     // Where findModel looks, for messages.
     static QStringList modelFolders();
@@ -58,4 +58,4 @@ private:
     int progress_ = 0;
 };
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

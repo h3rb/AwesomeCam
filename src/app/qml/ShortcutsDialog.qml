@@ -19,7 +19,7 @@ Dialog {
 
     readonly property var groups: [
         { name: qsTr("Anywhere"), keys: [
-            [qsTr("Ctrl+Shift+R"), qsTr("Start or stop recording (works even when CamAwesome is in the background)")],
+            [qsTr("Ctrl+Shift+R"), qsTr("Start or stop recording (works even when AwesomeCam is in the background)")],
             [qsTr("Ctrl+Z"), qsTr("Undo")],
             [qsTr("Ctrl+Y or Ctrl+Shift+Z"), qsTr("Redo")],
             [qsTr("Ctrl+N"), qsTr("New project")],

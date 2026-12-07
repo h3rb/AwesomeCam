@@ -1,4 +1,4 @@
-# Building CamAwesome
+# Building AwesomeCam
 
 ## Toolchains
 
@@ -48,7 +48,7 @@ Then from Windows:
 scripts\build-wsl.ps1 -Preset linux-gcc-debug
 ```
 
-The script syncs the tree to `~/src/CamAwesome` inside the distro and builds there, because building on `/mnt/e` is several times slower.
+The script syncs the tree to `~/src/AwesomeCam` inside the distro and builds there, because building on `/mnt/e` is several times slower.
 
 WSL2 proves the Linux build compiles, links and passes unit tests. Capture runs there too, inside a headless GNOME started by `scripts/linux-test-desktop.sh`, but with a software-rendered compositor and no VA-API, so its numbers say little about real hardware: [capture-linux.md](capture-linux.md).
 
@@ -63,7 +63,7 @@ scripts\fetch-ffmpeg.ps1
 ```
 
 ```powershell
-scripts\build.ps1 -Preset windows-msvc-release -ConfigureArgs "-DCAMAWESOME_WITH_FFMPEG=ON"
+scripts\build.ps1 -Preset windows-msvc-release -ConfigureArgs "-DAWESOMECAM_WITH_FFMPEG=ON"
 ```
 
 ### Linux
@@ -71,29 +71,29 @@ scripts\build.ps1 -Preset windows-msvc-release -ConfigureArgs "-DCAMAWESOME_WITH
 The distribution's FFmpeg (`libavcodec-dev` and friends, found with pkg-config) and `libva-dev`, both installed by `setup-linux.sh`. FFmpeg 6.1 (Ubuntu 24.04) and newer work.
 
 ```bash
-cmake --preset linux-gcc-release -DCAMAWESOME_WITH_FFMPEG=ON
+cmake --preset linux-gcc-release -DAWESOMECAM_WITH_FFMPEG=ON
 ```
 
 Testing capture also needs PipeWire, a portal and a compositor, which WSL2 lacks: `scripts/setup-linux-capture.sh` installs them, and `scripts/linux-test-desktop.sh` runs the bench inside a headless GNOME or sway. See [capture-linux.md](capture-linux.md).
 
-On Windows the build copies FFmpeg's DLLs next to `camawesome.exe` and `camawesome-cli.exe`. It also runs `windeployqt` after each app build, so Qt's DLLs, plugins and QML imports sit next to `camawesome.exe`. The app then starts from the build folder by double-click, without Qt on `PATH`. Turn that off with `-DCAMAWESOME_DEPLOY_QT_IN_BUILD=OFF`. Without FFmpeg, `camawesome-cli capture` still measures capture but cannot write a file. Capture pipeline and the bench: [capture.md](capture.md).
+On Windows the build copies FFmpeg's DLLs next to `awesomecam.exe` and `awesomecam-cli.exe`. It also runs `windeployqt` after each app build, so Qt's DLLs, plugins and QML imports sit next to `awesomecam.exe`. The app then starts from the build folder by double-click, without Qt on `PATH`. Turn that off with `-DAWESOMECAM_DEPLOY_QT_IN_BUILD=OFF`. Without FFmpeg, `awesomecam-cli capture` still measures capture but cannot write a file. Capture pipeline and the bench: [capture.md](capture.md).
 
 ## Options
 
 | Option | Default | Effect |
 |---|---|---|
-| `CAMAWESOME_CHANNEL` | `dev` | `github`, `winget`, `steam`, `msstore`, `epic`, `gog`, `itch`. Store channels compile the self-updater out |
-| `CAMAWESOME_VERSION_SUFFIX` | empty | Pre-release suffix, e.g. `-beta.1` |
-| `CAMAWESOME_BUILD_APP` | `ON` | Off builds without Qt |
-| `CAMAWESOME_BUILD_TESTS` | `ON` | |
-| `CAMAWESOME_WITH_FFMPEG` | `OFF` | Links FFmpeg (LGPL shared build) for hardware encoding. Windows: `third_party/ffmpeg` or `FFMPEG_ROOT` (below) |
-| `CAMAWESOME_WITH_WHISPER` | `OFF` | Builds whisper.cpp v1.9.6 (MIT, fetched by CMake) for on-device speech to text: the Transcribe button and `captions.transcribe`. CPU only, AVX2. Needs a model at run time (below) |
-| `CAMAWESOME_WITH_ONNX` | `OFF` | Fetches Microsoft's prebuilt ONNX Runtime 1.32.0 (MIT, CPU) and the YuNet face model (MIT, 230 KB), both pinned by SHA-256, for the face effects (`faces.find`). The runtime and `models/face_detection_yunet_2023mar.onnx` are copied next to the app and installed with it |
-| `CAMAWESOME_WARNINGS_AS_ERRORS` | `OFF` | On in CI and release builds |
+| `AWESOMECAM_CHANNEL` | `dev` | `github`, `winget`, `steam`, `msstore`, `epic`, `gog`, `itch`. Store channels compile the self-updater out |
+| `AWESOMECAM_VERSION_SUFFIX` | empty | Pre-release suffix, e.g. `-beta.1` |
+| `AWESOMECAM_BUILD_APP` | `ON` | Off builds without Qt |
+| `AWESOMECAM_BUILD_TESTS` | `ON` | |
+| `AWESOMECAM_WITH_FFMPEG` | `OFF` | Links FFmpeg (LGPL shared build) for hardware encoding. Windows: `third_party/ffmpeg` or `FFMPEG_ROOT` (below) |
+| `AWESOMECAM_WITH_WHISPER` | `OFF` | Builds whisper.cpp v1.9.6 (MIT, fetched by CMake) for on-device speech to text: the Transcribe button and `captions.transcribe`. CPU only, AVX2. Needs a model at run time (below) |
+| `AWESOMECAM_WITH_ONNX` | `OFF` | Fetches Microsoft's prebuilt ONNX Runtime 1.32.0 (MIT, CPU) and the YuNet face model (MIT, 230 KB), both pinned by SHA-256, for the face effects (`faces.find`). The runtime and `models/face_detection_yunet_2023mar.onnx` are copied next to the app and installed with it |
+| `AWESOMECAM_WARNINGS_AS_ERRORS` | `OFF` | On in CI and release builds |
 
 ## Speech models
 
-Transcription (`CAMAWESOME_WITH_WHISPER=ON`) needs a whisper.cpp model file, which is not in the repository or the installer. In the app, selecting a clip with sound shows **Get speech model (142 MB)** until one is installed: it downloads `ggml-base.en.bin` into the user's models folder (`speech.download` for other models). Or download one yourself, such as `ggml-base.en.bin` (148 MB, English) or `ggml-base.bin` (multilingual), from huggingface.co/ggerganov/whisper.cpp, and put it in `models/` next to the executable or in the user's data folder (`%APPDATA%\CamAwesome\models` on Windows). `CAMAWESOME_WHISPER_MODEL` names a file anywhere. For development, `third_party/whisper-models/` is ignored by git.
+Transcription (`AWESOMECAM_WITH_WHISPER=ON`) needs a whisper.cpp model file, which is not in the repository or the installer. In the app, selecting a clip with sound shows **Get speech model (142 MB)** until one is installed: it downloads `ggml-base.en.bin` into the user's models folder (`speech.download` for other models). Or download one yourself, such as `ggml-base.en.bin` (148 MB, English) or `ggml-base.bin` (multilingual), from huggingface.co/ggerganov/whisper.cpp, and put it in `models/` next to the executable or in the user's data folder (`%APPDATA%\AwesomeCam\models` on Windows). `AWESOMECAM_WHISPER_MODEL` names a file anywhere. For development, `third_party/whisper-models/` is ignored by git.
 
 ## Packaging
 
@@ -105,8 +105,8 @@ Fetches FFmpeg if needed, builds with it, and produces the setup `.exe`, portabl
 
 ## Crash reports
 
-On Windows the app installs a crash handler at start-up (`src/app/CrashReports.cpp`). An unhandled exception, an uncaught C++ exception or `abort()` writes a minidump (threads, stacks and the memory they point at, not the whole heap) to `%APPDATA%\Entergalactic LC\CamAwesome\crashes`, or `data\crashes` in a portable copy. The newest 10 are kept. Nothing is uploaded: the next start shows a banner with **Show report** and **Dismiss**, and the user decides whether to attach the file to a bug report.
+On Windows the app installs a crash handler at start-up (`src/app/CrashReports.cpp`). An unhandled exception, an uncaught C++ exception or `abort()` writes a minidump (threads, stacks and the memory they point at, not the whole heap) to `%APPDATA%\AwesomeCam\crashes`, or `data\crashes` in a portable copy. The newest 10 are kept. Nothing is uploaded: the next start shows a banner with **Show report** and **Dismiss**, and the user decides whether to attach the file to a bug report.
 
-To try it: `camawesome.exe --crash-test` crashes at once; the next start shows the banner. Open a `.dmp` in Visual Studio or WinDbg with the matching build's PDBs.
+To try it: `awesomecam.exe --crash-test` crashes at once; the next start shows the banner. Open a `.dmp` in Visual Studio or WinDbg with the matching build's PDBs.
 
 Why not Crashpad: it needs a server to send reports to and a separate handler process, and Release 1 has neither. The minidumps are the same format Crashpad sends, so moving to it later changes where reports go, not what they hold.

@@ -9,7 +9,7 @@ The [dev plan](https://claude.ai/artifact/3Fio2kpAxDZQFUnU7vDbNg) picks whisper.
 
 ## Decision
 
-- **whisper.cpp v1.9.6 (MIT)**, fetched by CMake behind `CAMAWESOME_WITH_WHISPER` (off by default, so CI and other builds stay fast). A small `transcribe` library wraps it; without whisper it builds a stub that says so, and the app hides the Transcribe button.
+- **whisper.cpp v1.9.6 (MIT)**, fetched by CMake behind `AWESOMECAM_WITH_WHISPER` (off by default, so CI and other builds stay fast). A small `transcribe` library wraps it; without whisper it builds a stub that says so, and the app hides the Transcribe button.
 - **CPU only, portable**: `GGML_NATIVE` off with AVX2, FMA and F16C, so a build runs on any x86-64 from 2013 on. On the development PC the base English model transcribes 22 s of speech in about a second; GPU backends can come later.
 - **Models are not shipped; the app downloads one on request.** Get speech model fetches whisper's base English model (142 MB) from the whisper.cpp model repository on Hugging Face into the user's data folder, as a `.part` file renamed once complete and checked for the ggml header. `speech.models` and `speech.download` offer tiny to small, English or multilingual. A model put by hand in `models/` next to the app or in the data folder works too; the app picks the smallest it finds.
 - **Background job, one at a time**: `captions.transcribe` reads the clip's sound at 16 kHz mono through the export's audio reader, runs whisper on a worker thread with progress and cancel, and on the GUI thread adds the result through `captions.import`, so it is one undo step and never overwrites a caption that is already there.

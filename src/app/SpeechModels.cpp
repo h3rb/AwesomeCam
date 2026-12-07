@@ -10,7 +10,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 SpeechModels::SpeechModels(QObject* parent) : QObject(parent), net_(new QNetworkAccessManager(this)) {}
 
@@ -90,7 +90,7 @@ bool SpeechModels::download(const QString& name, const QString& folder, QString*
     cancelled_ = false;
     QNetworkRequest request{QUrl(urlFor(name))};
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("CamAwesome"));
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AwesomeCam"));
     reply_ = net_->get(request);
     connect(reply_, &QNetworkReply::readyRead, this, [this] {
         if (reply_ != nullptr && file_) file_->write(reply_->readAll());
@@ -145,4 +145,4 @@ void SpeechModels::done()
     emit finished(good);
 }
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

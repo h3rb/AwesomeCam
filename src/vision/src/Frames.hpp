@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "camawesome/media/VideoDecoder.hpp"
+#include "awesomecam/media/VideoDecoder.hpp"
 
 #include <algorithm>
 #include <cstdint>
 #include <vector>
 
-namespace camawesome::vision {
+namespace awesomecam::vision {
 
 // A decoded frame (software layouts: NV12 or YUV 4:2:0) as packed BGR, 3 bytes a pixel.
 inline void frameToBgr(const media::DecodedFrame& f, std::vector<std::uint8_t>& bgr, int& w, int& h)
@@ -42,4 +42,4 @@ inline void frameToBgr(const media::DecodedFrame& f, std::vector<std::uint8_t>& 
     }
 }
 
-} // namespace camawesome::vision
+} // namespace awesomecam::vision

@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "camawesome/core/CommandBus.hpp"
-#include "camawesome/core/Journal.hpp"
-#include "camawesome/core/Timeline.hpp"
+#include "awesomecam/core/CommandBus.hpp"
+#include "awesomecam/core/Journal.hpp"
+#include "awesomecam/core/Timeline.hpp"
 
 #include "SpeechModels.hpp"
 #include "Transcription.hpp"
@@ -29,7 +29,7 @@ class QSaveFile;
 
 class QLockFile;
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 // The open project, for QML: owns the timeline model and the command bus that changes it. Every edit the
 // UI makes goes through run() (or a helper built on it), so it is undoable and an agent could make it too.
@@ -209,7 +209,7 @@ public:
     // Splits whichever clips run under `seconds`: one undo step.
     Q_INVOKABLE bool splitAt(double seconds);
     Q_INVOKABLE void newProject();
-    // camawesome-project/0 JSON. Paths stay as they were added (absolute).
+    // awesomecam-project/0 JSON. Paths stay as they were added (absolute).
     Q_INVOKABLE bool save(const QString& path);
     Q_INVOKABLE bool saveUrl(const QUrl& url) { return save(url.toLocalFile()); }
     Q_INVOKABLE bool load(const QString& path);
@@ -318,4 +318,4 @@ private:
     int waveformVersion_ = 0;
 };
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

@@ -1,22 +1,23 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "camawesome/core/Timeline.hpp"
-#include "camawesome/core/Look.hpp"
+#include "awesomecam/core/Timeline.hpp"
+#include "awesomecam/core/Formats.hpp"
+#include "awesomecam/core/Look.hpp"
 
-#include "camawesome/core/Captions.hpp"
-#include "camawesome/core/Crop.hpp"
-#include "camawesome/core/Cursor.hpp"
-#include "camawesome/core/Faces.hpp"
-#include "camawesome/core/Filters.hpp"
-#include "camawesome/core/Keyframes.hpp"
-#include "camawesome/core/Zoom.hpp"
+#include "awesomecam/core/Captions.hpp"
+#include "awesomecam/core/Crop.hpp"
+#include "awesomecam/core/Cursor.hpp"
+#include "awesomecam/core/Faces.hpp"
+#include "awesomecam/core/Filters.hpp"
+#include "awesomecam/core/Keyframes.hpp"
+#include "awesomecam/core/Zoom.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <stdexcept>
 
-namespace camawesome::core {
+namespace awesomecam::core {
 
 namespace {
 
@@ -343,7 +344,7 @@ Json markerJson(const Marker& k)
 
 Json Project::toJson() const
 {
-    Json j = {{"format", "camawesome-project/0"}, {"nextId", nextId}, {"media", Json::array()}, {"tracks", Json::array()}};
+    Json j = {{"format", "awesomecam-project/0"}, {"nextId", nextId}, {"media", Json::array()}, {"tracks", Json::array()}};
     for (const auto& m : media) {
         j["media"].push_back({{"id", m.id}, {"path", m.path}, {"duration", toSeconds(m.duration)}, {"video", m.video}, {"audio", m.audio}});
     }
@@ -370,7 +371,8 @@ Json Project::toJson() const
 Project Project::fromJson(const Json& j)
 {
     try {
-        if (j.at("format") != "camawesome-project/0") throw std::invalid_argument("not a camawesome-project/0 document");
+        if (!j.at("format").is_string() || !isProjectFormat(j.at("format").get<std::string>()))
+            throw std::invalid_argument("not an awesomecam-project/0 document");
         Project p;
         p.nextId = j.at("nextId").get<int>();
         if (j.contains("look") && j["look"].is_object()) p.look = j["look"];
@@ -1874,4 +1876,4 @@ void addTimelineCommands(CommandBus& bus, Project& p)
             });
 }
 
-} // namespace camawesome::core
+} // namespace awesomecam::core

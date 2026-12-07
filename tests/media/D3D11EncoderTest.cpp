@@ -4,10 +4,10 @@
 // Regression: the NV12 output views were cached by array slice alone, but each FFmpeg surface is its own
 // texture at slice 0, so only the first surface was ever written and every other frame played as solid
 // green (all-zero NV12). Needs a GPU with a hardware H.264 encoder; skips where there is none (CI VMs).
-#include "camawesome/media/Recording.hpp"
-#include "camawesome/media/Repair.hpp"
-#include "camawesome/media/VideoDecoder.hpp"
-#include "camawesome/media/VideoEncoder.hpp"
+#include "awesomecam/media/Recording.hpp"
+#include "awesomecam/media/Repair.hpp"
+#include "awesomecam/media/VideoDecoder.hpp"
+#include "awesomecam/media/VideoEncoder.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -22,7 +22,7 @@
 #include <string>
 #include <vector>
 
-using namespace camawesome;
+using namespace awesomecam;
 namespace fs = std::filesystem;
 
 namespace {
@@ -88,7 +88,7 @@ TEST_CASE("D3D11 encoder writes every frame, not just the first surface", "[medi
     std::vector<winrt::com_ptr<ID3D11Texture2D>> sources;
     for (int i = 0; i < 3; ++i) sources.push_back(makeGreyTexture(device.get(), kWidth, kHeight, 0.5f));
 
-    const fs::path path = fs::temp_directory_path() / "camawesome-d3d11-encoder-test.mkv";
+    const fs::path path = fs::temp_directory_path() / "awesomecam-d3d11-encoder-test.mkv";
     fs::remove(path);
 
     auto encoder = media::createHardwareEncoder();
@@ -142,8 +142,8 @@ TEST_CASE("a recording's webcam track is found, in step, and copied into a file 
 {
     auto device = makeDevice();
     if (!device) SKIP("no hardware D3D11 device");
-    const fs::path path = fs::temp_directory_path() / "camawesome-webcam-test.mkv";
-    const fs::path webcam = fs::temp_directory_path() / "camawesome-webcam-test webcam.mkv";
+    const fs::path path = fs::temp_directory_path() / "awesomecam-webcam-test.mkv";
+    const fs::path webcam = fs::temp_directory_path() / "awesomecam-webcam-test webcam.mkv";
     fs::remove(path);
     fs::remove(webcam);
 
@@ -213,9 +213,9 @@ TEST_CASE("a recording's webcam track is found, in step, and copied into a file 
         CHECK(frames > 30);
         CHECK(media::extraVideoTracks(webcam.string()).empty());
     }
-    // For a look in the app: CAMAWESOME_KEEP_WEBCAM_TEST=folder keeps the recording there.
+    // For a look in the app: AWESOMECAM_KEEP_WEBCAM_TEST=folder keeps the recording there.
     char keep[MAX_PATH]{};
-    if (GetEnvironmentVariableA("CAMAWESOME_KEEP_WEBCAM_TEST", keep, MAX_PATH) > 0)
+    if (GetEnvironmentVariableA("AWESOMECAM_KEEP_WEBCAM_TEST", keep, MAX_PATH) > 0)
         fs::copy_file(path, fs::path(keep) / "screen-and-webcam.mkv", fs::copy_options::overwrite_existing);
     fs::remove(path);
     fs::remove(webcam);

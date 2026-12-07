@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "camawesome/media/Repair.hpp"
+#include "awesomecam/media/Repair.hpp"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -12,7 +12,7 @@ extern "C" {
 #include <memory>
 #include <stdexcept>
 
-namespace camawesome::media {
+namespace awesomecam::media {
 
 namespace {
 
@@ -177,4 +177,4 @@ void extractTrack(const std::string& input, int stream, const std::string& outpu
     check(av_write_trailer(out.get()), "finish " + output);
 }
 
-} // namespace camawesome::media
+} // namespace awesomecam::media

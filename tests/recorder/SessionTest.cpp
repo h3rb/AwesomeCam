@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
 // recorder::Session without hardware: an injected screen source (SessionOptions::screenSource) feeding a
-// measure-only session (empty path), the setup camawesome-cli capture --synthetic uses without --out.
-#include "camawesome/recorder/Session.hpp"
+// measure-only session (empty path), the setup awesomecam-cli capture --synthetic uses without --out.
+#include "awesomecam/recorder/Session.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -10,8 +10,8 @@
 #include <memory>
 #include <thread>
 
-namespace cap = camawesome::capture;
-namespace rec = camawesome::recorder;
+namespace cap = awesomecam::capture;
+namespace rec = awesomecam::recorder;
 
 namespace {
 
