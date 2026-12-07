@@ -466,11 +466,14 @@ struct Effects::Resources {
             if (reader.supportsAnimation() && reader.imageCount() != 1) {
                 Animation a;
                 double at = 0;
-                for (int i = 0; i < 1200; ++i) {
+                // At most 1280 across and 256 MB of frames in all: a long GIF keeps its first part.
+                qsizetype bytes = 0;
+                for (int i = 0; i < 1200 && bytes < 256LL * 1024 * 1024; ++i) {
                     QImage f = reader.read();
                     if (f.isNull()) break;
-                    if (f.width() > 1920 || f.height() > 1920) f = f.scaled(1920, 1920, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                    if (f.width() > 1280 || f.height() > 1280) f = f.scaled(1280, 1280, Qt::KeepAspectRatio, Qt::SmoothTransformation);
                     a.frames.push_back(f.convertToFormat(QImage::Format_RGBA8888_Premultiplied));
+                    bytes += a.frames.back().sizeInBytes();
                     a.starts.push_back(at);
                     at += std::max(10, reader.nextImageDelay() > 0 ? reader.nextImageDelay() : 100) / 1000.0;
                 }
