@@ -287,7 +287,12 @@ CommandResult changing(Project& p, F change)
         p = std::move(before); // a refused change leaves nothing half-done
         throw;
     }
-    r.undo = [&p, before = std::move(before)] { p = before; };
+    // The history log is not part of what a step changes: undoing keeps it (and adds to it).
+    r.undo = [&p, before = std::move(before)] {
+        Json history = std::move(p.history);
+        p = before;
+        p.history = std::move(history);
+    };
     return r;
 }
 
@@ -356,6 +361,7 @@ Json Project::toJson() const
         j["markers"] = Json::array();
         for (const auto& k : markers) j["markers"].push_back({{"id", k.id}, {"at", toSeconds(k.at)}, {"label", k.label}});
     }
+    if (!history.empty()) j["history"] = history;
     return j;
 }
 
@@ -366,6 +372,10 @@ Project Project::fromJson(const Json& j)
         Project p;
         p.nextId = j.at("nextId").get<int>();
         if (j.contains("look") && j["look"].is_object()) p.look = j["look"];
+        if (j.contains("history") && j["history"].is_array()) {
+            for (const Json& e : j["history"])
+                if (e.is_object() && e.contains("label") && e["label"].is_string()) p.history.push_back(e);
+        }
         if (j.contains("canvas") && j["canvas"].is_object()) {
             const Json& c = j["canvas"];
             p.canvas.width = std::clamp(c.value("width", 1920), 16, 7680);

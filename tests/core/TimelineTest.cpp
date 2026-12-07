@@ -1335,3 +1335,63 @@ TEST_CASE("normalizeFilter fills in every param and clamps out-of-range values",
     CHECK_THROWS_AS(normalizeFilter({{"type", "nope"}}), std::invalid_argument);
     CHECK_THROWS_AS(normalizeFilter(Json::array()), std::invalid_argument);
 }
+
+TEST_CASE("the history log keeps every step, undo and redo, and is saved with the project", "[core][timeline][history]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    bus.setStepObserver([&p](const std::string& kind, const std::string& label) { p.history.push_back({{"at", "t"}, {"kind", kind}, {"label", label}}); });
+    bus.execute("marker.add", {{"at", 1.0}, {"label", "A"}});
+    bus.undo();
+    CHECK(p.markers.empty());
+    bus.redo();
+    REQUIRE(p.history.size() == 3); // undoing did not take the log back
+    CHECK(p.history[0]["kind"] == "do");
+    CHECK(p.history[1]["kind"] == "undo");
+    CHECK(p.history[2]["kind"] == "redo");
+    bus.beginGroup("Two markers");
+    bus.execute("marker.add", {{"at", 2.0}});
+    bus.execute("marker.add", {{"at", 3.0}});
+    bus.endGroup();
+    REQUIRE(p.history.size() == 4); // a group is one step
+    CHECK(p.history[3]["label"] == "Two markers");
+    const Project again = Project::fromJson(p.toJson());
+    CHECK(again.history == p.history);
+}
+
+TEST_CASE("a picture's stretch and corner pulls are keyframed, and whole-clip changes keep an animation", "[core][timeline][motion]")
+{
+    Project p;
+    CommandBus bus;
+    addTimelineCommands(bus, p);
+    const auto m = bus.execute("media.add", {{"path", "screen.mkv"}, {"duration", 20.0}})["id"].get<std::string>();
+    const auto t = bus.execute("track.add", {{"name", "Screen"}})["id"].get<std::string>();
+    const auto c = bus.execute("clip.add", {{"track", t}, {"media", m}, {"start", 0.0}, {"duration", 10.0}})["id"].get<std::string>();
+
+    // Whole clip, no keyframes: one keyframe holds it for the whole clip.
+    bus.execute("clip.set-keyframe", {{"clip", c}, {"at", 4.0}, {"mode", "clip"}, {"sx", 2.0}, {"corners", {0.1, 0, 0, 0, 0, 0, 0, -0.1}}});
+    auto keys = keyframesOf(p.tracks[0].clips[0]);
+    REQUIRE(keys.size() == 1);
+    CHECK(keys[0].at == 0);
+    CHECK(keys[0].motion.sx == Catch::Approx(2.0));
+    CHECK(keys[0].motion.corners[7] == Catch::Approx(-0.1));
+
+    // Two keyframes, then a whole-clip move: both move by the same amount.
+    bus.execute("clip.set-keyframe", {{"clip", c}, {"at", 0.0}, {"mode", "keyframe"}, {"x", 0.0}});
+    bus.execute("clip.set-keyframe", {{"clip", c}, {"at", 10.0}, {"mode", "keyframe"}, {"x", 100.0}});
+    bus.execute("clip.set-keyframe", {{"clip", c}, {"at", 10.0}, {"mode", "clip"}, {"x", 150.0}});
+    keys = keyframesOf(p.tracks[0].clips[0]);
+    REQUIRE(keys.size() == 2);
+    CHECK(keys[0].motion.x == Catch::Approx(50.0));
+    CHECK(keys[1].motion.x == Catch::Approx(150.0));
+    CHECK(bus.undoLabel() == "Transform clip");
+
+    // Reset: one keyframe back to nothing, or the whole clip.
+    bus.execute("clip.reset-motion", {{"clip", c}, {"mode", "keyframe"}, {"at", 10.0}});
+    keys = keyframesOf(p.tracks[0].clips[0]);
+    CHECK(keys[1].motion == Motion{});
+    bus.execute("clip.reset-motion", {{"clip", c}});
+    CHECK(keyframesOf(p.tracks[0].clips[0]).empty());
+    CHECK(failure(bus, "clip.set-keyframe", {{"clip", c}, {"at", 1.0}, {"corners", {0.1, 0.2}}}).find("8 numbers") != std::string::npos);
+}

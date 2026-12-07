@@ -1509,6 +1509,16 @@ ApplicationWindow {
                         ToolTip.text: qsTr("Redo %1 (Ctrl+Y)").arg(project.redoText)
                     }
                     ToolButton {
+                        objectName: "historyButton"
+                        icon.source: Ui.icon("history")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
+                        text: qsTr("History")
+                        onClicked: historyDialog.open()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Everything done to this project, undos and redos included, newest first. Saved with the project")
+                    }
+                    ToolButton {
                         icon.source: Ui.icon("guides")
                         icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
                         display: Ui.display
@@ -3702,6 +3712,77 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.Delete, "Backspace"]; onActivated: window.deleteSelected() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: ["Shift+Delete", "Ctrl+Delete"]; onActivated: window.rippleDeleteSelected() }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Escape"; onActivated: timeline.selectedClip = "" }
+    Shortcut { enabled: tabs.currentIndex === 1; sequence: "Ctrl+H"; onActivated: historyDialog.open() }
+
+    // The project's history log (ProjectController.history), newest first, with Undo and Redo at hand.
+    Dialog {
+        id: historyDialog
+        objectName: "historyDialog"
+        title: qsTr("History")
+        modal: false
+        anchors.centerIn: parent
+        width: Math.min(window.width - 80, 520)
+        height: Math.min(window.height - 80, 560)
+        standardButtons: Dialog.Close
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 8
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                opacity: 0.8
+                text: project.history.length > 0
+                      ? qsTr("%n step(s), newest first. The log is saved in the project file; Undo and Redo work on this session's steps.", "", project.history.length)
+                      : qsTr("Nothing done yet. Every change, undo and redo will be listed here and saved with the project.")
+            }
+            RowLayout {
+                ToolButton {
+                    icon.source: Ui.icon("undo")
+                    icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                    display: AbstractButton.TextBesideIcon
+                    text: project.canUndo ? qsTr("Undo %1").arg(project.undoText) : qsTr("Undo")
+                    enabled: project.canUndo
+                    onClicked: project.undo()
+                }
+                ToolButton {
+                    icon.source: Ui.icon("redo")
+                    icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                    display: AbstractButton.TextBesideIcon
+                    text: project.canRedo ? qsTr("Redo %1").arg(project.redoText) : qsTr("Redo")
+                    enabled: project.canRedo
+                    onClicked: project.redo()
+                }
+            }
+            ListView {
+                objectName: "historyList"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                model: project.history
+                ScrollBar.vertical: ScrollBar {}
+                delegate: RowLayout {
+                    required property var modelData
+                    width: ListView.view.width
+                    spacing: 10
+                    Label {
+                        text: {
+                            const d = new Date(modelData.at)
+                            return isNaN(d.getTime()) ? modelData.at : d.toLocaleString(Qt.locale(), Locale.ShortFormat)
+                        }
+                        opacity: 0.6
+                        Layout.preferredWidth: 150
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        color: modelData.kind === "undo" ? "#fca5a5" : modelData.kind === "redo" ? "#93c5fd" : palette.text
+                        text: modelData.kind === "undo" ? qsTr("Undo: %1").arg(modelData.label)
+                              : modelData.kind === "redo" ? qsTr("Redo: %1").arg(modelData.label) : modelData.label
+                    }
+                }
+            }
+        }
+    }
     Shortcut { enabled: tabs.currentIndex === 1 && !window.typing(); sequences: [StandardKey.Copy]; onActivated: window.copyClip() }
     Shortcut { enabled: tabs.currentIndex === 1 && !window.typing(); sequences: [StandardKey.Paste]; onActivated: window.pasteClip() }
     Shortcut { enabled: tabs.currentIndex === 1 && !window.typing(); sequence: "Ctrl+D"; onActivated: window.duplicateClip() }
