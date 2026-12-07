@@ -51,6 +51,10 @@ ColumnLayout {
         commit(list)
         current = list.length - 1
     }
+    function usePreset(p) {
+        project.run("filter.set", { clip: clip.id, scope: p.scope, filters: p.filters, name: p.name })
+        current = 0
+    }
     function groups() {
         const out = []
         for (const t of types) if (out.indexOf(t.group) < 0) out.push(t.group)
@@ -107,21 +111,39 @@ ColumnLayout {
             ToolTip.text: qsTr("Replace this clip's filters with a ready-made look (one undo step; Undo brings yours back)")
             Menu {
                 id: presetMenu
-                Instantiator {
-                    model: inspector.presets
-                    delegate: MenuItem {
-                        required property var modelData
-                        text: modelData.name
-                        ToolTip.visible: hovered
-                        ToolTip.text: modelData.tip
-                        ToolTip.delay: 300
-                        onTriggered: {
-                            project.run("filter.set", { clip: inspector.clip.id, scope: modelData.scope, filters: modelData.filters, name: modelData.name })
-                            inspector.current = 0
+                Menu {
+                    id: looksSub
+                    title: qsTr("Looks")
+                    Instantiator {
+                        model: inspector.presets.filter(p => p.group !== "Particles")
+                        delegate: MenuItem {
+                            required property var modelData
+                            text: modelData.name
+                            ToolTip.visible: hovered
+                            ToolTip.text: modelData.tip
+                            ToolTip.delay: 300
+                            onTriggered: inspector.usePreset(modelData)
                         }
+                        onObjectAdded: (index, object) => looksSub.insertItem(index, object)
+                        onObjectRemoved: (index, object) => looksSub.removeItem(object)
                     }
-                    onObjectAdded: (index, object) => presetMenu.insertItem(index, object)
-                    onObjectRemoved: (index, object) => presetMenu.removeItem(object)
+                }
+                Menu {
+                    id: particlesSub
+                    title: qsTr("Particles")
+                    Instantiator {
+                        model: inspector.presets.filter(p => p.group === "Particles")
+                        delegate: MenuItem {
+                            required property var modelData
+                            text: modelData.name
+                            ToolTip.visible: hovered
+                            ToolTip.text: modelData.tip
+                            ToolTip.delay: 300
+                            onTriggered: inspector.usePreset(modelData)
+                        }
+                        onObjectAdded: (index, object) => particlesSub.insertItem(index, object)
+                        onObjectRemoved: (index, object) => particlesSub.removeItem(object)
+                    }
                 }
             }
         }

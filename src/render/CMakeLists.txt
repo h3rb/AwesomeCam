@@ -13,7 +13,7 @@ camawesome_set_warnings(camawesome_render)
 # GLSL compiled at build time to SPIR-V, HLSL, MSL and GLSL variants packed in .qsb files.
 qt_add_shaders(camawesome_render "camawesome_render_shaders"
     PREFIX "/camawesome/render"
-    FILES shaders/blit.vert shaders/blit.frag shaders/filter.vert shaders/filter.frag shaders/layer.vert shaders/layer.frag shaders/shape.vert shaders/shape.frag shaders/text.vert shaders/text.frag)
+    FILES shaders/blit.vert shaders/blit.frag shaders/filter.vert shaders/filter.frag shaders/particles.frag shaders/layer.vert shaders/layer.frag shaders/shape.vert shaders/shape.frag shaders/text.vert shaders/text.frag)
 
 # Export: the compositor on a headless device, feeding the hardware encoder (Windows only so far).
 target_sources(camawesome_render PRIVATE src/Exporter.cpp)

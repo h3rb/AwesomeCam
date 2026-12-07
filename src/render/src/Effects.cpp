@@ -26,7 +26,11 @@ enum Kind {
     CHANNELS = 10, SHAKE = 11, WAVE = 12, FUNHOUSE = 13, BLUR1D = 14, RADIALBLUR = 15, DIRBLUR = 16, BOKEH = 17,
     TILTSHIFT = 18, THRESHOLD = 19, ADDGLOW = 20, CRT = 21, VHS = 22, CONSOLE = 23, GLITCH = 24, ARTIFACTS = 25, TOON = 26,
     EDGES = 27, HALFTONE = 28, DISPLACE = 29, FLARE = 30, FILM = 31, BEZEL = 32, RAIN = 33, CHROMAKEY = 34, GRAIN = 35,
+    // particles.frag
+    DOTS = 100, SMOKE = 101, FOG = 102, DATA = 103, BLOCKS = 104,
 };
+// DOTS shapes.
+enum Shape { SOFT = 0, DISC = 1, STREAK = 2, FLAKE = 3, SPARK = 4, RING = 5, CONFETTI = 6, FIREFLY = 7, STAR = 8 };
 
 constexpr double kPi = 3.14159265358979;
 
@@ -156,6 +160,33 @@ std::vector<FilterPass> filterPasses(const core::Json& filter, double seconds, d
         const float cr = 0.5f * c[0] - 0.4542f * c[1] - 0.0458f * c[2];
         one(CHROMAKEY, {cb, cr, v("tolerance") * 1.2f, v("softness") * 0.6f, v("spill")});
     }
+    else {
+        // Particles.
+        static const std::map<std::string, int> shapes = {{"dust", SOFT},       {"bokehorbs", DISC}, {"rainfall", STREAK},
+                                                          {"snowfall", FLAKE},  {"sparks", SPARK},   {"ash", FLAKE},
+                                                          {"confetti", CONFETTI}, {"bubbles", RING}, {"fireflies", FIREFLY},
+                                                          {"starfield", STAR}};
+        const auto rad = [&](const char* n) { return static_cast<float>(v(n) * kPi / 180.0); };
+        if (const auto s = shapes.find(type); s != shapes.end()) {
+            const auto c = rgb("color");
+            // A seed from the settings, so two clouds of the same kind do not line up.
+            const float seed = std::fmod(v("size") * 7.31f + v("speed") * 0.013f + v("amount") * 3.7f, 50.0f);
+            FilterPass* p = one(DOTS, {v("amount"), v("size"), v("speed"), rad("direction"), v("wander"), v("depth"),
+                                       static_cast<float>(s->second), v("layers") + 1, c[0], c[1], c[2], v("opacity"), v("variety"),
+                                       v("twinkle"), v("spin"), seed, v("blend")});
+            (void)p;
+        } else if (type == "smoke" || type == "fog") {
+            const auto c = rgb("color");
+            one(type == "smoke" ? SMOKE : FOG, {v("amount"), v("scale"), v("speed"), rad("direction"), v("height"), v("detail"), 0, 0,
+                                                 c[0], c[1], c[2], v("opacity"), 0, 0, 0, 0, v("blend")});
+        } else if (type == "datastream") {
+            const auto c = rgb("color");
+            one(DATA, {v("amount"), v("size"), v("speed"), v("trail"), v("head"), 0, 0, 0, c[0], c[1], c[2], v("opacity"), 0, 0, 0, 0, v("blend")});
+        } else if (type == "glitchblocks") {
+            const auto c = rgb("color");
+            one(BLOCKS, {v("amount"), v("size"), v("speed"), 0, v("variety"), 0, 0, 0, c[0], c[1], c[2], v("opacity"), 0, 0, 0, 0, v("blend")});
+        }
+    }
     if (!out.empty()) out.back().lastOfFilter = true;
     return out;
 }
@@ -208,6 +239,7 @@ struct Effects::Resources {
     QRhi* rhi = nullptr;
     QShader vs;
     QShader fs;
+    QShader particles;
     std::unique_ptr<QRhiSampler> sampler;
     std::unique_ptr<QRhiTexture> dummy;
     std::unique_ptr<QRhiBuffer> layoutUbuf;
@@ -225,7 +257,7 @@ struct Effects::Resources {
     std::vector<std::unique_ptr<QRhiBuffer>> ubufs;
     std::size_t ubufsUsed = 0;
     std::map<std::tuple<QRhiBuffer*, QRhiTexture*, QRhiTexture*>, std::unique_ptr<QRhiShaderResourceBindings>> srbs;
-    std::map<std::pair<QList<quint32>, bool>, std::unique_ptr<QRhiGraphicsPipeline>> pipelines;
+    std::map<std::tuple<QList<quint32>, bool, bool>, std::unique_ptr<QRhiGraphicsPipeline>> pipelines;
 
     Tex* make()
     {
@@ -291,13 +323,13 @@ struct Effects::Resources {
         return slot.get();
     }
 
-    QRhiGraphicsPipeline* pipeline(QRhiRenderTarget* target, bool blend)
+    QRhiGraphicsPipeline* pipeline(QRhiRenderTarget* target, bool blend, bool particle)
     {
         QRhiRenderPassDescriptor* rp = target->renderPassDescriptor();
-        auto& slot = pipelines[{rp->serializedFormat(), blend}];
+        auto& slot = pipelines[{rp->serializedFormat(), blend, particle}];
         if (!slot) {
             slot.reset(rhi->newGraphicsPipeline());
-            slot->setShaderStages({{QRhiShaderStage::Vertex, vs}, {QRhiShaderStage::Fragment, fs}});
+            slot->setShaderStages({{QRhiShaderStage::Vertex, vs}, {QRhiShaderStage::Fragment, particle ? particles : fs}});
             slot->setVertexInputLayout({});
             slot->setTopology(QRhiGraphicsPipeline::Triangles);
             if (blend) {
@@ -324,6 +356,7 @@ Effects::Effects(QRhi* rhi) : res_(std::make_unique<Resources>())
     r.rhi = rhi;
     r.vs = loadShader(":/camawesome/render/shaders/filter.vert.qsb");
     r.fs = loadShader(":/camawesome/render/shaders/filter.frag.qsb");
+    r.particles = loadShader(":/camawesome/render/shaders/particles.frag.qsb");
     r.sampler.reset(rhi->newSampler(QRhiSampler::Linear, QRhiSampler::Linear, QRhiSampler::None, QRhiSampler::ClampToEdge, QRhiSampler::ClampToEdge));
     r.sampler->create();
     r.dummy.reset(rhi->newTexture(QRhiTexture::RGBA8, QSize(1, 1)));
@@ -407,7 +440,7 @@ void Effects::render(QRhiCommandBuffer* cb, QRhiResourceUpdateBatch* updates, co
         b->updateDynamicBuffer(ub, 0, sizeof(PassUniforms), &u);
         endPass();
         cb->beginPass(target, clear ? QColor(0, 0, 0, 0) : parts.clear, {1.0f, 0}, b);
-        cb->setGraphicsPipeline(r.pipeline(target, blend));
+        cb->setGraphicsPipeline(r.pipeline(target, blend, fp.kind >= DOTS));
         cb->setViewport(QRhiViewport(0, 0, static_cast<float>(target->pixelSize().width()), static_cast<float>(target->pixelSize().height())));
         cb->setShaderResources(r.srbFor(ub, from->texture.get(), input->texture.get()));
         cb->draw(3);

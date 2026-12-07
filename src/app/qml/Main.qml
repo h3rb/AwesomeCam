@@ -1377,7 +1377,7 @@ ApplicationWindow {
                                 id: presetsSub
                                 title: qsTr("Looks (presets)")
                                 Instantiator {
-                                    model: project.filterPresets
+                                    model: project.filterPresets.filter(p => p.group !== "Particles")
                                     delegate: MenuItem {
                                         required property var modelData
                                         text: modelData.name
@@ -1394,7 +1394,7 @@ ApplicationWindow {
                             Instantiator {
                                 model: {
                                     const out = []
-                                    for (const t of project.filterTypes) if (out.indexOf(t.group) < 0) out.push(t.group)
+                                    for (const t of project.filterTypes) if (out.indexOf(t.group) < 0 && t.group !== "Particles") out.push(t.group)
                                     return out
                                 }
                                 delegate: Menu {
@@ -1417,6 +1417,52 @@ ApplicationWindow {
                                 }
                                 onObjectAdded: (index, object) => effectsMenu.insertMenu(index + 2, object)
                                 onObjectRemoved: (index, object) => effectsMenu.removeMenu(object)
+                            }
+                        }
+                    }
+                    ToolButton {
+                        objectName: "particlesButton"
+                        icon.source: Ui.icon("particles")
+                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        display: Ui.display
+                        text: qsTr("Particles")
+                        enabled: project.tracks.length > 0
+                        onClicked: particlesMenu.popup()
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Add particles at the playhead: dust, bokeh, rain, snow, fog, sparks, smoke, data streams and more. "
+                                           + "Select the clip to change how many, how big, how fast, their depth and how they blend")
+                        Menu {
+                            id: particlesMenu
+                            Instantiator {
+                                model: project.filterPresets.filter(p => p.group === "Particles")
+                                delegate: MenuItem {
+                                    required property var modelData
+                                    text: modelData.name
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: modelData.tip
+                                    ToolTip.delay: 300
+                                    onTriggered: window.addFilterClip({ preset: modelData.name })
+                                }
+                                onObjectAdded: (index, object) => particlesMenu.insertItem(index, object)
+                                onObjectRemoved: (index, object) => particlesMenu.removeItem(object)
+                            }
+                            MenuSeparator {}
+                            Menu {
+                                id: particleTypesSub
+                                title: qsTr("One kind, to build on")
+                                Instantiator {
+                                    model: project.filterTypes.filter(t => t.group === "Particles")
+                                    delegate: MenuItem {
+                                        required property var modelData
+                                        text: modelData.label
+                                        ToolTip.visible: hovered
+                                        ToolTip.text: modelData.tip
+                                        ToolTip.delay: 300
+                                        onTriggered: window.addFilterClip({ filters: [{ type: modelData.type }], name: modelData.label })
+                                    }
+                                    onObjectAdded: (index, object) => particleTypesSub.insertItem(index, object)
+                                    onObjectRemoved: (index, object) => particleTypesSub.removeItem(object)
+                                }
                             }
                         }
                     }
