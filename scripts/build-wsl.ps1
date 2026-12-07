@@ -4,9 +4,9 @@
 .SYNOPSIS
   Build a Linux preset inside WSL2 from Windows.
 .DESCRIPTION
-  Copies the source tree into the distro's own filesystem (~/src/CamAwesome) with rsync and builds there.
+  Copies the source tree into the distro's own filesystem (~/src/AwesomeCam) with rsync and builds there.
   Building straight from /mnt/e is several times slower and mixes Windows and Linux build trees.
-  Results land in ~/src/CamAwesome/build/<preset> inside the distro.
+  Results land in ~/src/AwesomeCam/build/<preset> inside the distro.
 .EXAMPLE
   scripts\build-wsl.ps1 -Preset linux-gcc-debug
   scripts\build-wsl.ps1 -Preset core-only -Distro Ubuntu-24.04
@@ -26,10 +26,10 @@ $test = if ($NoTest) { "true" } else { "ctest --preset $Preset" }
 $script = @"
 set -euo pipefail
 exec 2>&1   # Windows PowerShell 5.1 treats any stderr line from wsl.exe as a fatal error
-mkdir -p ~/src/CamAwesome
-rsync -a --delete --exclude build/ --exclude .git/ --exclude distribution/secrets/ '$wslRoot/' ~/src/CamAwesome/
-cd ~/src/CamAwesome
-[ -f ~/.camawesome-env ] && . ~/.camawesome-env
+mkdir -p ~/src/AwesomeCam
+rsync -a --delete --exclude build/ --exclude .git/ --exclude distribution/secrets/ '$wslRoot/' ~/src/AwesomeCam/
+cd ~/src/AwesomeCam
+[ -f ~/.awesomecam-env ] && . ~/.awesomecam-env
 cmake --preset $Preset
 cmake --build --preset $Preset
 $test

@@ -27,10 +27,10 @@ jobs:
           # its tests run with the real library, not only the stub. They also fetch ONNX Runtime and YuNet (face finding).
           - os: windows-2022
             preset: windows-msvc-release
-            options: -DCAMAWESOME_WITH_WHISPER=ON -DCAMAWESOME_WITH_ONNX=ON
+            options: -DAWESOMECAM_WITH_WHISPER=ON -DAWESOMECAM_WITH_ONNX=ON
           - os: ubuntu-24.04
             preset: linux-clang-release
-            options: -DCAMAWESOME_WITH_WHISPER=ON -DCAMAWESOME_WITH_ONNX=ON
+            options: -DAWESOMECAM_WITH_WHISPER=ON -DAWESOMECAM_WITH_ONNX=ON
           - os: ubuntu-24.04
             preset: linux-gcc-debug
     steps:
@@ -54,7 +54,7 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
 
       - name: Configure
-        run: cmake --preset ${{ matrix.preset }} -DCAMAWESOME_WARNINGS_AS_ERRORS=ON ${{ matrix.options }}
+        run: cmake --preset ${{ matrix.preset }} -DAWESOMECAM_WARNINGS_AS_ERRORS=ON ${{ matrix.options }}
 
       - name: Build
         run: cmake --build --preset ${{ matrix.preset }}

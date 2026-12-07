@@ -5,23 +5,23 @@
 #include "PortableMode.hpp"
 #include "UserShaders.hpp"
 
-#include "camawesome/core/AutoZoom.hpp"
-#include "camawesome/core/Keys.hpp"
-#include "camawesome/core/Cursor.hpp"
-#include "camawesome/core/Crop.hpp"
-#include "camawesome/core/Fillers.hpp"
-#include "camawesome/core/Filters.hpp"
-#include "camawesome/core/Keyframes.hpp"
-#include "camawesome/core/Pauses.hpp"
-#include "camawesome/core/Transitions.hpp"
-#include "camawesome/media/AudioReader.hpp"
-#include "camawesome/media/Repair.hpp"
-#include "camawesome/media/VideoDecoder.hpp"
-#include "camawesome/render/Effects.hpp"
-#include "camawesome/media/GifWriter.hpp"
-#include "camawesome/vision/Depth.hpp"
-#include "camawesome/vision/Faces.hpp"
-#include "camawesome/render/Layout.hpp"
+#include "awesomecam/core/AutoZoom.hpp"
+#include "awesomecam/core/Keys.hpp"
+#include "awesomecam/core/Cursor.hpp"
+#include "awesomecam/core/Crop.hpp"
+#include "awesomecam/core/Fillers.hpp"
+#include "awesomecam/core/Filters.hpp"
+#include "awesomecam/core/Keyframes.hpp"
+#include "awesomecam/core/Pauses.hpp"
+#include "awesomecam/core/Transitions.hpp"
+#include "awesomecam/media/AudioReader.hpp"
+#include "awesomecam/media/Repair.hpp"
+#include "awesomecam/media/VideoDecoder.hpp"
+#include "awesomecam/render/Effects.hpp"
+#include "awesomecam/media/GifWriter.hpp"
+#include "awesomecam/vision/Depth.hpp"
+#include "awesomecam/vision/Faces.hpp"
+#include "awesomecam/render/Layout.hpp"
 
 #include <QClipboard>
 #include <QCryptographicHash>
@@ -49,7 +49,7 @@
 #include <string>
 #include <vector>
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 namespace {
 
@@ -1292,7 +1292,7 @@ void ProjectController::startDepthDownload()
     }
     QNetworkRequest request{QUrl(QString::fromLatin1(info.url))};
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("CamAwesome"));
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AwesomeCam"));
     auto hash = std::make_shared<QCryptographicHash>(QCryptographicHash::Sha256);
     depthReply_ = depthNet_->get(request);
     depthProgress_ = 0;
@@ -2014,7 +2014,7 @@ bool ProjectController::load(const QString& path)
         core::Project loaded = core::Project::fromJson(json);
         project_ = std::move(loaded);
     } catch (const std::exception& e) {
-        setError(tr("%1 is not a project CamAwesome can open: %2").arg(QFileInfo(path).fileName(), QString::fromUtf8(e.what())));
+        setError(tr("%1 is not a project AwesomeCam can open: %2").arg(QFileInfo(path).fileName(), QString::fromUtf8(e.what())));
         return false;
     }
     bus_.clearHistory();
@@ -2052,4 +2052,4 @@ void ProjectController::rememberRecent(const QString& path)
     settings.setValue(QStringLiteral("recent/projects"), list);
 }
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

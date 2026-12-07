@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "camawesome/transcribe/Transcriber.hpp"
+#include "awesomecam/transcribe/Transcriber.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
-using namespace camawesome;
+using namespace awesomecam;
 
 TEST_CASE("a segment's words come along, trimmed and inside their caption", "[transcribe]")
 {

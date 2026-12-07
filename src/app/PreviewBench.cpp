@@ -12,7 +12,7 @@
 #include <cstdio>
 #include <numeric>
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 namespace {
 
@@ -274,4 +274,4 @@ void PreviewBench::report()
     emit finished(playOk && scrubOk ? 0 : 2);
 }
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

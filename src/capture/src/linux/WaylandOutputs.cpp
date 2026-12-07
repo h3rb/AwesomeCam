@@ -9,7 +9,7 @@
 
 #include <cstring>
 
-namespace camawesome::capture {
+namespace awesomecam::capture {
 
 namespace {
 
@@ -108,4 +108,4 @@ std::vector<DisplayInfo> listDisplays()
 
 std::vector<WindowInfo> listWindows() { return {}; }
 
-} // namespace camawesome::capture
+} // namespace awesomecam::capture

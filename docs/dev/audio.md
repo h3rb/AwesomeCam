@@ -40,9 +40,9 @@ Two independent drift figures are reported for each track: one from the device's
 ## Measuring
 
 ```powershell
-camawesome-cli capture --list
-camawesome-cli capture --no-video --seconds 1800 --out audio.mkv --mic "IN 1-2" --mic BRIO --system-audio --fps 120 --gate
-camawesome-cli capture --display 1 --fps 60 --seconds 600 --out rec.mkv --mic default-mic --system-audio --gate
+awesomecam-cli capture --list
+awesomecam-cli capture --no-video --seconds 1800 --out audio.mkv --mic "IN 1-2" --mic BRIO --system-audio --fps 120 --gate
+awesomecam-cli capture --display 1 --fps 60 --seconds 600 --out rec.mkv --mic default-mic --system-audio --gate
 ```
 
 `--mic` takes `default-mic`, a device id, or part of a name from `--list`; repeat it for more microphones. `--system-audio` records the default output device, `--system-device NAME` another one. `--no-video` runs audio alone, for long drift runs without gigabytes of video. `--no-drift-correction` trusts the device clocks, to show how far they drift (steps are still closed). `--audio-timestamps P` logs every packet to `P.N.txt` (capture time, arrival time, frames, device position) for digging into a misbehaving device.
@@ -67,8 +67,8 @@ Limits of the numbers:
 
 | Path | What |
 |---|---|
-| `src/capture/include/camawesome/capture/Audio.hpp` | Platform-neutral interface: device list, `AudioCapture`, packets with capture timestamps |
+| `src/capture/include/awesomecam/capture/Audio.hpp` | Platform-neutral interface: device list, `AudioCapture`, packets with capture timestamps |
 | `src/capture/src/win/WasapiCapture.cpp` | WASAPI backend, microphones and loopback |
-| `src/media/include/camawesome/media/AudioSync.hpp` | Drift and gap correction, drift estimator (unit-tested) |
-| `src/media/include/camawesome/media/Recording.hpp` | One file, a track per source, a shared origin |
+| `src/media/include/awesomecam/media/AudioSync.hpp` | Drift and gap correction, drift estimator (unit-tested) |
+| `src/media/include/awesomecam/media/Recording.hpp` | One file, a track per source, a shared origin |
 | `src/media/src/ffmpeg/` | Muxer, audio track encoder, recording (FFmpeg) |

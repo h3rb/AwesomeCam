@@ -1,4 +1,4 @@
-# CamAwesome
+# AwesomeCam
 
 Screen recording and video editing.
 

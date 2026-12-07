@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "camawesome/media/VideoEncoder.hpp"
+#include "awesomecam/media/VideoEncoder.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -8,7 +8,7 @@
 #include <set>
 #include <vector>
 
-using camawesome::media::framePts;
+using awesomecam::media::framePts;
 
 namespace {
 

@@ -1,6 +1,6 @@
-# Getting started with CamAwesome
+# Getting started with AwesomeCam
 
-CamAwesome records your screen, microphones, computer sound and webcam, and edits the recording on a timeline with callouts, zooms, captions and transitions. Everything runs on your computer: nothing is uploaded.
+AwesomeCam records your screen, microphones, computer sound and webcam, and edits the recording on a timeline with callouts, zooms, captions and transitions. Everything runs on your computer: nothing is uploaded.
 
 This guide covers Windows 10 and 11.
 
@@ -8,8 +8,8 @@ This guide covers Windows 10 and 11.
 
 Pick one:
 
-- **Installer**: run `CamAwesome-<version>-windows-x64.exe` and start CamAwesome from the Start menu. Settings, autosaves, plugins and speech models are kept in `%APPDATA%\CamAwesome`.
-- **Portable**: unzip `CamAwesome-<version>-windows-x64-portable.zip` anywhere (a USB stick works) and run `CamAwesome.exe`. Nothing is installed, and everything the app keeps is in the `data` folder next to it. The window title ends in "(portable)".
+- **Installer**: run `AwesomeCam-<version>-windows-x64.exe` and start AwesomeCam from the Start menu. Settings, autosaves, plugins and speech models are kept in `%APPDATA%\AwesomeCam`.
+- **Portable**: unzip `AwesomeCam-<version>-windows-x64-portable.zip` anywhere (a USB stick works) and run `AwesomeCam.exe`. Nothing is installed, and everything the app keeps is in the `data` folder next to it. The window title ends in "(portable)".
 
 Until releases are signed, Windows SmartScreen may warn that the app is unrecognised. Choose **More info › Run anyway** if you got the file from the project's releases page.
 
@@ -30,7 +30,7 @@ While recording, press **Marker** or **Ctrl+Shift+F8** from any app to mark a mo
 
 ### Instant replay
 
-To catch a moment you didn't know was coming, such as a bug or a great play, tick **Instant replay: Keep only the last** and pick 15 seconds, 30 seconds, 1 minute or 2 minutes, then press **Start replay**. CamAwesome records as usual but keeps only that last stretch, in memory, so it can run all session without filling the disk. When something worth keeping happens, press **Save replay** or **Ctrl+Shift+F9** from any app. The stretch is saved as "Replay" with the date and time in your recordings folder, and added to the timeline like a recording. Recording goes on, so you can save again later. **Stop** ends it; anything not saved is thrown away.
+To catch a moment you didn't know was coming, such as a bug or a great play, tick **Instant replay: Keep only the last** and pick 15 seconds, 30 seconds, 1 minute or 2 minutes, then press **Start replay**. AwesomeCam records as usual but keeps only that last stretch, in memory, so it can run all session without filling the disk. When something worth keeping happens, press **Save replay** or **Ctrl+Shift+F9** from any app. The stretch is saved as "Replay" with the date and time in your recordings folder, and added to the timeline like a recording. Recording goes on, so you can save again later. **Stop** ends it; anything not saved is thrown away.
 
 A replay starts on the last keyframe before the stretch, so it can run up to a second or two longer than you picked. Webcam, microphones and computer audio are kept too; cursor data for auto-zoom is not.
 
@@ -85,7 +85,7 @@ Each of these is added at the playhead for 3 seconds, on a track of its own, and
 ### Zoom and the cursor
 
 - **Zoom** (Z) adds a zoom clip: drag its box on the preview to choose what fills the frame. Zooms that touch pan from one to the next.
-- A recording made with CamAwesome knows where you clicked. Select it and press **Auto zoom** to zoom in on each click.
+- A recording made with AwesomeCam knows where you clicked. Select it and press **Auto zoom** to zoom in on each click.
 - The recorded cursor is drawn smoothly, with rings on clicks. The recording's settings (**Cursor**, **Smooth**, **Click rings**) turn each of those off.
 - **Key callouts** shows the keyboard shortcuts pressed in a recording (such as Ctrl + S) as key caps, and the buttons pressed on an Xbox or other XInput game controller (A, B, LT, D-pad ↑). Buttons pressed less than a quarter second apart show together as a combo, such as "A B LT". With two or more controllers, each is labelled P1, P2 and so on. Typing is never recorded.
 - **Arrow ▾** and **Clicks ▾**, on a selected recording, change the pointer's colour and the click rings' colour, or put a picture of your own (PNG or animated GIF) in their place.
@@ -159,7 +159,7 @@ Press **Export…** and choose:
 - **Captions**: in the picture, as a separate `.srt` file, both, or neither.
 - **Loudness**: as mixed, or measured and brought to -14 LUFS (YouTube, Spotify), -16 (podcasts) or -23 (broadcast), so the site does not turn it down.
 - **Part**: only the part marked with I and O, or the whole timeline.
-- **Every shape**: to post one edit everywhere. After the shape you picked, CamAwesome saves the other two beside it, named with (16x9), (9x16) or (1x1). Cancel stops the rest.
+- **Every shape**: to post one edit everywhere. After the shape you picked, AwesomeCam saves the other two beside it, named with (16x9), (9x16) or (1x1). Cancel stops the rest.
 - **Chapters** (when the timeline has markers): one file per part between markers, named after your file, a number and the marker, such as `Lesson - 02 Setting up.mp4`. The part before the first marker is the intro. With **Every shape** too, each chapter comes in every shape.
 
 Then pick a file name. The export runs on the graphics card and the sound is mixed in. Besides MP4 and MKV video, the same dialog makes an **animated GIF** (no sound; small, medium or large) or a **WAV** of the sound only, for a podcast or an audio editor.
@@ -171,8 +171,8 @@ Then pick a file name. The export runs on the graphics card and the sound is mix
 
 ## Save, recover and reopen
 
-- **Save** (Ctrl+S) writes a `.camawesome` project. It stores where your media is both relative to the project and as a full path, so a project folder can be moved. If media has moved, a banner offers **Locate** for each missing file.
-- CamAwesome asks before New, Open or closing the window throws away unsaved changes. The title shows a star (`*`) when there are any.
+- **Save** (Ctrl+S) writes a `.awesomecam` project. It stores where your media is both relative to the project and as a full path, so a project folder can be moved. If media has moved, a banner offers **Locate** for each missing file.
+- AwesomeCam asks before New, Open or closing the window throws away unsaved changes. The title shows a star (`*`) when there are any.
 - Every change is also kept in an autosave journal. After a crash, the next start offers to recover the unsaved work, with its undo history. It may also offer the crash report it saved; nothing is sent anywhere.
 - The start screen lists your recent projects.
 
@@ -182,4 +182,4 @@ Callouts, steps, highlights and arrows are plugins: small JavaScript programs th
 
 ## AI agents
 
-CamAwesome can be driven by an AI agent or a script on your computer: **Agents: off** in the toolbar turns on a local socket for it, and `camawesome-cli mcp` connects an MCP client such as Claude. It is off until you turn it on, and only programs running as you on this computer can connect. Commands: [docs/dev/commands.md](../dev/commands.md).
+AwesomeCam can be driven by an AI agent or a script on your computer: **Agents: off** in the toolbar turns on a local socket for it, and `awesomecam-cli mcp` connects an MCP client such as Claude. It is off until you turn it on, and only programs running as you on this computer can connect. Commands: [docs/dev/commands.md](../dev/commands.md).

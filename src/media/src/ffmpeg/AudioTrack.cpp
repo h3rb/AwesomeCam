@@ -21,7 +21,7 @@ extern "C" {
 #include <thread>
 #include <vector>
 
-namespace camawesome::media {
+namespace awesomecam::media {
 
 namespace {
 
@@ -438,4 +438,4 @@ void finishAudioTrack(AudioTrackEncoder& track, std::int64_t endNs)
     static_cast<FfmpegAudioTrack&>(track).finish(endNs);
 }
 
-} // namespace camawesome::media
+} // namespace awesomecam::media

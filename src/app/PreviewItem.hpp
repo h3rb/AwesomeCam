@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "camawesome/core/Cursor.hpp"
-#include "camawesome/core/Crop.hpp"
-#include "camawesome/core/Keyframes.hpp"
-#include "camawesome/core/Zoom.hpp"
+#include "awesomecam/core/Cursor.hpp"
+#include "awesomecam/core/Crop.hpp"
+#include "awesomecam/core/Keyframes.hpp"
+#include "awesomecam/core/Zoom.hpp"
 
-#include "camawesome/media/AudioMixer.hpp"
-#include "camawesome/media/FrameSource.hpp"
-#include "camawesome/render/Effects.hpp"
+#include "awesomecam/media/AudioMixer.hpp"
+#include "awesomecam/media/FrameSource.hpp"
+#include "awesomecam/render/Effects.hpp"
 
 #include <QQuickRhiItem>
 #include <QStringList>
@@ -25,11 +25,11 @@
 #include <string>
 #include <vector>
 
-namespace camawesome::media {
+namespace awesomecam::media {
 class AudioOutput;
 }
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 class ProjectController;
 
@@ -83,7 +83,7 @@ class PreviewItem : public QQuickRhiItem {
     Q_PROPERTY(QVariantList pictures READ pictures NOTIFY picturesChanged)
     Q_PROPERTY(QVariantList picturesMap READ picturesMap NOTIFY picturesChanged)
     // Registers preview.play, preview.pause, preview.seek and preview.status on the project's command bus.
-    Q_PROPERTY(camawesome::app::ProjectController* project READ project WRITE setProject NOTIFY projectChanged)
+    Q_PROPERTY(awesomecam::app::ProjectController* project READ project WRITE setProject NOTIFY projectChanged)
 
 public:
     using Clock = std::chrono::steady_clock;
@@ -327,4 +327,4 @@ private:
     QRectF lastFrame_{0, 0, core::kCanvasWidth, core::kCanvasHeight}; // to refit the view when it changes
 };
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

@@ -12,7 +12,7 @@
 #include <QTemporaryFile>
 #include <cstdio>
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 QString portableRoot()
 {
@@ -48,41 +48,43 @@ QString enablePortableMode()
 QString moveOldAppData()
 {
     QStringList moved;
-    const QString oldOrg = QString::fromLatin1(kOldOrganization);
-    const QString app = QCoreApplication::applicationName();
-
-    // Settings: copied key by key, so the registry and INI files (portable mode) both work.
     QSettings now;
-    QSettings old(QSettings::defaultFormat(), QSettings::UserScope, oldOrg, app);
-    if (now.allKeys().isEmpty() && !old.allKeys().isEmpty()) {
-        for (const QString& key : old.allKeys()) now.setValue(key, old.value(key));
-        now.sync();
-        if (now.status() == QSettings::NoError) {
-            old.clear();
-            old.sync();
-            if (old.format() == QSettings::IniFormat) { // portable mode: the file and its company folder go
-                QFile::remove(old.fileName());
-                QFileInfo(old.fileName()).dir().rmdir(QStringLiteral("."));
+    for (const OldPlace& place : kOldPlaces) {
+        // Settings: copied key by key, so the registry and INI files (portable mode) both work.
+        QSettings old(QSettings::defaultFormat(), QSettings::UserScope, QString::fromLatin1(place.organization),
+                      QString::fromLatin1(place.application));
+        if (now.allKeys().isEmpty() && !old.allKeys().isEmpty()) {
+            for (const QString& key : old.allKeys()) now.setValue(key, old.value(key));
+            now.sync();
+            if (now.status() == QSettings::NoError) {
+                old.clear();
+                old.sync();
+                if (old.format() == QSettings::IniFormat) { // portable mode: the file and its folder go
+                    QFile::remove(old.fileName());
+                    QFileInfo(old.fileName()).dir().rmdir(QStringLiteral("."));
+                }
+                moved << QStringLiteral("settings");
             }
-            moved << QStringLiteral("settings");
         }
-    }
 
-    // The data folder: <user data>/<company>/<app> becomes <user data>/<app>. A portable copy keeps its data
-    // beside it, so there is nothing to move.
-    if (portableRoot().isEmpty()) {
-        const QString target = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-        QDir parent = QFileInfo(target).dir();
-        const QString source = parent.filePath(oldOrg + QLatin1Char('/') + app);
-        if (QFileInfo(source).isDir()) {
-            // Whole if the new folder does not exist yet; else what it lacks (the new version ran before).
-            QStringList folders;
-            mergeFolder(source, target, folders);
-            if (!folders.isEmpty()) moved << QDir::toNativeSeparators(source);
-            parent.rmdir(oldOrg); // only if nothing else of the company's is in it
+        // The data folder becomes <user data>/AwesomeCam. A portable copy keeps its data beside it, so there
+        // is nothing to move.
+        if (portableRoot().isEmpty()) {
+            const QString target = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+            QDir parent = QFileInfo(target).dir();
+            const QString source = QDir::cleanPath(parent.filePath(QString::fromLatin1(place.folder)));
+            if (source != QDir::cleanPath(target) && QFileInfo(source).isDir()) {
+                // Whole if the new folder does not exist yet; else what it lacks (this version ran before).
+                QStringList folders;
+                mergeFolder(source, target, folders);
+                if (!folders.isEmpty()) moved << QDir::toNativeSeparators(source);
+                // What is left empty goes: the old app's folder (if mergeFolder left it), then its company's.
+                for (QString f = source; f.startsWith(parent.absolutePath() + QLatin1Char('/')); f = QFileInfo(f).path())
+                    if (QFileInfo::exists(f) && (!QDir(f).isEmpty() || !QDir().rmdir(f))) break;
+            }
         }
     }
     return moved.join(QStringLiteral(", "));
 }
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

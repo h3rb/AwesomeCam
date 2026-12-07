@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "camawesome/media/Denoiser.hpp"
+#include "awesomecam/media/Denoiser.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -8,7 +8,7 @@
 #include <numeric>
 #include <utility>
 
-namespace camawesome::media {
+namespace awesomecam::media {
 
 namespace {
 
@@ -162,4 +162,4 @@ void Denoiser::runFrame()
     }
 }
 
-} // namespace camawesome::media
+} // namespace awesomecam::media

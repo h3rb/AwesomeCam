@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-// camawesome-cli call: one JSON-RPC request to a running app's agent socket.
+// awesomecam-cli call: one JSON-RPC request to a running app's agent socket.
 #include "CallCommand.hpp"
 
-#include "camawesome/core/CommandBus.hpp"
+#include "awesomecam/core/CommandBus.hpp"
 
 #include "AgentConnection.hpp"
 
@@ -11,7 +11,7 @@
 #include <string>
 #include <string_view>
 
-namespace camawesome::cli {
+namespace awesomecam::cli {
 
 namespace {
 
@@ -19,15 +19,15 @@ using core::Json;
 
 void usage()
 {
-    std::cout << "Usage: camawesome-cli call METHOD [PARAMS] [--socket NAME]\n"
-                 "       camawesome-cli call --list\n"
+    std::cout << "Usage: awesomecam-cli call METHOD [PARAMS] [--socket NAME]\n"
+                 "       awesomecam-cli call --list\n"
                  "\n"
-                 "Sends one JSON-RPC request to a running CamAwesome (start it with --agent, or switch\n"
+                 "Sends one JSON-RPC request to a running AwesomeCam (start it with --agent, or switch\n"
                  "\"Agents\" on in the Preview toolbar) and prints the result as JSON.\n"
                  "  METHOD   a command name (clip.split, record.start, ...), undo, redo or commands.list\n"
                  "  PARAMS   a JSON object, e.g. '{\"clip\":\"c3\",\"at\":2.5}' (default {})\n"
                  "  --list   the commands with their parameters (same as METHOD commands.list)\n"
-                 "  --socket the socket name (default camawesome-agent)\n"
+                 "  --socket the socket name (default awesomecam-agent)\n"
                  "Exit status: 0 result, 1 the command was refused, 2 no connection or bad arguments.\n";
 }
 
@@ -37,7 +37,7 @@ int runCallCommand(int argc, char** argv)
 {
     std::string method;
     std::string params = "{}";
-    std::string socket = "camawesome-agent";
+    std::string socket = "awesomecam-agent";
     int positional = 0;
     const std::vector<std::string> args = utf8Args(argc, argv);
     for (int i = 2; i < argc; ++i) {
@@ -75,7 +75,7 @@ int runCallCommand(int argc, char** argv)
 
     Connection c(socket);
     if (!c.ok()) {
-        std::cerr << "no CamAwesome is listening on " << socket
+        std::cerr << "no AwesomeCam is listening on " << socket
                   << " (start it with --agent, or switch \"Agents\" on in the Preview toolbar)\n";
         return 2;
     }
@@ -105,4 +105,4 @@ int runCallCommand(int argc, char** argv)
     return 0;
 }
 
-} // namespace camawesome::cli
+} // namespace awesomecam::cli

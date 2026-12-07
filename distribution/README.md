@@ -1,6 +1,6 @@
 # Distribution
 
-Where CamAwesome ships and how each venue is configured. Build-side packaging (installers, archives, winget manifests) is in [`../packaging/`](../packaging/README.md).
+Where AwesomeCam ships and how each venue is configured. Build-side packaging (installers, archives, winget manifests) is in [`../packaging/`](../packaging/README.md).
 
 ## Layout
 
@@ -17,7 +17,7 @@ Copy what you need: `distribution/secrets.example/steam.env.example` → `distri
 - No real value is ever committed, including IDs that look harmless. Templates use placeholders only.
 - Signing certificates (`.pfx`, `.p12`), Steam sentry files (`ssfn*`), `config.vdf` and `.env` files are ignored anywhere in the repo, not only here.
 - One venue, one folder. A venue's README states its status first: **Active**, **Planned** or **Not a fit**.
-- Store builds are configured with `-DCAMAWESOME_CHANNEL=<venue>`, which compiles the self-updater out. The store updates the app.
+- Store builds are configured with `-DAWESOMECAM_CHANNEL=<venue>`, which compiles the self-updater out. The store updates the app.
 
 ## Venues
 

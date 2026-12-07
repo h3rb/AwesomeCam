@@ -6,7 +6,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtCore
 import QtQuick.Dialogs
-import CamAwesome
+import AwesomeCam
 
 Pane {
     id: page
@@ -361,7 +361,7 @@ Pane {
             Label { text: qsTr("When I press Record") }
             RowLayout {
                 CheckBox { id: countdownBox; text: qsTr("Count down 3, 2, 1"); checked: true; ToolTip.visible: hovered; ToolTip.text: qsTr("Count down 3, 2, 1 on screen before recording starts") }
-                CheckBox { id: minimizeBox; text: qsTr("Minimize this window until I stop"); ToolTip.visible: hovered; ToolTip.text: qsTr("Get CamAwesome out of the way while recording. Ctrl+Shift+R or the notification-area icon stops it") }
+                CheckBox { id: minimizeBox; text: qsTr("Minimize this window until I stop"); ToolTip.visible: hovered; ToolTip.text: qsTr("Get AwesomeCam out of the way while recording. Ctrl+Shift+R or the notification-area icon stops it") }
             }
 
             Label { text: qsTr("When I stop") }

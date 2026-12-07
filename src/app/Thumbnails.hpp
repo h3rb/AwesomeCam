@@ -11,12 +11,12 @@
 #include <utility>
 #include <vector>
 
-namespace camawesome::media {
+namespace awesomecam::media {
 struct DecodedFrame;
 class VideoDecoder;
-} // namespace camawesome::media
+} // namespace awesomecam::media
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 // Small pictures of video files for the timeline strip: image://thumbnails/<file>@<milliseconds>, where
 // <file> is the percent-encoded path. Each is the keyframe at or before that time, decoded in software on
@@ -40,4 +40,4 @@ private:
     QThreadPool pool_;
 };
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

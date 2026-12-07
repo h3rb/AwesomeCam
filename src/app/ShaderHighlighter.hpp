@@ -8,7 +8,7 @@
 #include <QSyntaxHighlighter>
 #include <QtQml/qqmlregistration.h>
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 // Colours GLSL in a TextArea, for the shader code editor: keywords, types, the ShaderToy names (iTime,
 // iChannel0...), numbers and comments. Set `document` to the TextArea's textDocument.
@@ -32,4 +32,4 @@ private:
     QPointer<QSyntaxHighlighter> highlighter_; // a child of the text document
 };
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

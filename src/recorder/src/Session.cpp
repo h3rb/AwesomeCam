@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "camawesome/recorder/Session.hpp"
+#include "awesomecam/recorder/Session.hpp"
 
-#include "camawesome/capture/Audio.hpp"
-#include "camawesome/capture/Camera.hpp"
-#include "camawesome/capture/FrameStats.hpp"
-#include "camawesome/media/Recording.hpp"
-#include "camawesome/media/Repair.hpp"
-#include "camawesome/media/VideoEncoder.hpp"
+#include "awesomecam/capture/Audio.hpp"
+#include "awesomecam/capture/Camera.hpp"
+#include "awesomecam/capture/FrameStats.hpp"
+#include "awesomecam/media/Recording.hpp"
+#include "awesomecam/media/Repair.hpp"
+#include "awesomecam/media/VideoEncoder.hpp"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -21,10 +21,10 @@
 #include <mutex>
 #include <stdexcept>
 
-namespace camawesome::recorder {
+namespace awesomecam::recorder {
 
-namespace cap = camawesome::capture;
-namespace med = camawesome::media;
+namespace cap = awesomecam::capture;
+namespace med = awesomecam::media;
 namespace fs = std::filesystem;
 
 namespace {
@@ -37,8 +37,8 @@ fs::path markerFor(const fs::path& recording)
 void writeInput(const std::string& path, const std::vector<cap::InputEvent>& events, std::int64_t originNs, const cap::Rect& area)
 {
     std::ofstream f(path, std::ios::binary);
-    // Same format as camawesome-cli capture --input: microseconds from the recording's origin.
-    f << "{\"format\":\"camawesome-input/0\",\"originX\":" << area.x << ",\"originY\":" << area.y << ",\"width\":" << area.width
+    // Same format as awesomecam-cli capture --input: microseconds from the recording's origin.
+    f << "{\"format\":\"awesomecam-input/0\",\"originX\":" << area.x << ",\"originY\":" << area.y << ",\"width\":" << area.width
       << ",\"height\":" << area.height << "}\n";
     static const char* kTypes[] = {"move", "down", "up", "wheel", "key", "pad"};
     for (const auto& e : events) {
@@ -366,4 +366,4 @@ void recoverUnfinished(const fs::path& recording)
     fs::remove(markerFor(recording), ec);
 }
 
-} // namespace camawesome::recorder
+} // namespace awesomecam::recorder

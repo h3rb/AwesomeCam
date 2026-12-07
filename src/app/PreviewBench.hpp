@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 class PreviewItem;
 
@@ -69,4 +69,4 @@ private:
     std::string pluginError_;
 };
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

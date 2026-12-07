@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Thumbnails.hpp"
 
-#include "camawesome/media/VideoDecoder.hpp"
+#include "awesomecam/media/VideoDecoder.hpp"
 
 #include <QRunnable>
 #include <QThread>
@@ -15,7 +15,7 @@
 #include <exception>
 #include <iterator>
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 namespace {
 
@@ -153,4 +153,4 @@ QImage Thumbnails::toImage(const media::DecodedFrame& f, int height)
     return out;
 }
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

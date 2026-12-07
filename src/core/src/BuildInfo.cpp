@@ -1,20 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "camawesome/core/BuildInfo.hpp"
+#include "awesomecam/core/BuildInfo.hpp"
 
-#include "camawesome/core/BuildInfo.h"
+#include "awesomecam/core/BuildInfo.h"
 
-namespace camawesome::core {
+namespace awesomecam::core {
 
 const BuildInfo& buildInfo() noexcept
 {
     static constexpr BuildInfo info{
-        CAMAWESOME_VERSION,
-        CAMAWESOME_CHANNEL,
-        CAMAWESOME_COPYRIGHT,
-        CAMAWESOME_SELF_UPDATE != 0,
+        AWESOMECAM_VERSION,
+        AWESOMECAM_CHANNEL,
+        AWESOMECAM_COPYRIGHT,
+        AWESOMECAM_SELF_UPDATE != 0,
     };
     return info;
 }
 
-} // namespace camawesome::core
+} // namespace awesomecam::core
