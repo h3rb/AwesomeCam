@@ -54,6 +54,9 @@ QVariantList keyframeList(const core::Clip& c)
                                {QStringLiteral("scale"), k.motion.scale},
                                {QStringLiteral("opacity"), k.motion.opacity},
                                {QStringLiteral("rotation"), k.motion.rotation},
+                               {QStringLiteral("sx"), k.motion.sx},
+                               {QStringLiteral("sy"), k.motion.sy},
+                               {QStringLiteral("corners"), QVariantList(k.motion.corners.begin(), k.motion.corners.end())},
                                {QStringLiteral("ease"), QString::fromLatin1(core::easeName(k.ease))}});
     }
     return out;

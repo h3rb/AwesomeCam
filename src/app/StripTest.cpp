@@ -129,10 +129,12 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
         check("a selected video clip shows Motion", motion != nullptr && motion->isVisible());
     });
     steps->push_back([=] {
-        auto* editor = rootObject->findChild<QQuickItem*>(QStringLiteral("motionEditor"));
+        auto* editor = rootObject->findChild<QQuickItem*>(QStringLiteral("transformEditor"));
         if (editor == nullptr || !editor->isVisible()) return;
-        const double k = editor->width() / 1920.0;
-        const QPointF from = editor->mapToScene(QPointF(editor->width() / 2, editor->height() / 2));
+        const QVariantList map = editor->property("map").toList();
+        const double k = map.value(0).toDouble();
+        const QPointF centre(map.value(0).toDouble() * 960 + map.value(1).toDouble(), map.value(2).toDouble() * 540 + map.value(3).toDouble());
+        const QPointF from = editor->mapToScene(centre);
         drag(w, from, from + QPointF(200 * k, 100 * k)); // 200 canvas px right, 100 down
     });
     steps->push_back([=] {
@@ -140,6 +142,40 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
         const QVariantMap key = keys.value(0).toMap();
         check("drag the picture: a keyframe moves it", keys.size() == 1 && std::abs(key.value(QStringLiteral("x")).toDouble() - 200) <= 3 &&
                                                           std::abs(key.value(QStringLiteral("y")).toDouble() - 100) <= 3);
+    });
+    steps->push_back([=] {
+        // The top-left corner 480 canvas px right: the picture is stretched to three quarters of its width.
+        auto* editor = rootObject->findChild<QQuickItem*>(QStringLiteral("transformEditor"));
+        QQuickItem* handle = nullptr;
+        if (editor != nullptr)
+            for (QQuickItem* c : editor->childItems())
+                if (c->objectName() == QStringLiteral("transformHandle0")) handle = c; // made by a Repeater: not a QObject child
+        if (handle == nullptr || !handle->isVisible()) return;
+        const double k = editor->property("map").toList().value(0).toDouble();
+        const QPointF from = handle->mapToScene(QPointF(handle->width() / 2, handle->height() / 2));
+        drag(w, from, from + QPointF(480 * k, 0));
+    });
+    steps->push_back([=] {
+        const QVariantMap key = clipAt(0, 0).value(QStringLiteral("keyframes")).toList().value(0).toMap();
+        check("drag a corner: the picture is stretched", std::abs(key.value(QStringLiteral("sx")).toDouble() - 0.75) < 0.02 &&
+                                                            std::abs(key.value(QStringLiteral("sy")).toDouble() - 1.0) < 0.02);
+    });
+    steps->push_back([=] {
+        // The turn handle a quarter circle round the centre: turned 90 degrees.
+        auto* handle = rootObject->findChild<QQuickItem*>(QStringLiteral("rotateHandle"));
+        auto* editor = rootObject->findChild<QQuickItem*>(QStringLiteral("transformEditor"));
+        if (handle == nullptr || editor == nullptr || !handle->isVisible()) return;
+        const QVariantMap pic = editor->property("pic").toMap();
+        const QVariantList map = editor->property("map").toList();
+        const QPointF centre = editor->mapToScene(QPointF(map.value(0).toDouble() * pic.value(QStringLiteral("cx")).toDouble() + map.value(1).toDouble(),
+                                                          map.value(2).toDouble() * pic.value(QStringLiteral("cy")).toDouble() + map.value(3).toDouble()));
+        const QPointF from = handle->mapToScene(QPointF(handle->width() / 2, handle->height() / 2));
+        const QPointF v = from - centre;
+        drag(w, from, centre + QPointF(-v.y(), v.x()));
+    });
+    steps->push_back([=] {
+        const QVariantMap key = clipAt(0, 0).value(QStringLiteral("keyframes")).toList().value(0).toMap();
+        check("drag the turn handle: the picture turns", std::abs(key.value(QStringLiteral("rotation")).toDouble() - 90) < 3);
     });
     steps->push_back([=] {
         QMetaObject::invokeMethod(rootObject, "splitClips");
@@ -298,7 +334,7 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
             project->undo();
             ++undone;
         }
-        check("undo everything, back to an empty project", undone == 15 && project->tracks().isEmpty());
+        check("undo everything, back to an empty project", undone == 17 && project->tracks().isEmpty());
     });
     // The shortcuts list opens and lists every shortcut.
     steps->push_back([=] {

@@ -1164,37 +1164,102 @@ void addTimelineCommands(CommandBus& bus, Project& p)
              "Set a keyframe on a video clip at timeline time `at`: where its picture is (x, y: canvas pixels its centre moves), "
              "its scale, opacity and rotation (degrees). Values not given are what the clip shows there now; a keyframe "
              "already at that time is changed. Between keyframes the picture eases from one to the next; `ease` says how it "
-             "leaves this one (smooth, linear or hold)",
+             "leaves this one (smooth, linear or hold). sx and sy stretch it across and down on top of scale; corners pulls "
+             "each corner (top-left, top-right, bottom-right, bottom-left, x then y) off its place, as fractions of its size. "
+             "With mode \"clip\" the change goes to the whole clip instead: without keyframes it holds for the whole clip "
+             "(one keyframe); with them, every keyframe moves by the same change, so the animation is kept",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"at":{"type":"number","minimum":0},
                         "x":{"type":"number","minimum":-3840,"maximum":3840},"y":{"type":"number","minimum":-2160,"maximum":2160},
                         "scale":{"type":"number","minimum":0.05,"maximum":10},"opacity":{"type":"number","minimum":0,"maximum":1},
-                        "rotation":{"type":"number","minimum":-360,"maximum":360},"ease":{"enum":["smooth","linear","hold"]}},
+                        "rotation":{"type":"number","minimum":-360,"maximum":360},"ease":{"enum":["smooth","linear","hold"]},
+                        "sx":{"type":"number","minimum":0.05,"maximum":20},"sy":{"type":"number","minimum":0.05,"maximum":20},
+                        "corners":{"type":"array","items":{"type":"number","minimum":-0.45,"maximum":0.45}},
+                        "mode":{"enum":["keyframe","clip"],"default":"keyframe"}},
                         "required":["clip","at"],"additionalProperties":false})")},
             [&p](const Json& a) {
-                return changing(p, [&] {
+                CommandResult r = changing(p, [&] {
                     Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
                     if (!c.plugin.empty()) refuse(c.id + " is a " + c.plugin + ", not a video clip");
                     const Micros at = toMicros(a["at"]);
                     if (at < c.start || at > c.end()) refuse("the keyframe must be inside the clip (" + std::to_string(toSeconds(c.start)) + " s to " +
                                                              std::to_string(toSeconds(c.end())) + " s)");
+                    if (a.contains("corners") && a["corners"].size() != 8) refuse("corners takes 8 numbers: x and y for each of the 4 corners");
                     const Micros source = c.sourceAt(at);
                     std::vector<Keyframe> keys = keyframesOf(c);
+                    const auto apply = [&a](Motion m) {
+                        if (a.contains("x")) m.x = a["x"].get<double>();
+                        if (a.contains("y")) m.y = a["y"].get<double>();
+                        if (a.contains("scale")) m.scale = a["scale"].get<double>();
+                        if (a.contains("opacity")) m.opacity = a["opacity"].get<double>();
+                        if (a.contains("rotation")) m.rotation = a["rotation"].get<double>();
+                        if (a.contains("sx")) m.sx = a["sx"].get<double>();
+                        if (a.contains("sy")) m.sy = a["sy"].get<double>();
+                        if (a.contains("corners"))
+                            for (std::size_t i = 0; i < 8; ++i) m.corners[i] = a["corners"][i].get<double>();
+                        return m;
+                    };
+                    if (a["mode"] == "clip") {
+                        if (keys.empty()) {
+                            Keyframe k{c.in, apply(Motion{})};
+                            if (a.contains("ease")) k.ease = easeFrom(a["ease"].get<std::string>());
+                            keys.push_back(k);
+                        } else {
+                            const Motion now = motionAt(keys, source);
+                            const Motion wanted = apply(now);
+                            for (Keyframe& k : keys) k.motion = shiftMotion(k.motion, now, wanted);
+                        }
+                        setKeyframes(c, std::move(keys));
+                        return clipJson(c);
+                    }
                     auto same = std::find_if(keys.begin(), keys.end(), [source](const Keyframe& k) { return std::llabs(k.at - source) < kKeyframeSnap; });
                     Keyframe k{source, motionAt(keys, source)};
                     if (same != keys.end()) {
                         k = *same;
                         keys.erase(same);
                     }
-                    if (a.contains("x")) k.motion.x = a["x"].get<double>();
-                    if (a.contains("y")) k.motion.y = a["y"].get<double>();
-                    if (a.contains("scale")) k.motion.scale = a["scale"].get<double>();
-                    if (a.contains("opacity")) k.motion.opacity = a["opacity"].get<double>();
-                    if (a.contains("rotation")) k.motion.rotation = a["rotation"].get<double>();
+                    k.motion = apply(k.motion);
                     if (a.contains("ease")) k.ease = easeFrom(a["ease"].get<std::string>());
                     keys.push_back(k);
                     setKeyframes(c, std::move(keys));
                     return clipJson(c);
                 });
+                r.label = a["mode"] == "clip" ? "Transform clip" : "Set keyframe";
+                return r;
+            });
+
+    bus.add({"clip.reset-motion",
+             "Put a video clip's picture back where and how it was placed: with mode \"clip\" (the default), every keyframe "
+             "and the crop go; with mode \"keyframe\", only the keyframe at timeline time `at` goes back to no move, size, "
+             "stretch, turn or corner pull (and full opacity)",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},"at":{"type":"number","minimum":0},
+                        "mode":{"enum":["keyframe","clip"],"default":"clip"}},
+                        "required":["clip"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                CommandResult r = changing(p, [&] {
+                    Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
+                    if (!c.plugin.empty()) refuse(c.id + " is a " + c.plugin + ", not a video clip");
+                    if (!c.params.is_object()) c.params = Json::object();
+                    if (a["mode"] == "clip") {
+                        c.params.erase("keyframes");
+                        c.params.erase("crop");
+                        return clipJson(c);
+                    }
+                    if (!a.contains("at")) refuse("mode \"keyframe\" needs `at`");
+                    const Micros at = toMicros(a["at"]);
+                    if (at < c.start || at > c.end()) refuse("`at` must be inside the clip");
+                    const Micros source = c.sourceAt(at);
+                    std::vector<Keyframe> keys = keyframesOf(c);
+                    auto same = std::find_if(keys.begin(), keys.end(), [source](const Keyframe& k) { return std::llabs(k.at - source) < kKeyframeSnap; });
+                    if (same != keys.end()) {
+                        same->motion = Motion{};
+                    } else {
+                        keys.push_back(Keyframe{source, Motion{}});
+                    }
+                    setKeyframes(c, std::move(keys));
+                    return clipJson(c);
+                });
+                r.label = "Reset transform";
+                return r;
             });
 
     bus.add({"clip.motion-preset",
