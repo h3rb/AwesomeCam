@@ -167,6 +167,7 @@ ProjectController::ProjectController(QObject* parent) : QObject(parent), prober_
 {
     core::addTimelineCommands(bus_, project_);
     bus_.setObserver([this](const std::string& kind, const std::string& name, const core::Json& params) {
+        forgetLists(); // any command may have changed the project
         if (!bus_.undoable(name)) return; // queries and record.* change nothing in the project
         if (!replaying_) journal_.append(kind, name, params);
         modified_ = true;
@@ -182,6 +183,8 @@ ProjectController::ProjectController(QObject* parent) : QObject(parent), prober_
             project_.history.erase(project_.history.begin(), project_.history.begin() + static_cast<std::ptrdiff_t>(project_.history.size() - core::Project::kMaxHistory));
         emit historyChanged();
     });
+    // First, so the lists are made afresh before anything that reads them hears of the change.
+    connect(this, &ProjectController::changed, this, [this] { forgetLists(); });
     connect(this, &ProjectController::changed, this, &ProjectController::historyChanged); // a new or opened project
 
     // Journals live with the settings: in the portable data folder, or the user's app data.
@@ -976,6 +979,13 @@ void ProjectController::discardRecovery(const QString& journal)
 
 QVariantList ProjectController::clips() const
 {
+    auto& slot = lists_[0]; // clips
+    if (!slot) slot = clipsNow();
+    return *slot;
+}
+
+QVariantList ProjectController::clipsNow() const
+{
     QVariantList out;
     const auto transitions = core::clipTransitions(project_);
     for (std::size_t t = 0; t < project_.tracks.size(); ++t) {
@@ -1033,6 +1043,13 @@ QVariantList ProjectController::clips() const
 
 QVariantList ProjectController::sounds() const
 {
+    auto& slot = lists_[1]; // sounds
+    if (!slot) slot = soundsNow();
+    return *slot;
+}
+
+QVariantList ProjectController::soundsNow() const
+{
     QVariantList out;
     for (const auto& track : project_.tracks) {
         for (const auto& c : track.clips) {
@@ -1060,6 +1077,13 @@ QVariantList ProjectController::sounds() const
 
 QVariantList ProjectController::zooms() const
 {
+    auto& slot = lists_[5]; // zooms
+    if (!slot) slot = zoomsNow();
+    return *slot;
+}
+
+QVariantList ProjectController::zoomsNow() const
+{
     QVariantList out;
     for (const auto& track : project_.tracks) {
         if (track.kind != "zoom") continue;
@@ -1079,6 +1103,13 @@ QVariantList ProjectController::zooms() const
 }
 
 QVariantList ProjectController::cursors() const
+{
+    auto& slot = lists_[6]; // cursors
+    if (!slot) slot = cursorsNow();
+    return *slot;
+}
+
+QVariantList ProjectController::cursorsNow() const
 {
     QVariantList out;
     for (std::size_t t = 0; t < project_.tracks.size(); ++t) {
@@ -1162,6 +1193,13 @@ void ProjectController::copyChapters() const
 
 QVariantList ProjectController::markers() const
 {
+    auto& slot = lists_[8]; // markers
+    if (!slot) slot = markersNow();
+    return *slot;
+}
+
+QVariantList ProjectController::markersNow() const
+{
     QVariantList out;
     for (const auto& k : project_.markers) {
         out.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(k.id)},
@@ -1172,6 +1210,13 @@ QVariantList ProjectController::markers() const
 }
 
 QVariantList ProjectController::captions() const
+{
+    auto& slot = lists_[7]; // captions
+    if (!slot) slot = captionsNow();
+    return *slot;
+}
+
+QVariantList ProjectController::captionsNow() const
 {
     QVariantList out;
     for (const auto& track : project_.tracks) {
@@ -1196,6 +1241,13 @@ QVariantList ProjectController::captions() const
 }
 
 QVariantList ProjectController::filters() const
+{
+    auto& slot = lists_[4]; // filters
+    if (!slot) slot = filtersNow();
+    return *slot;
+}
+
+QVariantList ProjectController::filtersNow() const
 {
     QVariantList out;
     for (std::size_t t = 0; t < project_.tracks.size(); ++t) {
@@ -1375,6 +1427,13 @@ QVariantList ProjectController::filterPresets()
 
 QVariantList ProjectController::overlays() const
 {
+    auto& slot = lists_[3]; // overlays
+    if (!slot) slot = overlaysNow();
+    return *slot;
+}
+
+QVariantList ProjectController::overlaysNow() const
+{
     QVariantList out;
     for (std::size_t ti = 0; ti < project_.tracks.size(); ++ti) {
         const auto& track = project_.tracks[ti];
@@ -1404,6 +1463,13 @@ QVariantList ProjectController::peaks(const QString& mediaId, double from, doubl
 }
 
 QVariantList ProjectController::tracks() const
+{
+    auto& slot = lists_[2]; // tracks
+    if (!slot) slot = tracksNow();
+    return *slot;
+}
+
+QVariantList ProjectController::tracksNow() const
 {
     QVariantList out;
     for (const auto& track : project_.tracks) {
