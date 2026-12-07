@@ -71,6 +71,8 @@ class PreviewItem : public QQuickRhiItem {
     Q_PROPERTY(double viewCenterX READ viewCenterX WRITE setViewCenterX NOTIFY viewChanged)
     Q_PROPERTY(double viewCenterY READ viewCenterY WRITE setViewCenterY NOTIFY viewChanged)
     Q_PROPERTY(QRectF canvasRect READ canvasRect NOTIFY viewChanged)
+    // The project's frame (core::Canvas::frame), what is exported, in item coordinates. The rest is pasteboard.
+    Q_PROPERTY(QRectF frameRect READ frameRect NOTIFY viewChanged)
     // Registers preview.play, preview.pause, preview.seek and preview.status on the project's command bus.
     Q_PROPERTY(camawesome::app::ProjectController* project READ project WRITE setProject NOTIFY projectChanged)
 
@@ -122,15 +124,19 @@ public:
     void setViewCenterX(double x);
     double viewCenterY() const { return viewCenter_.y(); }
     void setViewCenterY(double y);
-    QRectF canvasRect() const { return viewRect(QSizeF(width(), height()), viewScale_, viewCenter_); }
+    QRectF canvasRect() const { return viewRect(QSizeF(width(), height()), viewScale_, viewCenter_, frame()); }
+    QRectF frameRect() const;
+    // The project's frame on the canvas, in canvas units (the whole canvas without a project).
+    QRectF frame() const;
     // Zoom the view by `factor`, keeping the canvas point under (x, y) (item coordinates) where it is.
     Q_INVOKABLE void zoomAt(double factor, double x, double y);
     // Move the view by (dx, dy) item pixels, as a drag of the pasteboard does.
     Q_INVOKABLE void panBy(double dx, double dy);
     // Back to the whole frame, as large as fits.
     Q_INVOKABLE void fitView();
-    // The frame's place in an item of `size` for this view (any unit: the renderer passes pixels).
-    static QRectF viewRect(QSizeF size, double scale, QPointF center);
+    // The canvas's place in an item of `size` for this view (any unit: the renderer passes pixels); at scale 1
+    // `frame` (canvas units) fits the item.
+    static QRectF viewRect(QSizeF size, double scale, QPointF center, QRectF frame);
 
     // For the bench (GUI thread).
     std::int64_t playheadNs() const;
@@ -282,6 +288,7 @@ private:
     ProjectController* project_ = nullptr;
     double viewScale_ = 1;
     QPointF viewCenter_{core::kCanvasWidth / 2, core::kCanvasHeight / 2};
+    QRectF lastFrame_{0, 0, core::kCanvasWidth, core::kCanvasHeight}; // to refit the view when it changes
 };
 
 } // namespace camawesome::app

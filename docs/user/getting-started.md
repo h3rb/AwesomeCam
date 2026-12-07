@@ -49,6 +49,7 @@ The **Preview** tab holds the timeline: one row per track, the preview above it,
 - **Undo** and **Redo** (Ctrl+Z, Ctrl+Y) cover every change.
 - Zoom the timeline with **=** and **-**, and **0** fits it all.
 - Zoom the **canvas view** with the mouse wheel over the picture, or the **−** and **+** buttons at its bottom right (Ctrl+Shift+= and Ctrl+Shift+-), from 10% to 800%. Zoomed out, you see the pasteboard around the frame: callouts, pictures and clips can wait there, dimmed, and are not exported until they move onto the frame. Drag off the frame or with the middle button to move the view; click the percentage (Ctrl+Shift+1) to fit the frame again. This changes only what you see, never the video.
+- **Frame** in the toolbar sets the project's size: HD, 720p, 1440p, 4K, vertical 9:16, square, 4:5, ultrawide, or a custom size. Export makes that size by default. A frame of another shape than 16:9 is that shape taken out of the canvas (**Custom size…** also sets where); the rest of the canvas is pasteboard, dimmed and not exported, and guides follow the frame.
 
 Press **F1** (or **Shortcuts**) for every keyboard shortcut.
 
