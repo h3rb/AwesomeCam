@@ -167,7 +167,9 @@ ProjectController::ProjectController(QObject* parent) : QObject(parent), prober_
 {
     core::addTimelineCommands(bus_, project_);
     bus_.setObserver([this](const std::string& kind, const std::string& name, const core::Json& params) {
-        forgetLists(); // any command may have changed the project
+        // Any command may have changed the project. The lists go before the signal, because QML reads the
+        // properties again before any slot connected to it runs.
+        forgetLists();
         if (!bus_.undoable(name)) return; // queries and record.* change nothing in the project
         if (!replaying_) journal_.append(kind, name, params);
         modified_ = true;
@@ -183,8 +185,6 @@ ProjectController::ProjectController(QObject* parent) : QObject(parent), prober_
             project_.history.erase(project_.history.begin(), project_.history.begin() + static_cast<std::ptrdiff_t>(project_.history.size() - core::Project::kMaxHistory));
         emit historyChanged();
     });
-    // First, so the lists are made afresh before anything that reads them hears of the change.
-    connect(this, &ProjectController::changed, this, [this] { forgetLists(); });
     connect(this, &ProjectController::changed, this, &ProjectController::historyChanged); // a new or opened project
 
     // Journals live with the settings: in the portable data folder, or the user's app data.
@@ -965,6 +965,7 @@ bool ProjectController::recover(const QString& journal)
     QFile::remove(journal);
     QFile::remove(journal + QStringLiteral(".lock"));
     setError(r.skipped == 0 ? QString() : tr("Recovered %1 change(s); %2 could not be replayed.").arg(r.applied).arg(r.skipped));
+    forgetLists();
     emit changed();
     scanRecoverable();
     return true;
@@ -1395,6 +1396,7 @@ void ProjectController::startFaces(std::vector<FaceJob> jobs)
                             : found == 0     ? tr("No faces found.")
                                              : tr("Faces found in %n moment(s).", nullptr, static_cast<int>(found));
             emit facesChanged();
+            forgetLists();
             emit changed();
         }, Qt::QueuedConnection);
     });
@@ -1911,6 +1913,7 @@ void ProjectController::newProject()
     filePath_.clear();
     restartJournal();
     setError({});
+    forgetLists();
     emit changed();
 }
 
@@ -1992,6 +1995,7 @@ bool ProjectController::save(const QString& path)
     rememberRecent(path);
     restartJournal();
     setError({});
+    forgetLists();
     emit changed();
     return true;
 }
@@ -2020,6 +2024,7 @@ bool ProjectController::load(const QString& path)
     rememberRecent(path);
     restartJournal();
     setError({});
+    forgetLists();
     emit changed();
     return true;
 }
