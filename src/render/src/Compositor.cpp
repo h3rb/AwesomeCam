@@ -248,12 +248,18 @@ void Compositor::prepare(QRhiResourceUpdateBatch* updates, QRhiRenderTarget* tar
 
 void Compositor::draw(QRhiCommandBuffer* cb, QSize outputPixels)
 {
-    if (res_->pipeline == nullptr) return;
+    draw(cb, outputPixels, 0, active_);
+}
+
+void Compositor::draw(QRhiCommandBuffer* cb, QSize outputPixels, std::size_t first, std::size_t count)
+{
+    if (res_->pipeline == nullptr || first >= active_) return;
+    count = std::min(count, active_ - first);
     cb->setGraphicsPipeline(res_->pipeline.get());
     cb->setViewport(QRhiViewport(0, 0, static_cast<float>(outputPixels.width()), static_cast<float>(outputPixels.height())));
     cb->setScissor(scissorFor(clip_, outputPixels));
     const QRhiCommandBuffer::VertexInput vertices(res_->quad.get(), 0);
-    for (std::size_t i = 0; i < active_; ++i) {
+    for (std::size_t i = first; i < first + count; ++i) {
         Slot& slot = *slots_[i];
         if (!slot.visible) continue;
         cb->setShaderResources(slot.srb.get());

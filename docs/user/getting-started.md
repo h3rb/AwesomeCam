@@ -115,6 +115,18 @@ A selected video clip has **In** and **Out** transitions: dissolve, fade through
 - **Captions… › Cut filler words…** finds "um", "uh" and the like in transcribed captions and, on your OK, cuts them out of every track.
 - **Captions… › Caption style** sets their size, place (bottom or top), box and colour.
 
+### Effects and particles
+
+- **Effects** adds a filter clip at the playhead. **Looks** are ready-made (Retro TV, Worn VHS tape, Film noir, Cyberpunk glitch, Comic book, Underwater and more); the other submenus add one filter: colour (grayscale, sepia, hue, curves…), retro (CRT, VHS, 8-bit console, film), distortion (glitch, shake, wave, rain on glass…), blur (gaussian, zoom, motion, bokeh, tilt-shift), light (glow, flares, vignette), stylize (toon, edges, halftone, bezel) and chroma key.
+- **Particles** adds dust, bokeh, rain, snow, fog, embers, smoke, confetti, fireflies, stars, data streams and more, from a preset or one kind at a time.
+- Filter clips go on their own **Filters** tracks and can be moved, trimmed and split like any clip. Select one to change it on the right:
+  - **Applies to**: everything below its track (like an adjustment layer), everything above it, only the one video track just below it, or the whole finished frame (captions included).
+  - **Fade** eases the filters in and out at the clip's ends.
+  - **Presets** swaps in a look or a particle preset (Undo brings yours back).
+  - The chips are the filters, run left to right. **Add filter** adds one; **Run earlier** and **Run later** change the order; **Strength** blends each with the picture before it. Every setting has a tooltip, and double-clicking a slider resets it.
+- Particles have **Amount**, **Size**, **Speed**, **Direction**, **Wander**, **Depth** (big blurred ones near you, small sharp ones far away), **Layers**, **Colour** and **Blend**: **Screen** or **Add** to glow over the picture, **Normal** to cover it.
+- Several filter clips at once stack: the higher track runs after the lower one, and whole-frame filters run last.
+
 ### The look
 
 **Look** sets the video on a background with rounded corners and a shadow (midnight, ocean, sunset, forest, graphite, paper), or **full frame** for none.

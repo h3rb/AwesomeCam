@@ -40,6 +40,9 @@ struct Layer {
     std::array<float, 4> chromaKey{0, 0, 0, 0};
     // Colour adjustment (core::ColorAdjust): brightness, contrast, saturation, and 1 when on.
     std::array<float, 4> adjust{0, 0, 0, 0};
+    // The project track it comes from (its index): filters (Effects.hpp) pick layers by it. Blur regions
+    // take the track of their annotation.
+    int track = 0;
 };
 
 // Draws decoded frames as layers with the GPU: uploads each new frame's planes once, converts YUV to RGB
@@ -56,6 +59,8 @@ public:
     void prepare(QRhiResourceUpdateBatch* updates, QRhiRenderTarget* target, std::span<const Layer> layers);
     // Inside the render pass: draw the layers prepared last.
     void draw(QRhiCommandBuffer* cb, QSize outputPixels);
+    // Only layers [first, first + count) of those prepared last.
+    void draw(QRhiCommandBuffer* cb, QSize outputPixels, std::size_t first, std::size_t count);
     // Draws only inside this rectangle (output pixels); empty: the whole output. For a zoomed picture that
     // must stay inside the preview's letterbox.
     void setClip(QRect clip) { clip_ = clip; }
