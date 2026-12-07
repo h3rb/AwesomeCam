@@ -3,6 +3,7 @@
 #include "camawesome/render/Effects.hpp"
 
 #include "camawesome/core/Filters.hpp"
+#include "camawesome/media/VideoDecoder.hpp"
 #include "camawesome/render/ShapeRenderer.hpp"
 
 #include <QFile>
@@ -14,6 +15,8 @@
 #include <rhi/qshaderbaker.h>
 
 #include <algorithm>
+#include <cctype>
+#include <cstdint>
 #include <climits>
 #include <cmath>
 #include <cstring>
@@ -450,6 +453,93 @@ struct Effects::Resources {
     };
     std::map<std::string, Animation> animations;
 
+    // A video picture: decoded frame by frame as the clip plays, at most 1280 across.
+    struct VideoPicture {
+        std::unique_ptr<media::VideoDecoder> decoder;
+        std::int64_t shownFrom = INT64_MIN; // the frame in the texture covers [shownFrom, shownTo)
+        std::int64_t shownTo = INT64_MIN;
+        std::int64_t readTo = INT64_MIN; // where the decoder is: the end of the last frame it gave
+    };
+    std::map<std::string, VideoPicture> videos;
+
+    static bool isVideoFile(const std::string& path)
+    {
+        const auto dot = path.find_last_of('.');
+        if (dot == std::string::npos) return false;
+        std::string ext = path.substr(dot + 1);
+        std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return ext == "mp4" || ext == "mov" || ext == "mkv" || ext == "webm" || ext == "avi" || ext == "m4v";
+    }
+
+    // A decoded frame as RGBA, every `step`th pixel, so a big video stays small.
+    static QImage toImage(const media::DecodedFrame& f, int step)
+    {
+        const int w = f.width / step;
+        const int h = f.height / step;
+        QImage out(w, h, QImage::Format_RGBA8888_Premultiplied);
+        if (out.isNull() || f.planes[0] == nullptr) return {};
+        const bool nv12 = f.layout == media::PlaneLayout::Nv12;
+        // BT.709 or BT.601, limited or full range.
+        const float kr = f.bt601 ? 0.299f : 0.2126f;
+        const float kb = f.bt601 ? 0.114f : 0.0722f;
+        const float kg = 1 - kr - kb;
+        const float ys = f.fullRange ? 1.0f : 255.0f / 219.0f;
+        const float cs = f.fullRange ? 1.0f : 255.0f / 224.0f;
+        const float yo = f.fullRange ? 0.0f : 16.0f;
+        for (int y = 0; y < h; ++y) {
+            const int sy = y * step;
+            const std::uint8_t* yr = f.planes[0] + static_cast<std::ptrdiff_t>(sy) * f.strides[0];
+            const std::uint8_t* ur = f.planes[1] + static_cast<std::ptrdiff_t>(sy / 2) * f.strides[1];
+            const std::uint8_t* vr = nv12 ? ur : f.planes[2] + static_cast<std::ptrdiff_t>(sy / 2) * f.strides[2];
+            const std::uint8_t* ar = f.layout == media::PlaneLayout::Yuva420p && f.planes[3] != nullptr
+                                         ? f.planes[3] + static_cast<std::ptrdiff_t>(sy) * f.strides[3]
+                                         : nullptr;
+            auto* o = out.scanLine(y);
+            for (int x = 0; x < w; ++x) {
+                const int sx = x * step;
+                const float Y = (static_cast<float>(yr[sx]) - yo) * ys;
+                const float U = (static_cast<float>(nv12 ? ur[(sx / 2) * 2] : ur[sx / 2]) - 128.0f) * cs;
+                const float V = (static_cast<float>(nv12 ? vr[(sx / 2) * 2 + 1] : vr[sx / 2]) - 128.0f) * cs;
+                const float r = Y + 2 * (1 - kr) * V;
+                const float b = Y + 2 * (1 - kb) * U;
+                const float g = (Y - kr * r - kb * b) / kg;
+                const float a = ar != nullptr ? ar[sx] / 255.0f : 1.0f;
+                auto px = [a](float c) { return static_cast<std::uint8_t>(std::clamp(c * a, 0.0f, 255.0f) + 0.5f); };
+                o[x * 4 + 0] = px(r);
+                o[x * 4 + 1] = px(g);
+                o[x * 4 + 2] = px(b);
+                o[x * 4 + 3] = static_cast<std::uint8_t>(a * 255.0f + 0.5f);
+            }
+        }
+        return out;
+    }
+
+    // The frame of `v` showing at `seconds` (its last one past the end), or a null image when the texture
+    // already holds it. A jump back, or more than two seconds ahead, seeks; otherwise it decodes forward.
+    static QImage videoFrame(VideoPicture& v, double seconds)
+    {
+        const auto& info = v.decoder->info();
+        const std::int64_t frame = static_cast<std::int64_t>(1e9 / std::max(1.0, info.frameRate));
+        std::int64_t t = static_cast<std::int64_t>(std::max(0.0, seconds) * 1e9);
+        if (info.durationNs > 0) t = std::min(t, info.durationNs - frame / 2);
+        if (t >= v.shownFrom && t < v.shownTo) return {};
+        if (t < v.readTo - frame || t > v.readTo + 2'000'000'000LL || v.readTo == INT64_MIN) v.decoder->seek(t);
+        std::shared_ptr<media::DecodedFrame> f;
+        for (int guard = 0; guard < 2000; ++guard) {
+            auto n = v.decoder->next(t);
+            if (!n) break; // the end: keep the last frame we had
+            v.readTo = n->ptsNs + std::max<std::int64_t>(1, n->durationNs);
+            if (n->holder) f = n;
+            if (v.readTo > t) break;
+        }
+        if (!f) return {};
+        v.shownFrom = f->ptsNs;
+        v.shownTo = f->ptsNs + std::max<std::int64_t>(1, f->durationNs);
+        int step = 1;
+        while (f->width / step > 1280 || f->height / step > 1280) ++step;
+        return toImage(*f, step);
+    }
+
     // The texture for `path` at `seconds` (an animated GIF plays once and holds its last frame, as a depth
     // video made for the clip does), uploaded through `b` when it changes; the grey one when there is none.
     QRhiTexture* image(const std::string& path, QRhiResourceUpdateBatch* b, double seconds = 0)
@@ -466,7 +556,19 @@ struct Effects::Resources {
             std::unique_ptr<QRhiTexture> t;
             QImageReader reader(QString::fromStdString(path));
             QImage img;
-            if (reader.supportsAnimation() && reader.imageCount() != 1) {
+            if (isVideoFile(path)) {
+                try {
+                    media::DecoderOptions options;
+                    options.hardware = "software";
+                    options.threads = 2;
+                    VideoPicture v;
+                    v.decoder = media::VideoDecoder::open(path, options);
+                    img = videoFrame(v, seconds);
+                    if (!img.isNull()) videos[path] = std::move(v);
+                } catch (const std::exception&) {
+                    img = {};
+                }
+            } else if (reader.supportsAnimation() && reader.imageCount() != 1) {
                 Animation a;
                 double at = 0;
                 // At most 1280 across and 256 MB of frames in all: a long GIF keeps its first part.
@@ -496,10 +598,18 @@ struct Effects::Resources {
                 if (t->create()) b->uploadTexture(t.get(), img);
                 else t.reset();
             }
-            if (images.size() > 16) images.clear(), userSrbs.clear(), animations.clear();
+            if (images.size() > 16) images.clear(), userSrbs.clear(), animations.clear(), videos.clear();
             it = images.emplace(path, std::move(t)).first;
         }
         if (!it->second) return grey.get();
+        if (auto v = videos.find(path); v != videos.end()) {
+            try {
+                const QImage f = videoFrame(v->second, seconds);
+                if (!f.isNull() && f.size() == it->second->pixelSize()) b->uploadTexture(it->second.get(), f);
+            } catch (const std::exception&) {
+                videos.erase(v); // keeps the last frame shown
+            }
+        }
         if (auto a = animations.find(path); a != animations.end()) {
             auto& an = a->second;
             const auto next = std::upper_bound(an.starts.begin(), an.starts.end(), std::max(0.0, seconds));
