@@ -20,7 +20,9 @@ class QNetworkAccessManager;
 class QNetworkReply;
 class QSaveFile;
 
+#include <array>
 #include <atomic>
+#include <optional>
 #include <functional>
 #include <thread>
 #include <memory>
@@ -250,6 +252,20 @@ private:
     void startDepthDownload();
     std::thread depthThread_;
     std::atomic<bool> depthRunning_{false};
+    std::atomic<bool> depthStop_{false}; // ends a depth video early (closing the app)
+    // The lists QML reads (clips, sounds, tracks, overlays, filters, zooms, cursors, captions, markers), made
+    // once after each change: dozens of bindings read them, and tracks() looks at files on disk for each clip.
+    mutable std::array<std::optional<QVariantList>, 9> lists_;
+    void forgetLists() const { lists_.fill(std::nullopt); }
+    QVariantList clipsNow() const;
+    QVariantList soundsNow() const;
+    QVariantList tracksNow() const;
+    QVariantList overlaysNow() const;
+    QVariantList filtersNow() const;
+    QVariantList zoomsNow() const;
+    QVariantList cursorsNow() const;
+    QVariantList captionsNow() const;
+    QVariantList markersNow() const;
     QNetworkAccessManager* depthNet_ = nullptr;
     QNetworkReply* depthReply_ = nullptr;
     std::unique_ptr<QSaveFile> depthFile_;

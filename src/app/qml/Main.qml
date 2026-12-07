@@ -1791,7 +1791,7 @@ ApplicationWindow {
                     // Only off the frame: a press on the frame goes to the editors (pictures, callouts, zooms),
                     // which would otherwise lose their drags to this one.
                     containmentMask: QtObject {
-                        function contains(point) {
+                        function contains(point: point): bool {
                             const f = preview.frameRect
                             return !(point.x >= f.x && point.y >= f.y && point.x < f.x + f.width && point.y < f.y + f.height)
                         }
@@ -2142,7 +2142,7 @@ ApplicationWindow {
                         visible: transformEditor.editing
                         anchors.fill: parent
                         containmentMask: QtObject {
-                            function contains(point) {
+                            function contains(point: point): bool {
                                 return transformEditor.editing && transformEditor.geom !== null
                                        && transformEditor.inside(transformEditor.corners(transformEditor.geom), point)
                             }

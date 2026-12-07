@@ -23,54 +23,100 @@ const DepthModelInfo& depthModel()
     return info;
 }
 
-void decodeFrameBgr(const std::string& path, double seconds, std::vector<std::uint8_t>& bgr, int& width, int& height)
+struct FrameReader::State {
+    std::string path;
+    std::unique_ptr<media::VideoDecoder> decoder;
+    std::shared_ptr<media::DecodedFrame> last; // the last frame read, with its picture
+    bool ended = false;
+};
+
+FrameReader::FrameReader() : state_(std::make_unique<State>()) {}
+FrameReader::~FrameReader() = default;
+
+void FrameReader::read(const std::string& path, double seconds, std::vector<std::uint8_t>& bgr, int& width, int& height)
 {
-    media::DecoderOptions options;
-    options.hardware = "software";
-    options.threads = 4;
-    auto decoder = media::VideoDecoder::open(path, options);
+    State& s = *state_;
     const auto at = static_cast<std::int64_t>(std::max(0.0, seconds) * 1e9);
-    decoder->seek(at);
-    std::shared_ptr<media::DecodedFrame> last;
-    for (;;) {
-        auto frame = decoder->next(at - 1);
-        if (!frame) break;
+    const auto covers = [&](const media::DecodedFrame& f) { return f.ptsNs <= at && at < f.ptsNs + std::max<std::int64_t>(f.durationNs, 1); };
+    // On from the last frame when the moment is a little after it (up to 3 s); else open and seek.
+    const bool onward = s.decoder && s.path == path && s.last && at >= s.last->ptsNs && at - s.last->ptsNs < 3'000'000'000LL;
+    if (!onward) {
+        media::DecoderOptions options;
+        options.hardware = "software";
+        options.threads = 4;
+        s.decoder = media::VideoDecoder::open(path, options);
+        s.path = path;
+        s.last.reset();
+        s.ended = false;
+        s.decoder->seek(at);
+    }
+    while (!s.ended && !(s.last && covers(*s.last))) {
+        auto frame = s.decoder->next(at - 1);
+        if (!frame) {
+            s.ended = true;
+            break;
+        }
         if (!frame->holder) continue;
-        last = frame;
+        s.last = frame;
         if (frame->ptsNs + std::max<std::int64_t>(frame->durationNs, 1) > at) break;
     }
-    if (!last) throw std::runtime_error("no picture at that moment of " + path);
-    frameToBgr(*last, bgr, width, height);
+    if (!s.last) throw std::runtime_error("no picture at that moment of " + path);
+    frameToBgr(*s.last, bgr, width, height);
+}
+
+void decodeFrameBgr(const std::string& path, double seconds, std::vector<std::uint8_t>& bgr, int& width, int& height)
+{
+    FrameReader().read(path, seconds, bgr, width, height);
 }
 
 #ifdef CAMAWESOME_HAVE_ONNX
 
-DepthMap estimateDepth(const std::string& modelPath, const std::uint8_t* bgr, int width, int height, int threads)
+struct DepthEstimator::Model {
+    Ort::Env env{ORT_LOGGING_LEVEL_ERROR, "camawesome-depth"};
+    Ort::Session session{nullptr};
+    std::string inName, outName;
+};
+
+DepthEstimator::DepthEstimator(const std::string& modelPath, int threads, bool steady) : model_(std::make_unique<Model>()), steady_(steady)
 {
     try {
-        Ort::Env env{ORT_LOGGING_LEVEL_ERROR, "camawesome-depth"};
         Ort::SessionOptions options;
         options.SetIntraOpNumThreads(std::max(1, threads));
         options.SetInterOpNumThreads(1);
         options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
 #ifdef _WIN32
         const std::wstring wide(modelPath.begin(), modelPath.end());
-        Ort::Session session(env, wide.c_str(), options);
+        model_->session = Ort::Session(model_->env, wide.c_str(), options);
 #else
-        Ort::Session session(env, modelPath.c_str(), options);
+        model_->session = Ort::Session(model_->env, modelPath.c_str(), options);
 #endif
         Ort::AllocatorWithDefaultOptions alloc;
-        const std::string inName = session.GetInputNameAllocated(0, alloc).get();
-        const std::string outName = session.GetOutputNameAllocated(0, alloc).get();
-        // The model's side: 518 tall, the width at the picture's shape, both multiples of 14.
+        model_->inName = model_->session.GetInputNameAllocated(0, alloc).get();
+        model_->outName = model_->session.GetOutputNameAllocated(0, alloc).get();
+    } catch (const Ort::Exception& e) {
+        throw std::runtime_error(std::string("the depth model failed: ") + e.what());
+    }
+}
+
+DepthEstimator::~DepthEstimator() = default;
+
+DepthMap DepthEstimator::estimate(const std::uint8_t* bgr, int width, int height)
+{
+    try {
+        Ort::Session& session = model_->session;
+        const std::string& inName = model_->inName;
+        const std::string& outName = model_->outName;
+        // The model's side: 518 tall (364 for a depth video, about twice as fast), the width at the picture's
+        // shape, both multiples of 14.
+        const int side = steady_ ? 364 : 518;
         const auto shape = session.GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape();
-        int H = 518, W = 518;
+        int H = side, W = side;
         if (shape.size() == 4 && shape[2] > 0 && shape[3] > 0) {
             H = static_cast<int>(shape[2]);
             W = static_cast<int>(shape[3]);
         } else {
             const double aspect = static_cast<double>(width) / std::max(1, height);
-            W = std::clamp(static_cast<int>(std::lround(518.0 * aspect / 14.0)) * 14, 266, 1036);
+            W = std::clamp(static_cast<int>(std::lround(side * aspect / 14.0)) * 14, 182, 2 * side);
         }
         // Normalized RGB planes (ImageNet mean and deviation), sampled with a box filter.
         std::vector<float> input(static_cast<std::size_t>(3 * W * H));
@@ -110,6 +156,16 @@ DepthMap estimateDepth(const std::string& modelPath, const std::uint8_t* bgr, in
         out.width = std::min(width, 1280);
         out.height = std::max(1, static_cast<int>(std::lround(static_cast<double>(height) * out.width / width)));
         out.gray.resize(static_cast<std::size_t>(out.width) * static_cast<std::size_t>(out.height));
+        if (steady_) {
+            // Follows the frame's range a third of the way each frame: steady light and dark in a depth video.
+            if (haveRange_) {
+                lo = lo_ + (lo - lo_) / 3.0f;
+                hi = hi_ + (hi - hi_) / 3.0f;
+            }
+            lo_ = lo;
+            hi_ = hi;
+            haveRange_ = true;
+        }
         const float range = std::max(hi - lo, 1e-6f);
         for (int y = 0; y < out.height; ++y) {
             const float fy = std::clamp((static_cast<float>(y) + 0.5f) * static_cast<float>(oh) / static_cast<float>(out.height) - 0.5f, 0.0f,
@@ -134,11 +190,30 @@ DepthMap estimateDepth(const std::string& modelPath, const std::uint8_t* bgr, in
     }
 }
 
+DepthMap estimateDepth(const std::string& modelPath, const std::uint8_t* bgr, int width, int height, int threads)
+{
+    return DepthEstimator(modelPath, threads).estimate(bgr, width, height);
+}
+
 #else
 
-DepthMap estimateDepth(const std::string&, const std::uint8_t*, int, int, int)
+struct DepthEstimator::Model {};
+
+DepthEstimator::DepthEstimator(const std::string&, int, bool)
 {
     throw std::runtime_error("this build of CamAwesome cannot estimate depth (built without ONNX Runtime)");
+}
+
+DepthEstimator::~DepthEstimator() = default;
+
+DepthMap DepthEstimator::estimate(const std::uint8_t*, int, int)
+{
+    return {};
+}
+
+DepthMap estimateDepth(const std::string& modelPath, const std::uint8_t* bgr, int width, int height, int threads)
+{
+    return DepthEstimator(modelPath, threads).estimate(bgr, width, height);
 }
 
 #endif

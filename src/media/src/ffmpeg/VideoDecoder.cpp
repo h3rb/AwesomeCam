@@ -121,7 +121,17 @@ public:
                 inputEnded_ = true;
                 continue;
             }
-            if (packet_->stream_index == streamIndex_) avcodec_send_packet(ctx_, packet_);
+            if (packet_->stream_index == streamIndex_) {
+                // On the way to a seek target, frames nothing refers to and that end before it are never
+                // shown: let the decoder skip them. Recordings with a keyframe every few seconds have many.
+                bool passed = false;
+                if (packet_->pts != AV_NOPTS_VALUE && keepFromNs != INT64_MIN) {
+                    const std::int64_t at = av_rescale_q(packet_->pts - startPts_, stream_->time_base, kNs);
+                    passed = at + frameDurationNs_ <= keepFromNs;
+                }
+                ctx_->skip_frame = passed ? AVDISCARD_NONREF : AVDISCARD_DEFAULT;
+                avcodec_send_packet(ctx_, packet_);
+            }
             av_packet_unref(packet_);
         }
     }

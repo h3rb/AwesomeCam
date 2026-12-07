@@ -66,7 +66,12 @@ std::shared_ptr<const media::DecodedFrame> frameAt(const ExportClip& clip, Video
 {
     const std::int64_t st = clip.sourceNs(t);
     if (!s.decoder) {
-        s.decoder = media::VideoDecoder::open(clip.path);
+        // Software decoding: an export reads every frame in order, where FFmpeg's threaded decoder is several
+        // times faster than D3D11VA with its read-back of each frame (two 1080p60 clips: 0.9x real time with
+        // D3D11VA, 5.7x in software, on the dev PC). The preview decodes in software too.
+        media::DecoderOptions options;
+        options.hardware = "software";
+        s.decoder = media::VideoDecoder::open(clip.path, options);
         s.decoder->seek(st);
     }
     while (!s.ended && (s.current == nullptr || s.current->ptsNs + std::max<std::int64_t>(s.current->durationNs, 1) <= st)) {

@@ -18,6 +18,7 @@
 #include "camawesome/media/Repair.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
 #include "camawesome/render/Effects.hpp"
+#include "camawesome/media/GifWriter.hpp"
 #include "camawesome/vision/Depth.hpp"
 #include "camawesome/vision/Faces.hpp"
 #include "camawesome/render/Layout.hpp"
@@ -166,6 +167,9 @@ ProjectController::ProjectController(QObject* parent) : QObject(parent), prober_
 {
     core::addTimelineCommands(bus_, project_);
     bus_.setObserver([this](const std::string& kind, const std::string& name, const core::Json& params) {
+        // Any command may have changed the project. The lists go before the signal, because QML reads the
+        // properties again before any slot connected to it runs.
+        forgetLists();
         if (!bus_.undoable(name)) return; // queries and record.* change nothing in the project
         if (!replaying_) journal_.append(kind, name, params);
         modified_ = true;
@@ -574,8 +578,9 @@ void ProjectController::addProjectCommands()
     bus_.add({"depth.make",
               "Make a depth map (light near, dark far) of the picture at a moment of the timeline, on this computer (Depth Anything V2 "
               "Small), in the background: a PNG in the user's data folder, for the Depth of field (depth map) filter's image. "
-              "Needs depth.download once",
-              schema(R"({"type":"object","properties":{"at":{"type":"number","minimum":0},"clip":{"type":"string"}},"required":["at"],"additionalProperties":false})"),
+              "Needs depth.download once. With `to`, a depth video instead (an animated GIF from `at` to `to`, `fps` frames a second, "
+              "at most 600 frames) for moving shots: it plays from the start of the filter clip that uses it",
+              schema(R"({"type":"object","properties":{"at":{"type":"number","minimum":0},"to":{"type":"number","minimum":0},"fps":{"type":"integer","enum":[5,10,20,25]},"clip":{"type":"string"}},"required":["at"],"additionalProperties":false})"),
               false},
              [this](const core::Json& a) {
                  if (depthBusy()) throw std::runtime_error("a depth map is already being made");
@@ -583,23 +588,95 @@ void ProjectController::addProjectCommands()
                  if (model.isEmpty()) throw std::runtime_error("the depth model is not installed yet (depth.download)");
                  const auto at = static_cast<core::Micros>(std::llround(a["at"].get<double>() * 1e6));
                  const std::string only = a.value("clip", std::string());
-                 // The video on top at that moment (the last video track with a clip there).
+                 // The video on top at a moment (the last video track with a clip there): its file and the
+                 // second of it shown.
+                 const auto videoAt = [&](core::Micros when, std::string& path, std::string& clip, double& seconds) {
+                     path.clear();
+                     for (const auto& t : project_.tracks) {
+                         if (t.kind != "video") continue;
+                         for (const auto& c : t.clips) {
+                             if ((!only.empty() && c.id != only) || when < c.start || when >= c.end()) continue;
+                             const core::Media* m = project_.findMedia(c.media);
+                             if (m == nullptr || !c.plugin.empty() || !m->video) continue;
+                             path = m->path;
+                             clip = c.id;
+                             seconds = static_cast<double>(c.in) / 1e6 + static_cast<double>(when - c.start) / 1e6 * c.speed;
+                         }
+                     }
+                     return !path.empty();
+                 };
                  std::string path, clip;
                  double seconds = 0;
-                 for (const auto& t : project_.tracks) {
-                     if (t.kind != "video") continue;
-                     for (const auto& c : t.clips) {
-                         if ((!only.empty() && c.id != only) || at < c.start || at >= c.end()) continue;
-                         const core::Media* m = project_.findMedia(c.media);
-                         if (m == nullptr || !c.plugin.empty() || !m->video) continue;
-                         path = m->path;
-                         clip = c.id;
-                         seconds = static_cast<double>(c.in) / 1e6 + static_cast<double>(at - c.start) / 1e6 * c.speed;
-                     }
-                 }
-                 if (path.empty()) throw std::runtime_error("no video at that moment");
+                 if (!videoAt(at, path, clip, seconds)) throw std::runtime_error("no video at that moment");
                  const QString dir = QFileInfo(SpeechModels::downloadFolder()).dir().filePath(QStringLiteral("depth"));
                  QDir().mkpath(dir);
+                 if (a.contains("to")) {
+                     // A depth video: one map every 1/fps seconds of the timeline, as an animated GIF.
+                     const int fps = a.value("fps", 10);
+                     const auto to = static_cast<core::Micros>(std::llround(a["to"].get<double>() * 1e6));
+                     if (to <= at) throw std::runtime_error("`to` must be after `at`");
+                     std::vector<std::pair<std::string, double>> samples; // file, second; an empty file: no video then
+                     for (core::Micros t = at; t < to && samples.size() < 600; t = at + static_cast<core::Micros>(samples.size()) * 1'000'000 / fps) {
+                         std::string p, ignored;
+                         double s = 0;
+                         videoAt(t, p, ignored, s);
+                         samples.emplace_back(p, s);
+                     }
+                     const QString out = QDir(dir).filePath(QStringLiteral("%1-%2-%3.gif").arg(QString::fromStdString(clip)).arg(at / 1000).arg(to / 1000));
+                     if (depthThread_.joinable()) depthThread_.join();
+                     depthRunning_ = true;
+                     depthStop_ = false;
+                     depthProgress_ = 0;
+                     depthMessage_ = tr("Making a depth video…");
+                     emit depthChanged();
+                     depthThread_ = std::thread([this, model, samples, fps, out] {
+                         QString error;
+                         try {
+                             vision::DepthEstimator estimator(model.toStdString(), 8, true);
+                             vision::FrameReader reader;
+                             std::unique_ptr<media::GifWriter> gif;
+                             QSize size;
+                             QImage last;
+                             for (std::size_t i = 0; i < samples.size() && !depthStop_; ++i) {
+                                 QImage frame = last;
+                                 if (!samples[i].first.empty()) {
+                                     std::vector<std::uint8_t> bgr;
+                                     int w = 0, h = 0;
+                                     reader.read(samples[i].first, samples[i].second, bgr, w, h);
+                                     const vision::DepthMap d = estimator.estimate(bgr.data(), w, h);
+                                     frame = QImage(d.gray.data(), d.width, d.height, d.width, QImage::Format_Grayscale8).convertToFormat(QImage::Format_RGB32);
+                                 }
+                                 if (frame.isNull()) continue; // no video yet, and nothing before it
+                                 if (!gif) {
+                                     // Depth is smooth: 640 across keeps the file small and loses little.
+                                     size = frame.width() > 640 ? QSize(640, std::max(1, frame.height() * 640 / frame.width())) : frame.size();
+                                     gif = media::GifWriter::open(out.toStdString(), size.width(), size.height(), fps);
+                                 }
+                                 if (frame.size() != size) frame = frame.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+                                 gif->write(frame.constBits(), static_cast<int>(frame.bytesPerLine()));
+                                 last = frame;
+                                 const int pct = static_cast<int>((i + 1) * 100 / samples.size());
+                                 QMetaObject::invokeMethod(this, [this, pct] {
+                                     depthProgress_ = pct;
+                                     emit depthChanged();
+                                 }, Qt::QueuedConnection);
+                             }
+                             if (!gif) error = tr("no video in that span");
+                             else gif->finish();
+                             if (depthStop_ && error.isEmpty()) error = tr("Stopped.");
+                         } catch (const std::exception& e) {
+                             error = QString::fromUtf8(e.what());
+                         }
+                         QMetaObject::invokeMethod(this, [this, error, out] {
+                             if (depthThread_.joinable()) depthThread_.join();
+                             depthRunning_ = false;
+                             depthMessage_ = error.isEmpty() ? tr("Depth video made.") : error;
+                             if (error.isEmpty()) depthPath_ = out;
+                             emit depthChanged();
+                         }, Qt::QueuedConnection);
+                     });
+                     return core::CommandResult{core::Json{{"started", true}, {"path", out.toStdString()}, {"frames", samples.size()}}, {}, {}, {}};
+                 }
                  const QString out = QDir(dir).filePath(QStringLiteral("%1-%2.png").arg(QString::fromStdString(clip)).arg(std::llround(seconds * 1000)));
                  if (depthThread_.joinable()) depthThread_.join();
                  depthRunning_ = true;
@@ -808,6 +885,7 @@ ProjectController::~ProjectController()
     facesCancel_ = true;
     if (facesThread_.joinable()) facesThread_.join();
     if (depthReply_ != nullptr) depthReply_->abort();
+    depthStop_ = true;
     if (depthThread_.joinable()) depthThread_.join();
     journal_.close(true); // a clean exit leaves nothing to recover
     if (lock_) lock_->unlock();
@@ -887,6 +965,7 @@ bool ProjectController::recover(const QString& journal)
     QFile::remove(journal);
     QFile::remove(journal + QStringLiteral(".lock"));
     setError(r.skipped == 0 ? QString() : tr("Recovered %1 change(s); %2 could not be replayed.").arg(r.applied).arg(r.skipped));
+    forgetLists();
     emit changed();
     scanRecoverable();
     return true;
@@ -900,6 +979,13 @@ void ProjectController::discardRecovery(const QString& journal)
 }
 
 QVariantList ProjectController::clips() const
+{
+    auto& slot = lists_[0]; // clips
+    if (!slot) slot = clipsNow();
+    return *slot;
+}
+
+QVariantList ProjectController::clipsNow() const
 {
     QVariantList out;
     const auto transitions = core::clipTransitions(project_);
@@ -958,6 +1044,13 @@ QVariantList ProjectController::clips() const
 
 QVariantList ProjectController::sounds() const
 {
+    auto& slot = lists_[1]; // sounds
+    if (!slot) slot = soundsNow();
+    return *slot;
+}
+
+QVariantList ProjectController::soundsNow() const
+{
     QVariantList out;
     for (const auto& track : project_.tracks) {
         for (const auto& c : track.clips) {
@@ -985,6 +1078,13 @@ QVariantList ProjectController::sounds() const
 
 QVariantList ProjectController::zooms() const
 {
+    auto& slot = lists_[5]; // zooms
+    if (!slot) slot = zoomsNow();
+    return *slot;
+}
+
+QVariantList ProjectController::zoomsNow() const
+{
     QVariantList out;
     for (const auto& track : project_.tracks) {
         if (track.kind != "zoom") continue;
@@ -1004,6 +1104,13 @@ QVariantList ProjectController::zooms() const
 }
 
 QVariantList ProjectController::cursors() const
+{
+    auto& slot = lists_[6]; // cursors
+    if (!slot) slot = cursorsNow();
+    return *slot;
+}
+
+QVariantList ProjectController::cursorsNow() const
 {
     QVariantList out;
     for (std::size_t t = 0; t < project_.tracks.size(); ++t) {
@@ -1087,6 +1194,13 @@ void ProjectController::copyChapters() const
 
 QVariantList ProjectController::markers() const
 {
+    auto& slot = lists_[8]; // markers
+    if (!slot) slot = markersNow();
+    return *slot;
+}
+
+QVariantList ProjectController::markersNow() const
+{
     QVariantList out;
     for (const auto& k : project_.markers) {
         out.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(k.id)},
@@ -1097,6 +1211,13 @@ QVariantList ProjectController::markers() const
 }
 
 QVariantList ProjectController::captions() const
+{
+    auto& slot = lists_[7]; // captions
+    if (!slot) slot = captionsNow();
+    return *slot;
+}
+
+QVariantList ProjectController::captionsNow() const
 {
     QVariantList out;
     for (const auto& track : project_.tracks) {
@@ -1121,6 +1242,13 @@ QVariantList ProjectController::captions() const
 }
 
 QVariantList ProjectController::filters() const
+{
+    auto& slot = lists_[4]; // filters
+    if (!slot) slot = filtersNow();
+    return *slot;
+}
+
+QVariantList ProjectController::filtersNow() const
 {
     QVariantList out;
     for (std::size_t t = 0; t < project_.tracks.size(); ++t) {
@@ -1268,6 +1396,7 @@ void ProjectController::startFaces(std::vector<FaceJob> jobs)
                             : found == 0     ? tr("No faces found.")
                                              : tr("Faces found in %n moment(s).", nullptr, static_cast<int>(found));
             emit facesChanged();
+            forgetLists();
             emit changed();
         }, Qt::QueuedConnection);
     });
@@ -1300,6 +1429,13 @@ QVariantList ProjectController::filterPresets()
 
 QVariantList ProjectController::overlays() const
 {
+    auto& slot = lists_[3]; // overlays
+    if (!slot) slot = overlaysNow();
+    return *slot;
+}
+
+QVariantList ProjectController::overlaysNow() const
+{
     QVariantList out;
     for (std::size_t ti = 0; ti < project_.tracks.size(); ++ti) {
         const auto& track = project_.tracks[ti];
@@ -1329,6 +1465,13 @@ QVariantList ProjectController::peaks(const QString& mediaId, double from, doubl
 }
 
 QVariantList ProjectController::tracks() const
+{
+    auto& slot = lists_[2]; // tracks
+    if (!slot) slot = tracksNow();
+    return *slot;
+}
+
+QVariantList ProjectController::tracksNow() const
 {
     QVariantList out;
     for (const auto& track : project_.tracks) {
@@ -1770,6 +1913,7 @@ void ProjectController::newProject()
     filePath_.clear();
     restartJournal();
     setError({});
+    forgetLists();
     emit changed();
 }
 
@@ -1851,6 +1995,7 @@ bool ProjectController::save(const QString& path)
     rememberRecent(path);
     restartJournal();
     setError({});
+    forgetLists();
     emit changed();
     return true;
 }
@@ -1879,6 +2024,7 @@ bool ProjectController::load(const QString& path)
     rememberRecent(path);
     restartJournal();
     setError({});
+    forgetLists();
     emit changed();
     return true;
 }

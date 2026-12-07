@@ -3,20 +3,27 @@
 #include "camawesome/render/Effects.hpp"
 
 #include "camawesome/core/Filters.hpp"
+#include "camawesome/media/VideoDecoder.hpp"
 #include "camawesome/render/ShapeRenderer.hpp"
 
 #include <QFile>
 #include <QHash>
 #include <QImage>
+#include <QImageReader>
 #include <QRegularExpression>
+#include <QThreadPool>
 #include <rhi/qrhi.h>
 #include <rhi/qshaderbaker.h>
 
 #include <algorithm>
+#include <cctype>
+#include <cstdint>
 #include <climits>
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <mutex>
+#include <set>
 #include <stdexcept>
 #include <tuple>
 
@@ -49,6 +56,7 @@ layout(std140, binding = 0) uniform FilterParams {
     vec4 frame;
     vec4 flags;
     vec4 p[6];
+    vec4 moreFaces[12];
 } u;
 layout(binding = 1) uniform sampler2D camawesome_src;
 layout(binding = 2) uniform sampler2D camawesome_aux;
@@ -59,9 +67,10 @@ layout(binding = 3) uniform sampler2D camawesome_img;
 #define iColor u.p[1]
 #define iFrame int(u.info.y * 60.0)
 #define iMouse vec4(0.0)
-// Faces (faces.find) under the filter: up to two, each its eyes (xy, zw) and mouth corners, in uv.
-vec4 faceEyes(int i) { return i == 0 ? u.p[2] : u.p[4]; }
-vec4 faceMouth(int i) { return i == 0 ? u.p[3] : u.p[5]; }
+// Faces (faces.find) under the filter: up to eight, each its eyes (xy, zw) and mouth corners, in uv.
+#define FACES 8
+vec4 faceEyes(int i) { return i == 0 ? u.p[2] : i == 1 ? u.p[4] : i < FACES ? u.moreFaces[clamp(i - 2, 0, 5) * 2] : vec4(0.0); }
+vec4 faceMouth(int i) { return i == 0 ? u.p[3] : i == 1 ? u.p[5] : i < FACES ? u.moreFaces[clamp(i - 2, 0, 5) * 2 + 1] : vec4(0.0); }
 bool hasFace(int i) { vec4 e = faceEyes(i); return distance(e.xy, e.zw) > 1e-5; }
 vec2 camawesome_tex(vec2 c) { return u.flags.y > 0.5 ? vec2(c.x, 1.0 - c.y) : c; }
 vec2 camawesome_frameUV(vec2 st) { vec2 q = clamp(vec2(st.x, 1.0 - st.y), 0.0, 1.0); return u.frame.xy + q * u.frame.zw; }
@@ -127,8 +136,9 @@ struct PassUniforms {
     float frame[4]; // x, y, w, h (0..1)
     float flags[4]; // y up in NDC, y up in framebuffers, unit, 0
     float p[24];
+    float faces[48]; // faces 3 to 8 for user shaders (the first two are in p[8..23])
 };
-static_assert(sizeof(PassUniforms) == 160);
+static_assert(sizeof(PassUniforms) == 352);
 
 // A smooth wobble from -1 to 1: a few sines at unrelated rates.
 double wobble(double t, double seed)
@@ -138,14 +148,14 @@ double wobble(double t, double seed)
 
 } // namespace
 
-std::array<float, 16> faceUniforms(std::span<const FaceLayer> layers, QRectF frame)
+std::array<float, 64> faceUniforms(std::span<const FaceLayer> layers, QRectF frame)
 {
-    std::array<float, 16> out{};
+    std::array<float, 64> out{};
     if (frame.width() <= 0 || frame.height() <= 0) return out;
     std::size_t n = 0;
-    for (auto it = layers.rbegin(); it != layers.rend() && n < 2; ++it) {
+    for (auto it = layers.rbegin(); it != layers.rend() && n < core::kMaxTrackedFaces; ++it) {
         for (const core::FacePoints& f : it->faces) {
-            if (n == 2) break;
+            if (n == core::kMaxTrackedFaces) break;
             // Eyes then mouth corners: numbers 4..11 of the face, parts of the picture from its top left.
             for (std::size_t j = 0; j < 4; ++j) {
                 const double x = it->rect.x() + f[4 + 2 * j] * it->rect.width();
@@ -157,6 +167,44 @@ std::array<float, 16> faceUniforms(std::span<const FaceLayer> layers, QRectF fra
         }
     }
     return out;
+}
+
+namespace {
+// User shaders compiled ahead by prepareUserShaders, for every graphics API.
+std::mutex preparedMutex;
+std::map<std::string, QShader> prepared;
+std::set<std::string> preparing;
+
+QShader preparedShader(const std::string& code)
+{
+    std::lock_guard lock(preparedMutex);
+    const auto it = prepared.find(code);
+    return it != prepared.end() ? it->second : QShader();
+}
+} // namespace
+
+void prepareUserShaders(const std::vector<std::string>& codes)
+{
+    for (const std::string& code : codes) {
+        {
+            std::lock_guard lock(preparedMutex);
+            if (code.empty() || prepared.count(code) != 0 || !preparing.insert(code).second) continue;
+        }
+        QThreadPool::globalInstance()->start([code] {
+            const QShader s = bakeUserShader(code,
+                                             {{QShader::SpirvShader, QShaderVersion(100)},
+                                              {QShader::HlslShader, QShaderVersion(50)},
+                                              {QShader::MslShader, QShaderVersion(12)},
+                                              {QShader::GlslShader, QShaderVersion(330)},
+                                              {QShader::GlslShader, QShaderVersion(150)},
+                                              {QShader::GlslShader, QShaderVersion(300, QShaderVersion::GlslEs)}},
+                                             nullptr);
+            std::lock_guard lock(preparedMutex);
+            preparing.erase(code);
+            if (prepared.size() > 64) prepared.clear();
+            if (s.isValid()) prepared.emplace(code, s);
+        });
+    }
 }
 
 std::string checkUserShader(const std::string& code)
@@ -334,6 +382,7 @@ std::vector<FilterPass> filterPasses(const core::Json& filter, double seconds, d
         }
     }
     if (!out.empty()) out.back().lastOfFilter = true;
+    for (auto& p : out) p.imageSeconds = seconds;
     return out;
 }
 
@@ -421,6 +470,8 @@ struct Effects::Resources {
         auto it = userShaders.find(code);
         if (it != userShaders.end()) return it->second;
         if (userShaders.size() > 32) userShaders.clear(), userPipelines.clear();
+        // Compiled ahead on a worker thread, when the preview was given its filters.
+        if (QShader ready = preparedShader(code); ready.isValid()) return userShaders.emplace(code, ready).first->second;
         QList<QShaderBaker::GeneratedShader> targets;
         switch (rhi->backend()) {
         case QRhi::D3D11:
@@ -436,8 +487,105 @@ struct Effects::Resources {
         return userShaders.emplace(code, bakeUserShader(code, targets, nullptr)).first->second;
     }
 
-    // The texture for `path`, uploaded through `b` the first time; the grey one when there is none.
-    QRhiTexture* image(const std::string& path, QRhiResourceUpdateBatch* b)
+    // An animated picture: its frames, decoded once, with when each starts. The texture holds `shown`.
+    struct Animation {
+        std::vector<QImage> frames;
+        std::vector<double> starts; // seconds
+        double length = 0;
+        int shown = -1;
+    };
+    std::map<std::string, Animation> animations;
+
+    // A video picture: decoded frame by frame as the clip plays, at most 1280 across.
+    struct VideoPicture {
+        std::unique_ptr<media::VideoDecoder> decoder;
+        std::int64_t shownFrom = INT64_MIN; // the frame in the texture covers [shownFrom, shownTo)
+        std::int64_t shownTo = INT64_MIN;
+        std::int64_t readTo = INT64_MIN; // where the decoder is: the end of the last frame it gave
+    };
+    std::map<std::string, VideoPicture> videos;
+
+    static bool isVideoFile(const std::string& path)
+    {
+        const auto dot = path.find_last_of('.');
+        if (dot == std::string::npos) return false;
+        std::string ext = path.substr(dot + 1);
+        std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return ext == "mp4" || ext == "mov" || ext == "mkv" || ext == "webm" || ext == "avi" || ext == "m4v";
+    }
+
+    // A decoded frame as RGBA, every `step`th pixel, so a big video stays small.
+    static QImage toImage(const media::DecodedFrame& f, int step)
+    {
+        const int w = f.width / step;
+        const int h = f.height / step;
+        QImage out(w, h, QImage::Format_RGBA8888_Premultiplied);
+        if (out.isNull() || f.planes[0] == nullptr) return {};
+        const bool nv12 = f.layout == media::PlaneLayout::Nv12;
+        // BT.709 or BT.601, limited or full range.
+        const float kr = f.bt601 ? 0.299f : 0.2126f;
+        const float kb = f.bt601 ? 0.114f : 0.0722f;
+        const float kg = 1 - kr - kb;
+        const float ys = f.fullRange ? 1.0f : 255.0f / 219.0f;
+        const float cs = f.fullRange ? 1.0f : 255.0f / 224.0f;
+        const float yo = f.fullRange ? 0.0f : 16.0f;
+        for (int y = 0; y < h; ++y) {
+            const int sy = y * step;
+            const std::uint8_t* yr = f.planes[0] + static_cast<std::ptrdiff_t>(sy) * f.strides[0];
+            const std::uint8_t* ur = f.planes[1] + static_cast<std::ptrdiff_t>(sy / 2) * f.strides[1];
+            const std::uint8_t* vr = nv12 ? ur : f.planes[2] + static_cast<std::ptrdiff_t>(sy / 2) * f.strides[2];
+            const std::uint8_t* ar = f.layout == media::PlaneLayout::Yuva420p && f.planes[3] != nullptr
+                                         ? f.planes[3] + static_cast<std::ptrdiff_t>(sy) * f.strides[3]
+                                         : nullptr;
+            auto* o = out.scanLine(y);
+            for (int x = 0; x < w; ++x) {
+                const int sx = x * step;
+                const float Y = (static_cast<float>(yr[sx]) - yo) * ys;
+                const float U = (static_cast<float>(nv12 ? ur[(sx / 2) * 2] : ur[sx / 2]) - 128.0f) * cs;
+                const float V = (static_cast<float>(nv12 ? vr[(sx / 2) * 2 + 1] : vr[sx / 2]) - 128.0f) * cs;
+                const float r = Y + 2 * (1 - kr) * V;
+                const float b = Y + 2 * (1 - kb) * U;
+                const float g = (Y - kr * r - kb * b) / kg;
+                const float a = ar != nullptr ? ar[sx] / 255.0f : 1.0f;
+                auto px = [a](float c) { return static_cast<std::uint8_t>(std::clamp(c * a, 0.0f, 255.0f) + 0.5f); };
+                o[x * 4 + 0] = px(r);
+                o[x * 4 + 1] = px(g);
+                o[x * 4 + 2] = px(b);
+                o[x * 4 + 3] = static_cast<std::uint8_t>(a * 255.0f + 0.5f);
+            }
+        }
+        return out;
+    }
+
+    // The frame of `v` showing at `seconds` (its last one past the end), or a null image when the texture
+    // already holds it. A jump back, or more than two seconds ahead, seeks; otherwise it decodes forward.
+    static QImage videoFrame(VideoPicture& v, double seconds)
+    {
+        const auto& info = v.decoder->info();
+        const std::int64_t frame = static_cast<std::int64_t>(1e9 / std::max(1.0, info.frameRate));
+        std::int64_t t = static_cast<std::int64_t>(std::max(0.0, seconds) * 1e9);
+        if (info.durationNs > 0) t = std::min(t, info.durationNs - frame / 2);
+        if (t >= v.shownFrom && t < v.shownTo) return {};
+        if (t < v.readTo - frame || t > v.readTo + 2'000'000'000LL || v.readTo == INT64_MIN) v.decoder->seek(t);
+        std::shared_ptr<media::DecodedFrame> f;
+        for (int guard = 0; guard < 2000; ++guard) {
+            auto n = v.decoder->next(t);
+            if (!n) break; // the end: keep the last frame we had
+            v.readTo = n->ptsNs + std::max<std::int64_t>(1, n->durationNs);
+            if (n->holder) f = n;
+            if (v.readTo > t) break;
+        }
+        if (!f) return {};
+        v.shownFrom = f->ptsNs;
+        v.shownTo = f->ptsNs + std::max<std::int64_t>(1, f->durationNs);
+        int step = 1;
+        while (f->width / step > 1280 || f->height / step > 1280) ++step;
+        return toImage(*f, step);
+    }
+
+    // The texture for `path` at `seconds` (an animated GIF plays once and holds its last frame, as a depth
+    // video made for the clip does), uploaded through `b` when it changes; the grey one when there is none.
+    QRhiTexture* image(const std::string& path, QRhiResourceUpdateBatch* b, double seconds = 0)
     {
         if (!greyUploaded) {
             QImage g(1, 1, QImage::Format_RGBA8888);
@@ -449,7 +597,43 @@ struct Effects::Resources {
         auto it = images.find(path);
         if (it == images.end()) {
             std::unique_ptr<QRhiTexture> t;
-            QImage img(QString::fromStdString(path));
+            QImageReader reader(QString::fromStdString(path));
+            QImage img;
+            if (isVideoFile(path)) {
+                try {
+                    media::DecoderOptions options;
+                    options.hardware = "software";
+                    options.threads = 2;
+                    VideoPicture v;
+                    v.decoder = media::VideoDecoder::open(path, options);
+                    img = videoFrame(v, seconds);
+                    if (!img.isNull()) videos[path] = std::move(v);
+                } catch (const std::exception&) {
+                    img = {};
+                }
+            } else if (reader.supportsAnimation() && reader.imageCount() != 1) {
+                Animation a;
+                double at = 0;
+                // At most 1280 across and 256 MB of frames in all: a long GIF keeps its first part.
+                qsizetype bytes = 0;
+                for (int i = 0; i < 1200 && bytes < 256LL * 1024 * 1024; ++i) {
+                    QImage f = reader.read();
+                    if (f.isNull()) break;
+                    if (f.width() > 1280 || f.height() > 1280) f = f.scaled(1280, 1280, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                    a.frames.push_back(f.convertToFormat(QImage::Format_RGBA8888_Premultiplied));
+                    bytes += a.frames.back().sizeInBytes();
+                    a.starts.push_back(at);
+                    at += std::max(10, reader.nextImageDelay() > 0 ? reader.nextImageDelay() : 100) / 1000.0;
+                }
+                a.length = at;
+                if (!a.frames.empty()) {
+                    img = a.frames.front();
+                    a.shown = 0;
+                    animations[path] = std::move(a);
+                }
+            } else {
+                img = reader.read();
+            }
             if (!img.isNull()) {
                 if (img.width() > 4096 || img.height() > 4096) img = img.scaled(4096, 4096, Qt::KeepAspectRatio, Qt::SmoothTransformation);
                 img = img.convertToFormat(QImage::Format_RGBA8888_Premultiplied);
@@ -457,10 +641,28 @@ struct Effects::Resources {
                 if (t->create()) b->uploadTexture(t.get(), img);
                 else t.reset();
             }
-            if (images.size() > 16) images.clear(), userSrbs.clear();
+            if (images.size() > 16) images.clear(), userSrbs.clear(), animations.clear(), videos.clear();
             it = images.emplace(path, std::move(t)).first;
         }
-        return it->second ? it->second.get() : grey.get();
+        if (!it->second) return grey.get();
+        if (auto v = videos.find(path); v != videos.end()) {
+            try {
+                const QImage f = videoFrame(v->second, seconds);
+                if (!f.isNull() && f.size() == it->second->pixelSize()) b->uploadTexture(it->second.get(), f);
+            } catch (const std::exception&) {
+                videos.erase(v); // keeps the last frame shown
+            }
+        }
+        if (auto a = animations.find(path); a != animations.end()) {
+            auto& an = a->second;
+            const auto next = std::upper_bound(an.starts.begin(), an.starts.end(), std::max(0.0, seconds));
+            const int want = static_cast<int>(std::max<std::ptrdiff_t>(0, next - an.starts.begin() - 1));
+            if (want != an.shown && an.frames[static_cast<std::size_t>(want)].size() == it->second->pixelSize()) {
+                b->uploadTexture(it->second.get(), an.frames[static_cast<std::size_t>(want)]);
+                an.shown = want;
+            }
+        }
+        return it->second.get();
     }
 
     QRhiShaderResourceBindings* userSrbFor(QRhiBuffer* ub, QRhiTexture* src, QRhiTexture* aux, QRhiTexture* img)
@@ -697,8 +899,9 @@ void Effects::render(QRhiCommandBuffer* cb, QRhiResourceUpdateBatch* updates, co
         if (fp.kind == kUserShaderKind) {
             user = r.userPipeline(target, fp.code);
             if (user != nullptr) {
-                img = r.image(fp.image, b);
+                img = r.image(fp.image, b, fp.imageSeconds);
                 std::memcpy(u.p + 8, parts.faces.data(), sizeof(float) * 16);
+                std::memcpy(u.faces, parts.faces.data() + 16, sizeof(u.faces));
             }
             else u.info[0] = COPY; // code that does not compile leaves the picture as it was
         }
