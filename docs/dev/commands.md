@@ -199,6 +199,7 @@ The saved form is `Project::toJson()` (`"format": "camawesome-project/0"`). `Pro
 | `preview.pause` | none | the same |
 | `preview.seek` | `seconds` | the same |
 | `preview.status` | none | the same |
+| `editor.select` | `clip` (an id; empty or left out: none) | `{}`: selects the clip as a click on the timeline does, so the inspector shows its settings; not undoable |
 | `preview.view` | any of `scale` (0.1 to 8; 1 fits the frame), `x`, `y` (the canvas point at the middle), `fit` | `{scale, x, y, canvasRect, frameRect}`: the editor's view only (rects in preview pixels); not undoable, not saved |
 
 ## Agent socket
