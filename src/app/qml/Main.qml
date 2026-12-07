@@ -1182,7 +1182,7 @@ ApplicationWindow {
                         text: project.modelDownloading ? qsTr("Downloading speech model %1% (stop)").arg(project.modelProgress)
                                                        : qsTr("Get speech model (142 MB)")
                         visible: project.transcribeAvailable && project.speechModel === ""
-                                 && (project.modelDownloading || window.selectedSound !== null)
+                                 && (project.modelDownloading || project.tracks.length > 0)
                         onClicked: project.modelDownloading ? project.run("speech.download-cancel")
                                                             : project.run("speech.download", { name: "base.en" })
                         ToolTip.visible: hovered
@@ -1193,13 +1193,31 @@ ApplicationWindow {
                         icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
                         display: project.transcribing ? AbstractButton.TextBesideIcon : Ui.display
                         objectName: "transcribeButton"
-                        text: project.transcribing ? qsTr("Transcribing %1% (stop)").arg(project.transcribeProgress) : qsTr("Transcribe")
-                        visible: project.transcribeAvailable && project.speechModel !== ""
-                                 && (project.transcribing || window.selectedSound !== null)
-                        onClicked: project.transcribing ? project.run("captions.transcribe-cancel")
-                                                        : project.run("captions.transcribe", { clip: window.selectedSound.id })
+                        text: project.transcribing ? qsTr("Transcribing %1% (stop)").arg(project.transcribeProgress)
+                              : window.selectedSound !== null ? qsTr("Transcribe clip")
+                              : window.hasRange ? qsTr("Transcribe marked part") : qsTr("Transcribe all")
+                        visible: project.transcribeAvailable && project.speechModel !== "" && project.tracks.length > 0
+                        enabled: project.transcribing || window.selectedSound === null || window.selectedSound.transcribe !== false
+                        // The selected clip (only its marked part, with I and O set); else every clip with sound in the
+                        // marked part; else the whole timeline. Clips set to be ignored are left out.
+                        onClicked: {
+                            if (project.transcribing) {
+                                project.run("captions.transcribe-cancel")
+                                return
+                            }
+                            const args = {}
+                            if (window.selectedSound !== null) args.clip = window.selectedSound.id
+                            if (window.hasRange) {
+                                args.from = Math.max(window.rangeIn, 0)
+                                if (window.rangeOut >= 0) args.to = window.rangeOut
+                            }
+                            project.run("captions.transcribe", args)
+                        }
                         ToolTip.visible: hovered
-                        ToolTip.text: qsTr("Turn the selected clip's speech into captions, on this computer")
+                        ToolTip.text: window.selectedSound !== null && window.selectedSound.transcribe === false
+                                      ? qsTr("This clip is set to be ignored for transcriptions (untick it in the inspector)")
+                                      : qsTr("Turn speech into captions, on this computer: the selected clip, or with nothing selected every clip "
+                                             + "with sound. With a part marked (I and O), only that part. Clips set to Ignore for transcriptions are left out")
                     }
                     ToolButton {
                         icon.source: Ui.icon("captions")
@@ -3481,6 +3499,25 @@ ApplicationWindow {
                             onToggled: window.setSound({ duck: checked })
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Turn this clip down while other sound is heard, such as music under a voice-over")
+                        }
+                        // Left out when transcribing the timeline or a marked part (music, game sound, a second mic).
+                        CheckBox {
+                            objectName: "ignoreTranscriptionBox"
+                            text: silent ? qsTr("Ignore for transcriptions (no sound heard)") : qsTr("Ignore for transcriptions")
+                            checked: window.selectedSound !== null && window.selectedSound.transcribe === false
+                            onToggled: window.setSound({ transcribe: !checked })
+                            // Nothing above a whisper in the clip's waveform: nothing to transcribe. (Telling speech from
+                            // music needs a voice detector; this only spots silence.)
+                            readonly property bool silent: {
+                                const c = window.selectedSound
+                                if (c === null || c.media === undefined) return false
+                                const p = project.peaks(c.media, c["in"], c["in"] + c.duration * (c.speed || 1), 200)
+                                if (p.length === 0) return false
+                                for (const v of p) if (Math.abs(v) > 0.02) return false
+                                return true
+                            }
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Leave this clip's sound out when transcribing the whole timeline or a marked part: music, game sound or a second microphone")
                         }
                         // Steady background noise (fans, hum, hiss) taken out, measured from the clip's own pauses.
                         ComboBox {

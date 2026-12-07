@@ -53,7 +53,7 @@ The **Preview** tab has, from the top: the toolbar, the picture, the **inspector
 - **Markers**: **Ctrl+M** adds one at the playhead (Ctrl+Left and Ctrl+Right jump between them). Click a marker to go there, drag it to move it, double-click to rename it, and right-click to delete it or **Copy markers as YouTube chapters**.
 - **Media (N)…** lists every file in the project, how many clips use it, and whether it is missing. **Add at playhead** puts one on the timeline again; **Remove** takes an unused one out.
 - **Guides** draws lines over the picture to frame shots by: thirds, safe areas, and the vertical 9:16 and square 1:1 crops. They are never exported.
-- **Undo** and **Redo** (Ctrl+Z, Ctrl+Y) cover every change.
+- **Undo** and **Redo** (Ctrl+Z, Ctrl+Y) cover every change. **History** (Ctrl+H) lists everything done to the project, undos and redos too, and is saved in the project file.
 - Zoom the timeline with **=** and **-**, and **0** fits it all.
 - Zoom the **canvas view** with the mouse wheel over the picture, or the **−** and **+** buttons at its bottom right (Ctrl+Shift+= and Ctrl+Shift+-), from 10% to 800%. Zoomed out, you see the pasteboard around the frame: callouts, pictures and clips can wait there, dimmed, and are not exported until they move onto the frame. Drag off the frame or with the middle button to move the view; click the percentage (Ctrl+Shift+1) to fit the frame again. This changes only what you see, never the video.
 - **Frame** in the toolbar sets the project's size: HD, 720p, 1440p, 4K, vertical 9:16, square, 4:5, ultrawide, or a custom size. Export makes that size by default. A frame of another shape than 16:9 is that shape taken out of the canvas (**Custom size…** also sets where); the rest of the canvas is pasteboard, dimmed and not exported, and guides follow the frame.
@@ -91,7 +91,16 @@ Each of these is added at the playhead for 3 seconds, on a track of its own, and
 
 ### Motion
 
-A selected video clip has **Motion** settings: position, size, opacity and rotation. Set them at different points of the clip (**Key** adds a keyframe at the playhead, and the arrows beside it jump between keyframes) and the clip moves between them, smoothly, steadily or in jumps (**Ease**). You can also drag the picture on the preview. **Presets** has a slow zoom in or out and a pan left or right over the whole clip.
+A selected video clip has **Motion** settings: position, size, opacity and rotation. Set them at different points of the clip (**Key** adds a keyframe at the playhead, and the arrows beside it jump between keyframes) and the clip moves between them, smoothly, steadily or in jumps (**Ease**). **Presets** has a slow zoom in or out and a pan left or right over the whole clip.
+
+On the preview, click a picture to select it (the same as clicking its clip on the timeline). Then:
+
+- Drag it to move it.
+- Drag a corner or an edge to stretch it. Hold **Ctrl** to keep its shape, or **Shift** to pull just that corner, so it is no longer square (a picture on a wall, in perspective).
+- Drag the round handle above it to turn it (**Shift**: in 15° steps).
+- Hold **Alt** and drag a rectangle over it to crop to that rectangle.
+
+**Changes: whole clip** (the default) applies each of these to the clip from start to end; an animated clip keeps its animation and moves along with the change. **Changes: keyframe** sets it at the playhead only, adding a keyframe there. **Reset** puts the picture back as it was placed (in keyframe mode, only the keyframe at the playhead).
 
 Its picture can also be changed:
 
@@ -110,7 +119,9 @@ A selected video clip has **In** and **Out** transitions: dissolve, fade through
 ### Captions
 
 - **Caption** (T) adds a caption at the playhead. **Captions… › Open .srt…** brings in a SubRip file; **Save .srt…** writes one.
-- **Transcribe** turns a clip's speech into captions on your computer. The first time, **Get speech model** downloads the speech model (142 MB) once.
+- **Transcribe** turns speech into captions on your computer: the selected clip, or with nothing selected every clip with sound. With a part marked (I and O), only that part. The first time, **Get speech model** downloads the speech model (142 MB) once.
+- **Ignore for transcriptions**, on a clip with sound, leaves it out (music, game sound, a second microphone). It says "no sound heard" when the clip is silent.
+- **Export…** has a **Captions** choice: drawn into the picture, saved beside the video as an .srt file (which players and sites can turn on and off), both, or neither.
 - A transcribed caption shows its words. Pick some and press **Cut out** to remove them from the video, closing the gap.
 - **Captions… › Cut filler words…** finds "um", "uh" and the like in transcribed captions and, on your OK, cuts them out of every track.
 - **Captions… › Caption style** sets their size, place (bottom or top), box and colour.

@@ -1098,11 +1098,12 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 return r;
             });
 
-    bus.add({"clip.set-audio", "Change a clip's volume (1 as recorded, 0 silent, up to 4), its fade in and fade out (seconds) or its noise removal (0 off, up to 1)",
+    bus.add({"clip.set-audio", "Change a clip's volume (1 as recorded, 0 silent, up to 4), its fade in and fade out (seconds), its noise removal (0 off, up to 1), "
+                               "or whether transcriptions include it (transcribe)",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"volume":{"type":"number","minimum":0,"maximum":4},
                         "fadeIn":{"type":"number","minimum":0},"fadeOut":{"type":"number","minimum":0},
                         "denoise":{"type":"number","minimum":0,"maximum":1},"duck":{"type":"boolean"},
-                        "clarity":{"type":"number","minimum":0,"maximum":1}},
+                        "clarity":{"type":"number","minimum":0,"maximum":1},"transcribe":{"type":"boolean"}},
                         "required":["clip"],"additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {
@@ -1115,6 +1116,12 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     if (a.contains("denoise")) c.denoise = a["denoise"].get<double>();
                     if (a.contains("clarity")) c.clarity = a["clarity"].get<double>();
                     if (a.contains("duck")) c.duck = a["duck"].get<bool>();
+                    // Left out of transcriptions (captions.transcribe over the timeline or a range).
+                    if (a.contains("transcribe")) {
+                        if (!c.params.is_object()) c.params = Json::object();
+                        if (a["transcribe"].get<bool>()) c.params.erase("noTranscribe");
+                        else c.params["noTranscribe"] = true;
+                    }
                     c.fadeIn = fadeIn;
                     c.fadeOut = fadeOut;
                     return clipJson(c);
