@@ -16,7 +16,7 @@ namespace camawesome::core {
 //   x, y, w, h (its box), the two eyes and the two mouth corners (x, y each), left to right as seen.
 inline constexpr std::size_t kFaceNumbers = 12;
 // The most faces a face effect follows at once.
-inline constexpr std::size_t kMaxTrackedFaces = 2;
+inline constexpr std::size_t kMaxTrackedFaces = 8;
 
 using FacePoints = std::array<float, kFaceNumbers>;
 

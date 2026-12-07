@@ -50,6 +50,7 @@ layout(std140, binding = 0) uniform FilterParams {
     vec4 frame;
     vec4 flags;
     vec4 p[6];
+    vec4 moreFaces[12];
 } u;
 layout(binding = 1) uniform sampler2D camawesome_src;
 layout(binding = 2) uniform sampler2D camawesome_aux;
@@ -60,9 +61,10 @@ layout(binding = 3) uniform sampler2D camawesome_img;
 #define iColor u.p[1]
 #define iFrame int(u.info.y * 60.0)
 #define iMouse vec4(0.0)
-// Faces (faces.find) under the filter: up to two, each its eyes (xy, zw) and mouth corners, in uv.
-vec4 faceEyes(int i) { return i == 0 ? u.p[2] : u.p[4]; }
-vec4 faceMouth(int i) { return i == 0 ? u.p[3] : u.p[5]; }
+// Faces (faces.find) under the filter: up to eight, each its eyes (xy, zw) and mouth corners, in uv.
+#define FACES 8
+vec4 faceEyes(int i) { return i == 0 ? u.p[2] : i == 1 ? u.p[4] : i < FACES ? u.moreFaces[clamp(i - 2, 0, 5) * 2] : vec4(0.0); }
+vec4 faceMouth(int i) { return i == 0 ? u.p[3] : i == 1 ? u.p[5] : i < FACES ? u.moreFaces[clamp(i - 2, 0, 5) * 2 + 1] : vec4(0.0); }
 bool hasFace(int i) { vec4 e = faceEyes(i); return distance(e.xy, e.zw) > 1e-5; }
 vec2 camawesome_tex(vec2 c) { return u.flags.y > 0.5 ? vec2(c.x, 1.0 - c.y) : c; }
 vec2 camawesome_frameUV(vec2 st) { vec2 q = clamp(vec2(st.x, 1.0 - st.y), 0.0, 1.0); return u.frame.xy + q * u.frame.zw; }
@@ -128,8 +130,9 @@ struct PassUniforms {
     float frame[4]; // x, y, w, h (0..1)
     float flags[4]; // y up in NDC, y up in framebuffers, unit, 0
     float p[24];
+    float faces[48]; // faces 3 to 8 for user shaders (the first two are in p[8..23])
 };
-static_assert(sizeof(PassUniforms) == 160);
+static_assert(sizeof(PassUniforms) == 352);
 
 // A smooth wobble from -1 to 1: a few sines at unrelated rates.
 double wobble(double t, double seed)
@@ -139,14 +142,14 @@ double wobble(double t, double seed)
 
 } // namespace
 
-std::array<float, 16> faceUniforms(std::span<const FaceLayer> layers, QRectF frame)
+std::array<float, 64> faceUniforms(std::span<const FaceLayer> layers, QRectF frame)
 {
-    std::array<float, 16> out{};
+    std::array<float, 64> out{};
     if (frame.width() <= 0 || frame.height() <= 0) return out;
     std::size_t n = 0;
-    for (auto it = layers.rbegin(); it != layers.rend() && n < 2; ++it) {
+    for (auto it = layers.rbegin(); it != layers.rend() && n < core::kMaxTrackedFaces; ++it) {
         for (const core::FacePoints& f : it->faces) {
-            if (n == 2) break;
+            if (n == core::kMaxTrackedFaces) break;
             // Eyes then mouth corners: numbers 4..11 of the face, parts of the picture from its top left.
             for (std::size_t j = 0; j < 4; ++j) {
                 const double x = it->rect.x() + f[4 + 2 * j] * it->rect.width();
@@ -745,6 +748,7 @@ void Effects::render(QRhiCommandBuffer* cb, QRhiResourceUpdateBatch* updates, co
             if (user != nullptr) {
                 img = r.image(fp.image, b, fp.imageSeconds);
                 std::memcpy(u.p + 8, parts.faces.data(), sizeof(float) * 16);
+                std::memcpy(u.faces, parts.faces.data() + 16, sizeof(u.faces));
             }
             else u.info[0] = COPY; // code that does not compile leaves the picture as it was
         }
