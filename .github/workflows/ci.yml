@@ -24,13 +24,13 @@ jobs:
       matrix:
         include:
           # Two of the three also build whisper.cpp (decision 0026), so the speech-to-text code compiles and
-          # its tests run with the real library, not only the stub.
+          # its tests run with the real library, not only the stub. They also fetch ONNX Runtime and YuNet (face finding).
           - os: windows-2022
             preset: windows-msvc-release
-            options: -DCAMAWESOME_WITH_WHISPER=ON
+            options: -DCAMAWESOME_WITH_WHISPER=ON -DCAMAWESOME_WITH_ONNX=ON
           - os: ubuntu-24.04
             preset: linux-clang-release
-            options: -DCAMAWESOME_WITH_WHISPER=ON
+            options: -DCAMAWESOME_WITH_WHISPER=ON -DCAMAWESOME_WITH_ONNX=ON
           - os: ubuntu-24.04
             preset: linux-gcc-debug
     steps:

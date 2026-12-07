@@ -88,6 +88,7 @@ std::vector<render::ExportClip> ExportController::clipsOf(const core::Project& p
             }
             const core::Media* m = project.findMedia(c.media);
             if (m == nullptr) continue;
+            if (c.params.is_object() && c.params.contains("faces")) e.faces = core::Json{{"faces", c.params["faces"]}};
             e.path = m->path;
             e.track = static_cast<int>(t);
             // A hidden track keeps its place in the length but draws nothing; a muted one is silent.

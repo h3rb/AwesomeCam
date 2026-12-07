@@ -6,6 +6,7 @@
 #include "camawesome/core/Captions.hpp"
 #include "camawesome/core/Crop.hpp"
 #include "camawesome/core/Cursor.hpp"
+#include "camawesome/core/Faces.hpp"
 #include "camawesome/core/Filters.hpp"
 #include "camawesome/core/Keyframes.hpp"
 #include "camawesome/core/Zoom.hpp"
@@ -1524,6 +1525,25 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     if (a.contains("clickSound")) c.params["clickSound"] = a["clickSound"];
                     if (a.contains("spotlight")) c.params["cursorSpotlight"] = a["spotlight"];
                     return clipJson(c);
+                });
+            });
+
+    bus.add({"clip.set-faces", "Keep the faces found in a video clip (faces.find fills this in; face effects follow them): "
+                               "samples, each [seconds into the source, then 12 numbers a face: its box x, y, w, h and its eyes' and mouth corners' x, y, "
+                               "all 0..1 of the picture]; [] forgets them",
+             schema(R"({"type":"object","properties":{"clip":{"type":"string"},"faces":{"type":"array","items":{"type":"array","items":{"type":"number"}}}},
+                        "required":["clip","faces"],"additionalProperties":false})")},
+            [&p](const Json& a) {
+                return changing(p, [&] {
+                    Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
+                    if (!c.plugin.empty()) refuse(c.id + " is not a video clip");
+                    if (!c.params.is_object()) c.params = Json::object();
+                    const Json& f = a["faces"];
+                    for (const auto& row : f)
+                        if (row.empty() || (row.size() - 1) % kFaceNumbers != 0) refuse("each sample is a time, then 12 numbers a face");
+                    if (f.empty()) c.params.erase("faces");
+                    else c.params["faces"] = f;
+                    return Json{{"clip", c.id}, {"samples", f.size()}};
                 });
             });
 

@@ -88,6 +88,7 @@ On Windows the build copies FFmpeg's DLLs next to `camawesome.exe` and `camaweso
 | `CAMAWESOME_BUILD_TESTS` | `ON` | |
 | `CAMAWESOME_WITH_FFMPEG` | `OFF` | Links FFmpeg (LGPL shared build) for hardware encoding. Windows: `third_party/ffmpeg` or `FFMPEG_ROOT` (below) |
 | `CAMAWESOME_WITH_WHISPER` | `OFF` | Builds whisper.cpp v1.9.6 (MIT, fetched by CMake) for on-device speech to text: the Transcribe button and `captions.transcribe`. CPU only, AVX2. Needs a model at run time (below) |
+| `CAMAWESOME_WITH_ONNX` | `OFF` | Fetches Microsoft's prebuilt ONNX Runtime 1.32.0 (MIT, CPU) and the YuNet face model (MIT, 230 KB), both pinned by SHA-256, for the face effects (`faces.find`). The runtime and `models/face_detection_yunet_2023mar.onnx` are copied next to the app and installed with it |
 | `CAMAWESOME_WARNINGS_AS_ERRORS` | `OFF` | On in CI and release builds |
 
 ## Speech models

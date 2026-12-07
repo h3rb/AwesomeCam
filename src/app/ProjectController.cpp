@@ -18,6 +18,7 @@
 #include "camawesome/media/Repair.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
 #include "camawesome/render/Effects.hpp"
+#include "camawesome/vision/Faces.hpp"
 #include "camawesome/render/Layout.hpp"
 
 #include <QClipboard>
@@ -521,6 +522,48 @@ void ProjectController::addProjectCommands()
                  r.value = bus_.execute("captions.import", {{"srt", f.readAll().toStdString()}, {"offset", a["offset"]}, {"replace", a["replace"]}});
                  return r;
              });
+    bus_.add({"faces.find",
+              "Find the faces in video clips on this computer (YuNet), in the background, for the face effects (Face blur, Eye replacement, "
+              "Big eyes, Lip colour): the clip given, or every video clip with from and to (seconds of the timeline) only that part. "
+              "Each clip keeps what was found (clip.set-faces), as one undo step when all are done. faces.cancel stops it",
+              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"from":{"type":"number","minimum":0},"to":{"type":"number","minimum":0}},
+                         "additionalProperties":false})"),
+              false},
+             [this](const core::Json& a) {
+                 if (!vision::facesAvailable()) throw std::runtime_error(vision::facesUnavailableReason());
+                 if (findingFaces()) throw std::runtime_error("faces are already being found");
+                 const std::string only = a.value("clip", std::string());
+                 const core::Micros from = a.contains("from") ? static_cast<core::Micros>(std::llround(a["from"].get<double>() * 1e6)) : 0;
+                 const core::Micros to = a.contains("to") ? static_cast<core::Micros>(std::llround(a["to"].get<double>() * 1e6))
+                                                          : std::numeric_limits<core::Micros>::max();
+                 std::vector<FaceJob> jobs;
+                 for (const auto& t : project_.tracks) {
+                     if (t.kind != "video") continue;
+                     for (const auto& c : t.clips) {
+                         if (!only.empty() && c.id != only) continue;
+                         const core::Media* m = project_.findMedia(c.media);
+                         if (m == nullptr || !c.plugin.empty() || !m->video) continue;
+                         const core::Micros s = std::max(c.start, from), e = std::min(c.end(), to);
+                         if (e <= s) continue;
+                         const double in = static_cast<double>(c.in) / 1e6;
+                         jobs.push_back({c.id, m->path, in + static_cast<double>(s - c.start) / 1e6 * c.speed,
+                                         in + static_cast<double>(e - c.start) / 1e6 * c.speed});
+                     }
+                 }
+                 if (jobs.empty()) throw std::runtime_error(only.empty() ? "no video there to find faces in" : only + " is not a video clip");
+                 const std::size_t n = jobs.size();
+                 startFaces(std::move(jobs));
+                 return core::CommandResult{core::Json{{"clips", n}}, {}, {}, {}};
+             });
+    bus_.add({"faces.status", "Whether faces are being found, how far along (0 to 100), and the last message", schema(R"({"type":"object"})"), false},
+             [this](const core::Json&) {
+                 return core::CommandResult{core::Json{{"running", findingFaces()}, {"progress", facesProgress()}, {"message", facesMessage_.toStdString()}}, {}, {}, {}};
+             });
+    bus_.add({"faces.cancel", "Stop finding faces; what was found so far is kept", schema(R"({"type":"object"})"), false},
+             [this](const core::Json&) {
+                 facesCancel_ = true;
+                 return core::CommandResult{core::Json{{"running", findingFaces()}}, {}, {}, {}};
+             });
     bus_.add({"captions.transcribe",
               "Turn speech into captions on this computer (whisper.cpp), in the background (see captions.transcribe-status): "
               "the clip given, the clips given, or else every clip with sound on a track that is heard; with from and to "
@@ -683,6 +726,8 @@ void ProjectController::addProjectCommands()
 
 ProjectController::~ProjectController()
 {
+    facesCancel_ = true;
+    if (facesThread_.joinable()) facesThread_.join();
     journal_.close(true); // a clean exit leaves nothing to recover
     if (lock_) lock_->unlock();
 }
@@ -1012,6 +1057,82 @@ QVariantList ProjectController::filters() const
         }
     }
     return out;
+}
+
+bool ProjectController::facesAvailable() { return vision::facesAvailable(); }
+
+void ProjectController::startFaces(std::vector<FaceJob> jobs)
+{
+    if (facesThread_.joinable()) facesThread_.join();
+    facesRunning_ = true;
+    facesCancel_ = false;
+    facesProgress_ = 0;
+    facesMessage_ = tr("Finding faces…");
+    emit facesChanged();
+    const std::string model =
+        QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("models/face_detection_yunet_2023mar.onnx")).toStdString();
+    facesThread_ = std::thread([this, jobs = std::move(jobs), model] {
+        std::vector<std::pair<std::string, core::Json>> results;
+        std::string error;
+        try {
+            for (std::size_t j = 0; j < jobs.size() && !facesCancel_; ++j) {
+                const FaceJob& job = jobs[j];
+                // Ten looks a second: enough for faces that move, and quick on the CPU.
+                const auto samples = vision::findFacesInVideo(model, job.path, job.from, job.to, 0.1, [&](double f) {
+                    facesProgress_ = static_cast<int>((static_cast<double>(j) + f) * 100.0 / static_cast<double>(jobs.size()));
+                    QMetaObject::invokeMethod(this, &ProjectController::facesChanged, Qt::QueuedConnection);
+                    return !facesCancel_.load();
+                });
+                core::Json rows = core::Json::array();
+                for (const auto& s : samples) {
+                    core::Json row = core::Json::array({std::round(s.at * 1000) / 1000});
+                    for (const auto& f : s.faces) {
+                        const float v[12] = {f.x, f.y, f.w, f.h, f.eyeA[0], f.eyeA[1], f.eyeB[0], f.eyeB[1], f.mouthA[0], f.mouthA[1], f.mouthB[0], f.mouthB[1]};
+                        for (float x : v) row.push_back(std::round(static_cast<double>(x) * 10000) / 10000);
+                    }
+                    rows.push_back(std::move(row));
+                }
+                results.emplace_back(job.clip, core::Json{{"rows", std::move(rows)}, {"from", job.from}, {"to", job.to}});
+            }
+        } catch (const std::exception& e) {
+            error = e.what();
+        }
+        QMetaObject::invokeMethod(this, [this, results = std::move(results), error] {
+            std::size_t found = 0;
+            if (!results.empty()) {
+                bus_.beginGroup("Find faces");
+                for (const auto& [clip, r] : results) {
+                    // Keep what was found before outside the part looked at now.
+                    core::Json merged = core::Json::array();
+                    const double from = r["from"].get<double>(), to = r["to"].get<double>();
+                    for (const auto& t : project_.tracks)
+                        for (const auto& c : t.clips)
+                            if (c.id == clip && c.params.is_object() && c.params.contains("faces"))
+                                for (const auto& row : c.params["faces"])
+                                    if (row[0].get<double>() < from || row[0].get<double>() > to) merged.push_back(row);
+                    for (const auto& row : r["rows"]) {
+                        merged.push_back(row);
+                        if (row.size() > 1) ++found;
+                    }
+                    std::stable_sort(merged.begin(), merged.end(), [](const core::Json& x, const core::Json& y) { return x[0].get<double>() < y[0].get<double>(); });
+                    try {
+                        bus_.execute("clip.set-faces", {{"clip", clip}, {"faces", merged}});
+                    } catch (const std::exception&) {
+                        // The clip went while faces were found.
+                    }
+                }
+                bus_.endGroup();
+            }
+            if (facesThread_.joinable()) facesThread_.join();
+            facesRunning_ = false;
+            facesProgress_ = 100;
+            facesMessage_ = !error.empty() ? QString::fromStdString(error)
+                            : found == 0     ? tr("No faces found.")
+                                             : tr("Faces found in %n moment(s).", nullptr, static_cast<int>(found));
+            emit facesChanged();
+            emit changed();
+        }, Qt::QueuedConnection);
+    });
 }
 
 QString ProjectController::checkShader(const QString& code) const

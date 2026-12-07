@@ -47,6 +47,7 @@ struct ExportClip {
     core::CursorStyle cursor;
     // Keyframes (core/Keyframes.hpp), timed in the file: how the picture moves.
     std::vector<core::Keyframe> keyframes{};
+    core::Json faces; // {"faces": ...} as clip.set-faces keeps them, or null
     core::Crop crop{}; // edges cut away (core/Crop.hpp)
     std::string shape = "rect"; // rect, rounded or circle (core::shapeOf)
     core::Border border{};      // a line inside the edge (core::borderOf)

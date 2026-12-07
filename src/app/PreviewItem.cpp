@@ -156,6 +156,16 @@ public:
         bool allResponded = !item->tracks_.empty();
         // Where each picture is, for the editor's handles (picturesChanged): in picture pixels (1920 across the
         // canvas the pictures are placed on), with what turns those into item coordinates.
+        faceLayers_.clear();
+        // The faces found in a clip (clip.set-faces), for face effects.
+        const auto facesOf = [&](const QString& id) -> const core::Json* {
+            if (item->project_ == nullptr || item->filterClips_.empty()) return nullptr;
+            const std::string want = id.toStdString();
+            for (const auto& tr : item->project_->project().tracks)
+                for (const auto& c : tr.clips)
+                    if (c.id == want) return c.params.is_object() && c.params.contains("faces") ? &c.params : nullptr;
+            return nullptr;
+        };
         QVariantList pictures;
         const double pictureUnit = canvas.width() / core::kCanvasWidth;
         const auto toPicture = [&](QPointF o) { return QPointF((o.x() - origin.x()) / pictureUnit, (o.y() - origin.y()) / pictureUnit); };
@@ -172,6 +182,10 @@ public:
             }
             l.frame = item->tracks_[i]->frameAt(st);
             render::fitToFrame(l);
+            if (const core::Json* fp = l.frame != nullptr ? facesOf(place.clipId) : nullptr) {
+                auto found = core::facesAt(*fp, static_cast<double>(st) / 1e9);
+                if (!found.empty()) faceLayers_.push_back({l.rect, std::move(found)});
+            }
             render::applyCrop(l, place.crop);
             render::applyShape(l, place.shape);
             render::applyBorder(l, place.border);
@@ -275,6 +289,7 @@ public:
             };
             for (auto& l : layers_) l.rect = map(l.rect);
             canvas_ = map(canvas_);
+            for (auto& f : faceLayers_) f.rect = map(f.rect);
         } else if (pasteboard) {
             clip_ = QRect(QPoint(0, 0), px);
         }
@@ -317,6 +332,7 @@ public:
             parts.clear = QColor(18, 18, 20);
             parts.frame = frameOnScreen_;
             parts.unit = unit_;
+            parts.faces = render::faceUniforms(faceLayers_, frameOnScreen_);
             effects_->render(cb, updates, parts, steps_, renderTarget());
             return;
         }
@@ -466,6 +482,7 @@ private:
     double unit_ = 1;
     QRhi* compositorRhi_ = nullptr;
     std::vector<render::Layer> layers_;
+    std::vector<render::FaceLayer> faceLayers_;
     std::vector<std::shared_ptr<const media::DecodedFrame>> lastShown_;
     std::vector<std::shared_ptr<const media::DecodedFrame>> beforeSeek_;
     std::uint64_t seenSeekId_ = 0;

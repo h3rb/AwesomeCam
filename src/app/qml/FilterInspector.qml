@@ -409,6 +409,25 @@ ColumnLayout {
             ToolTip.visible: hovered
             ToolTip.text: qsTr("Put this filter's settings back to their defaults")
         }
+        // Face effects follow faces found in the video under the clip.
+        Button {
+            objectName: "findFacesButton"
+            visible: settings.type !== null && settings.type.group === "Face"
+            enabled: inspector.project.facesAvailable && !inspector.project.findingFaces
+            text: inspector.project.findingFaces ? qsTr("Finding faces… %1%").arg(inspector.project.facesProgress) : qsTr("Find faces")
+            onClicked: inspector.project.run("faces.find", { from: inspector.clip.start, to: inspector.clip.start + inspector.clip.duration })
+            ToolTip.visible: hovered
+            ToolTip.text: inspector.project.facesAvailable
+                          ? qsTr("Looks for faces in the video under this clip, on this computer, ten times a second. Run it again after moving the clip.")
+                          : qsTr("This build cannot find faces (built without ONNX Runtime).")
+        }
+        Label {
+            visible: settings.type !== null && settings.type.group === "Face" && inspector.project.facesMessage !== "" && !inspector.project.findingFaces
+            text: inspector.project.facesMessage
+            opacity: 0.7
+            height: 32
+            verticalAlignment: Text.AlignVCenter
+        }
         // Strength: the filter blended with what it was given.
         FilterSlider {
             label: qsTr("Strength")
