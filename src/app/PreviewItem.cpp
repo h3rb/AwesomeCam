@@ -30,6 +30,7 @@
 #include <rhi/qrhi.h>
 
 #include <algorithm>
+#include <tuple>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -172,6 +173,11 @@ public:
         for (std::size_t i = 0; i < item->tracks_.size(); ++i) {
             // A clip off the playhead draws nothing; its source waits on its first (or last) frame.
             if (!item->showing(i, t)) continue;
+            if (item->tracks_[i] == nullptr) { // not open yet (it opens as the playhead nears it)
+                allCover = false;
+                allResponded = false;
+                continue;
+            }
             const std::int64_t st = item->sourceTime(i, t);
             const auto& place = item->placements_[i];
             render::Layer l = render::placeTrack(static_cast<std::size_t>(place.track), canvas, origin);
@@ -656,6 +662,20 @@ void PreviewItem::setFilters(const QVariantList& filters)
                                      nullptr, false);
         filterClips_.push_back(std::move(c));
     }
+    // Compile the user shaders now, off the render thread, rather than when playback reaches them.
+    std::vector<std::string> codes;
+    for (const render::FilterClip& c : filterClips_) {
+        if (!c.params.is_object()) continue;
+        for (const auto& f : c.params.value("filters", core::Json::array())) {
+            try {
+                for (const render::FilterPass& pass : render::filterPasses(f, 0, 1, 16.0 / 9.0))
+                    if (!pass.code.empty()) codes.push_back(pass.code);
+            } catch (const std::exception&) {
+                // A filter the renderer cannot read is reported when it draws.
+            }
+        }
+    }
+    render::prepareUserShaders(codes);
     emit filtersChanged();
     update();
 }
@@ -748,13 +768,10 @@ void PreviewItem::openSources(bool reuse)
     std::vector<Placement> oldPlaces = std::move(placements_);
     tracks_.clear();
     placements_.clear();
+    sourcePaths_.clear();
     durationNs_ = soundEndNs_;
     QStringList notes;
     for (Wanted& w : wanted) {
-        if (tracks_.size() == kMaxSources) {
-            notes << QStringLiteral("Showing the first %1 clips; the preview decodes at most that many at once.").arg(kMaxSources);
-            break;
-        }
         std::unique_ptr<media::FrameSource> source;
         for (std::size_t i = 0; reuse && i < old.size(); ++i) {
             if (old[i] != nullptr && oldPlaces[i].key == w.place.key) {
@@ -762,35 +779,134 @@ void PreviewItem::openSources(bool reuse)
                 break;
             }
         }
-        if (source == nullptr) {
-            try {
-                media::DecoderOptions opts;
-                opts.hardware = hardware_.toStdString();
-                // Software decoding threads per track (0: FFmpeg picks); a tuning knob for the bench.
-                opts.threads = qEnvironmentVariableIntValue("CAMAWESOME_DECODE_THREADS");
-                source = std::make_unique<media::FrameSource>(media::VideoDecoder::open(w.path.toStdString(), opts));
-            } catch (const std::exception& e) {
-                notes << QString::fromUtf8(e.what());
-                continue;
-            }
+        // A clip of unknown length opens now, to learn it from the file.
+        if (source == nullptr && w.place.durationNs <= 0) {
+            QString note;
+            source = openSource(w.path, &note);
+            if (!note.isEmpty()) notes << note;
+            if (source == nullptr) continue;
         }
-        if (w.place.durationNs <= 0) w.place.durationNs = std::max<std::int64_t>(source->info().durationNs - w.place.inNs, 1);
+        if (source != nullptr && w.place.durationNs <= 0) w.place.durationNs = std::max<std::int64_t>(source->info().durationNs - w.place.inNs, 1);
         durationNs_ = std::max(durationNs_, w.place.endNs());
-        notes << QStringLiteral("%1: %2x%3 %4 fps, %5")
-                     .arg(w.path.section(QLatin1Char('/'), -1).section(QLatin1Char('\\'), -1))
-                     .arg(source->info().width)
-                     .arg(source->info().height)
-                     .arg(source->info().frameRate, 0, 'f', 2)
-                     .arg(QString::fromStdString(source->describe()));
         tracks_.push_back(std::move(source));
         placements_.push_back(w.place);
+        sourcePaths_.push_back(w.path);
     }
     notes.removeDuplicates();
     status_ = notes.join(QLatin1Char('\n'));
-    emit statusChanged();
     // Old sources stop their decoders here, after the new ones have started.
     old.clear();
+    // Opens up to kMaxSources, nearest the playhead first, so a short edit never opens one while it plays.
+    ensureSources(std::min(basePosNs_, durationNs_), true, false);
+    frameRate_ = 60;
+    for (const auto& s : tracks_)
+        if (s != nullptr && s->info().frameRate > 0) {
+            frameRate_ = s->info().frameRate;
+            break;
+        }
     seek(static_cast<double>(std::min(basePosNs_, durationNs_)) / 1e9);
+    emit statusChanged();
+}
+
+std::unique_ptr<media::FrameSource> PreviewItem::openSource(const QString& path, QString* note)
+{
+    std::unique_ptr<media::FrameSource> source;
+    try {
+        media::DecoderOptions opts;
+        opts.hardware = hardware_.toStdString();
+        // Software decoding threads per track (0: FFmpeg picks); a tuning knob for the bench.
+        opts.threads = qEnvironmentVariableIntValue("CAMAWESOME_DECODE_THREADS");
+        source = std::make_unique<media::FrameSource>(media::VideoDecoder::open(path.toStdString(), opts));
+    } catch (const std::exception& e) {
+        if (note != nullptr) *note = QString::fromUtf8(e.what());
+        return nullptr;
+    }
+    if (note != nullptr) {
+        *note = QStringLiteral("%1: %2x%3 %4 fps, %5")
+                    .arg(path.section(QLatin1Char('/'), -1).section(QLatin1Char('\\'), -1))
+                    .arg(source->info().width)
+                    .arg(source->info().height)
+                    .arg(source->info().frameRate, 0, 'f', 2)
+                    .arg(QString::fromStdString(source->describe()));
+    }
+    if (frameRate_ == 60 && source->info().frameRate > 0) frameRate_ = source->info().frameRate;
+    return source;
+}
+
+void PreviewItem::ensureSources(std::int64_t t, bool fill, bool start)
+{
+    constexpr std::int64_t kAheadNs = 2'000'000'000; // opened this long before a clip shows
+    const auto distance = [&](std::size_t i) {
+        const Placement& p = placements_[i];
+        const std::int64_t end = p.endNs() + p.extendNs;
+        return t < p.startNs ? p.startNs - t : t >= end ? t - end + 1 : 0;
+    };
+    // What shows now or soon, nearest first; with `fill`, the rest after them while there is room.
+    std::vector<std::tuple<bool, std::int64_t, std::size_t>> wanted; // (not wanted now, distance, index)
+    std::vector<bool> isWanted(placements_.size(), false);
+    for (std::size_t i = 0; i < placements_.size(); ++i) {
+        const std::int64_t gap = distance(i);
+        isWanted[i] = gap == 0 || (t < placements_[i].startNs && gap <= kAheadNs);
+        if (isWanted[i] || fill) wanted.emplace_back(!isWanted[i], gap, i);
+    }
+    std::stable_sort(wanted.begin(), wanted.end());
+    std::size_t open = 0;
+    for (const auto& s : tracks_) open += s != nullptr ? 1 : 0;
+    QStringList notes;
+    bool opened = false;
+    for (const auto& w : wanted) {
+        const std::size_t i = std::get<2>(w);
+        if (tracks_[i] != nullptr || sourcePaths_[i].isEmpty()) continue; // open, or failed to open
+        // Another clip of the same file that is not wanted now hands over its decoder: a long recording cut
+        // into pieces then needs only a seek, not a new decoder.
+        std::size_t same = tracks_.size();
+        for (std::size_t j = 0; j < tracks_.size(); ++j)
+            if (tracks_[j] != nullptr && !isWanted[j] && sourcePaths_[j] == sourcePaths_[i]
+                && (same == tracks_.size() || distance(j) > distance(same)))
+                same = j;
+        if (same != tracks_.size()) {
+            tracks_[i] = std::move(tracks_[same]);
+            opened = true;
+            if (!start) continue;
+            if (playing_) tracks_[i]->play(sourceTime(i, playheadNs()));
+            else tracks_[i]->seek(sourceTime(i, t));
+            continue;
+        }
+        if (open >= kMaxSources && !isWanted[i]) break; // filling: no room left
+        if (open >= kMaxSources) {
+            // Make room: close the open one farthest from the playhead that is not wanted.
+            std::size_t far = tracks_.size();
+            for (std::size_t j = 0; j < tracks_.size(); ++j)
+                if (tracks_[j] != nullptr && !isWanted[j] && (far == tracks_.size() || distance(j) > distance(far))) far = j;
+            if (far == tracks_.size()) {
+                notes << QStringLiteral("The preview decodes at most %1 clips at once; more overlap here.").arg(kMaxSources);
+                break;
+            }
+            tracks_[far].reset();
+            --open;
+        }
+        QString note;
+        tracks_[i] = openSource(sourcePaths_[i], &note);
+        if (!note.isEmpty()) notes << note;
+        if (tracks_[i] == nullptr) {
+            sourcePaths_[i].clear(); // not tried again until the clips change
+            continue;
+        }
+        ++open;
+        opened = true;
+        if (!start) continue; // the caller starts every source next
+        if (playing_) tracks_[i]->play(sourceTime(i, playheadNs()));
+        else tracks_[i]->seek(sourceTime(i, t));
+    }
+    if (opened || !notes.isEmpty()) {
+        // What the open decoders are, for the bench and the status line.
+        QStringList all = status_.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        all << notes;
+        all.removeDuplicates();
+        while (all.size() > 16) all.removeFirst();
+        status_ = all.join(QLatin1Char('\n'));
+        emit statusChanged();
+    }
 }
 
 void PreviewItem::setCallouts(int n)
@@ -804,7 +920,7 @@ void PreviewItem::setCallouts(int n)
 
 double PreviewItem::frameRate() const
 {
-    return tracks_.empty() ? 60.0 : tracks_.front()->info().frameRate;
+    return frameRate_;
 }
 
 std::int64_t PreviewItem::playheadNs() const
@@ -836,7 +952,9 @@ void PreviewItem::play()
     basePosNs_ = basePosNs_ / frameNs * frameNs + frameNs / 2;
     const double hz = window() != nullptr && window()->screen() != nullptr ? window()->screen()->refreshRate() : 0;
     refreshNs_ = hz >= 23 ? static_cast<std::int64_t>(1e9 / hz) : 0;
-    for (std::size_t i = 0; i < tracks_.size(); ++i) tracks_[i]->play(sourceTime(i, basePosNs_));
+    ensureSources(basePosNs_, false, false);
+    for (std::size_t i = 0; i < tracks_.size(); ++i)
+        if (tracks_[i] != nullptr) tracks_[i]->play(sourceTime(i, basePosNs_));
     startSound(basePosNs_);
     baseTime_ = Clock::now();
     playStartPending_ = true;
@@ -851,7 +969,8 @@ void PreviewItem::pause()
     basePosNs_ = playheadNs();
     playing_ = false;
     stopSound();
-    for (auto& t : tracks_) t->pause();
+    for (auto& t : tracks_)
+        if (t != nullptr) t->pause();
     emit playingChanged();
     emit positionChanged();
 }
@@ -863,12 +982,16 @@ void PreviewItem::seek(double seconds)
         basePosNs_ = t;
         baseTime_ = Clock::now();
         playStartPending_ = true;
-        for (std::size_t i = 0; i < tracks_.size(); ++i) tracks_[i]->play(sourceTime(i, t));
+        ensureSources(t, false, false);
+        for (std::size_t i = 0; i < tracks_.size(); ++i)
+            if (tracks_[i] != nullptr) tracks_[i]->play(sourceTime(i, t));
         startSound(t);
     } else {
         basePosNs_ = t;
         ++seekId_;
-        for (std::size_t i = 0; i < tracks_.size(); ++i) tracks_[i]->seek(sourceTime(i, t));
+        ensureSources(t, false, false);
+        for (std::size_t i = 0; i < tracks_.size(); ++i)
+            if (tracks_[i] != nullptr) tracks_[i]->seek(sourceTime(i, t));
     }
     emit positionChanged();
     update();
@@ -1135,6 +1258,8 @@ void PreviewItem::onFrame()
     if (playing_) {
         if (playheadNs() >= durationNs_) {
             pause();
+        } else {
+            ensureSources(playheadNs());
         }
         emit positionChanged();
         update();

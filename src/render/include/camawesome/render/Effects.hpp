@@ -32,6 +32,7 @@ struct FilterPass {
     bool lastOfFilter = false;  // the filter's mix applies here
     std::string code;           // a user shader's GLSL (kind kUserShaderKind)
     std::string image;          // the picture its iChannel1 reads, or empty
+    double imageSeconds = 0;    // where an animated picture (GIF) is: seconds into the filter's clip
 };
 
 // The kind of a pass that runs a user shader (core::kDefaultUserShader shows the form).
@@ -40,6 +41,10 @@ inline constexpr int kUserShaderKind = 200;
 // Compiles a user shader as the filter runs it: an empty string when it compiles, else the compiler's messages
 // with line numbers counted in `code`. Safe on any thread; needs no GPU.
 std::string checkUserShader(const std::string& code);
+
+// Compiles user shaders (FilterPass::code) on a worker thread, for every graphics API, so the first frame that
+// shows one does not wait for the compiler. Safe on any thread; already compiled ones are skipped.
+void prepareUserShaders(const std::vector<std::string>& codes);
 
 // A filter (core/Filters.hpp) as the passes that draw it, at `seconds` into its clip. `unit` is output pixels
 // per canvas pixel, `aspect` the frame's width over its height.
@@ -82,9 +87,9 @@ struct SceneParts {
     QColor clear{0, 0, 0};
     QRectF frame;      // the exported frame's part of the target, in pixels (where filters apply)
     double unit = 1;   // output pixels per canvas pixel
-    // Faces for user shaders (faceEyes, faceMouth): up to two, each both eyes then both mouth corners, in uv
+    // Faces for user shaders (faceEyes, faceMouth): up to eight, each both eyes then both mouth corners, in uv
     // of the frame from its bottom left; all 0 for none (faceUniforms makes them).
-    std::array<float, 16> faces{};
+    std::array<float, 64> faces{};
 };
 
 // A picture drawn at `rect` (pixels of the target) and the faces found in it (core::facesAt).
@@ -93,7 +98,7 @@ struct FaceLayer {
     std::vector<core::FacePoints> faces;
 };
 // SceneParts::faces for the faces of `layers` (the later ones, drawn on top, first) in `frame`.
-std::array<float, 16> faceUniforms(std::span<const FaceLayer> layers, QRectF frame);
+std::array<float, 64> faceUniforms(std::span<const FaceLayer> layers, QRectF frame);
 
 // Full-screen filters: draws a frame through textures of its own so filter clips can change parts of it,
 // then copies the result to the target. Lives on the render thread of the QRhi it was made with.

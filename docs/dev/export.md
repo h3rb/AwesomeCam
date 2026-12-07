@@ -9,7 +9,7 @@ clips ─▶ VideoDecoder per clip ─▶ Compositor (QRhi, headless D3D11) ─�
       └▶ AudioReader per clip (every stream, 48 kHz stereo) ─▶ sum ─▶ AudioTrackEncoder (AAC) ──────────────────────▶ same file
 ```
 
-- **`render::exportTimeline`** (`src/render/src/Exporter.cpp`) takes a plain list of clips (`ExportClip`: path, track, start, in, duration, video, audio) and options (size, fps, codec, range). It creates one D3D11 device with video support, hands it to QRhi and to the hardware encoder, and draws every frame with the preview's own `Compositor` and `placeTrack()` layout (`Layout.hpp`), so an export looks like the preview. The finished texture goes to the encoder without leaving the GPU. Decoders open when a clip first shows and close after it ends.
+- **`render::exportTimeline`** (`src/render/src/Exporter.cpp`) takes a plain list of clips (`ExportClip`: path, track, start, in, duration, video, audio) and options (size, fps, codec, range). It creates one D3D11 device with video support, hands it to QRhi and to the hardware encoder, and draws every frame with the preview's own `Compositor` and `placeTrack()` layout (`Layout.hpp`), so an export looks like the preview. The finished texture goes to the encoder without leaving the GPU. Decoders open when a clip first shows and close after it ends. They decode in software with FFmpeg's threads: an export reads every frame in order, where that is several times faster than D3D11VA, which reads each frame back from the GPU before the next one starts.
 - **Callouts** and other plugin clips are drawn over the video by the same plugin and `ShapeRenderer` as the preview, with the plugins from `plugins/` next to the executable (`ExportOptions::pluginsDir`). The 1920×1080 canvas is scaled to the export size.
 - **Sound**: `media::AudioReader` (`src/media/src/ffmpeg/AudioReader.cpp`) decodes every audio stream in a file (a recording keeps each microphone and the system audio apart), resamples them to 48 kHz stereo float and sums them. The exporter mixes all clips sample-exactly against the frame clock (`k * 48000 / fps` samples per frame), clamps, and writes one AAC track named "Mix". Files without sound are left out, and an export with no sound has no audio track.
 - **Offline encoders**: `EncoderOptions::offline` and `AudioTrackOptions::offline` make `submit()` wait for room instead of dropping, and stop the audio writer from filling silence by the wall clock. Export runs faster than real time, so both matter.
@@ -28,6 +28,9 @@ clips ─▶ VideoDecoder per clip ─▶ Compositor (QRhi, headless D3D11) ─�
 |---|---|---|---|
 | Two 1080p tracks, 30 s, no sound | 1920×1080, 60 fps | 9.1 s | 3.3× real time |
 | Two clips (one trimmed, one moved, two audio streams), 9 s | 1280×720, 30 fps | 1.0 s | 9.1× real time |
+| Two 1080p60 tracks of noisy test video (a keyframe every 2 s), 20 s | 1920×1080, 60 fps | 3.5 s | 5.7× real time (0.9× when it decoded with D3D11VA) |
+| The same with a blur and a vignette filter | 1920×1080, 60 fps | 4.5 s | 4.4× real time |
+| The same at 120 fps | 1920×1080, 120 fps | 5.2 s | 3.8× real time |
 
 The check for the second one: per-second tone levels in the export match the edit (silence until 1 s, 440 Hz from 1 to 6 s, 1000 Hz from 4 to 9 s, 250 Hz from 4 to 7 s), and the video has one frame per 1/30 s with no repeated timestamps.
 

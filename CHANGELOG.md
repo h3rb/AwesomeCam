@@ -6,6 +6,15 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Added
 
+- Pictures, callouts and other objects on the canvas can be clicked, moved, stretched, warped, cropped (Alt) and rotated with handles, for one keyframe or the whole clip.
+- The undo history is saved with the project, and Ctrl+H shows it.
+- Transcribe only the selected clip or the marked part, and mark a clip to be ignored by transcription.
+- Change the pointer's and the click rings' colour, or use your own picture (PNG or animated GIF) for either.
+- Write your own filters as ShaderToy-style GLSL shaders, with a live code editor that colours the code, presets, and a plugins folder to share them; a line such as // p1: Wave count names a setting.
+- Picture heightmap filter: bends the picture like textured glass, with a glare.
+- Depth of field from a depth map, with depth maps (or, for moving shots, depth videos) made on your computer from the video.
+- Face effects that follow up to eight faces: face blur, eye replacement or googly eyes, big eyes and lip colour.
+- A filter's picture can be a video (MP4, MOV, MKV, WebM, AVI), which plays along with the filter clip.
 - Key callouts: the keyboard shortcuts pressed while recording (Ctrl, Alt or Windows with a key, F-keys, Esc; never typing) shown as key caps.
 - Voice clarity on any sound clip: rumble out, boominess down, consonants forward.
 - Media list (Media…): every file in the project, how many clips use it, add one at the playhead again, remove the unused ones.
@@ -101,6 +110,8 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Changed
 
+- Exports are about six times faster.
+- Edits in long projects are about four times faster, and jumping around recordings with few keyframes is quicker.
 - Callouts, step numbers, highlights, arrows and plugin clips fade out over their last 0.3 s instead of vanishing.
 - Data lives in `%APPDATA%\CamAwesome` instead of `%APPDATA%\Entergalactic LC\CamAwesome`; settings, autosaves, plugins and speech models move over on the first start.
 - Callouts and annotations added at a paused playhead show right away.
@@ -111,4 +122,7 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Fixed
 
+- The preview showed black from the ninth video clip on.
+- Playback no longer skips a frame when a filter you wrote first comes on screen.
+- Dragging just off the frame, or around a rotated picture, no longer catches presses meant for what is underneath.
 - Footage that is not 16:9 (region and window recordings, phone videos, 4:3 webcams, photos) keeps its shape instead of being stretched, and its recorded cursor stays on it.

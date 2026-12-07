@@ -152,6 +152,10 @@ public:
     // For the bench (GUI thread).
     std::int64_t playheadNs() const;
     std::size_t trackCount() const { return tracks_.size(); }
+    // A clip's decoder is only open near the playhead (see ensureSources): check before track(i).
+    [[nodiscard]] bool hasTrack(std::size_t i) const { return tracks_[i] != nullptr; }
+    // Where clip i's file is at the playhead.
+    [[nodiscard]] std::int64_t trackTimeNow(std::size_t i) const { return sourceTime(i, playheadNs()); }
     media::FrameSource& track(std::size_t i) { return *tracks_[i]; }
     double frameRate() const;
     std::uint64_t seekId() const { return seekId_; }
@@ -240,12 +244,20 @@ private:
         [[nodiscard]] std::int64_t endNs() const { return startNs + durationNs; }
     };
     void openSources(bool reuse);
+    // Opens decoders for the clips on screen at t or starting within two seconds, closing the one farthest
+    // from it when kMaxSources are open: a long edit has many clips, and only those near the playhead need
+    // decoding. With `fill`, also opens the others, nearest first, while there is room. With `start`, a source
+    // it opens is sought or played to t; without, the caller does that.
+    void ensureSources(std::int64_t t, bool fill = false, bool start = true);
+    std::unique_ptr<media::FrameSource> openSource(const QString& path, QString* note);
     void onFrame();
     // The time in source i's file for timeline time t, held to the clip's first or last frame outside it.
     [[nodiscard]] std::int64_t sourceTime(std::size_t i, std::int64_t t) const;
     [[nodiscard]] bool showing(std::size_t i, std::int64_t t) const;
 
-    static constexpr std::size_t kMaxSources = 8;
+    static constexpr std::size_t kMaxSources = 8; // decoders open at once
+    std::vector<QString> sourcePaths_; // parallel to placements_
+    double frameRate_ = 60;
     QStringList paths_;
     QVariantList clips_;
     std::vector<Placement> placements_; // parallel to tracks_, sorted by track
@@ -253,7 +265,8 @@ private:
     // D3D11VA with read-back (spike 4, decision 0012).
     QString hardware_ = QStringLiteral("software");
     QString status_;
-    std::vector<std::unique_ptr<media::FrameSource>> tracks_; // one per clip (the bench calls them tracks)
+    // One per clip, null while it is far from the playhead (the bench calls them tracks).
+    std::vector<std::unique_ptr<media::FrameSource>> tracks_;
     bool playing_ = false;
     std::int64_t basePosNs_ = 0;    // playhead at baseTime_ (or the paused position)
     Clock::time_point baseTime_{};
