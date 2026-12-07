@@ -662,6 +662,20 @@ void PreviewItem::setFilters(const QVariantList& filters)
                                      nullptr, false);
         filterClips_.push_back(std::move(c));
     }
+    // Compile the user shaders now, off the render thread, rather than when playback reaches them.
+    std::vector<std::string> codes;
+    for (const render::FilterClip& c : filterClips_) {
+        if (!c.params.is_object()) continue;
+        for (const auto& f : c.params.value("filters", core::Json::array())) {
+            try {
+                for (const render::FilterPass& pass : render::filterPasses(f, 0, 1, 16.0 / 9.0))
+                    if (!pass.code.empty()) codes.push_back(pass.code);
+            } catch (const std::exception&) {
+                // A filter the renderer cannot read is reported when it draws.
+            }
+        }
+    }
+    render::prepareUserShaders(codes);
     emit filtersChanged();
     update();
 }
