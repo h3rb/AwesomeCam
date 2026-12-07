@@ -15,6 +15,7 @@
 
 namespace camawesome::vision {
 
+#ifdef CAMAWESOME_HAVE_ONNX
 namespace {
 
 float iou(const Face& a, const Face& b)
@@ -52,7 +53,6 @@ void order(float* a, float* b)
 
 } // namespace
 
-#ifdef CAMAWESOME_HAVE_ONNX
 
 bool facesAvailable() { return true; }
 std::string facesUnavailableReason() { return {}; }
