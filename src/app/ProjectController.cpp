@@ -162,6 +162,14 @@ ProjectController::ProjectController(QObject* parent) : QObject(parent), prober_
         modified_ = true;
         emit changed();
     });
+    // Every undo step, undo and redo goes in the project's history log, saved with it.
+    bus_.setStepObserver([this](const std::string& kind, const std::string& label) {
+        project_.history.push_back({{"at", QDateTime::currentDateTime().toString(Qt::ISODate).toStdString()}, {"kind", kind}, {"label", label}});
+        if (project_.history.size() > core::Project::kMaxHistory)
+            project_.history.erase(project_.history.begin(), project_.history.begin() + static_cast<std::ptrdiff_t>(project_.history.size() - core::Project::kMaxHistory));
+        emit historyChanged();
+    });
+    connect(this, &ProjectController::changed, this, &ProjectController::historyChanged); // a new or opened project
 
     // Journals live with the settings: in the portable data folder, or the user's app data.
     const QString portable = portableRoot();
@@ -1467,6 +1475,17 @@ void ProjectController::newProject()
     restartJournal();
     setError({});
     emit changed();
+}
+
+QVariantList ProjectController::history() const
+{
+    QVariantList out;
+    for (auto it = project_.history.rbegin(); it != project_.history.rend(); ++it) {
+        out.push_back(QVariantMap{{QStringLiteral("at"), QString::fromStdString(it->value("at", std::string()))},
+                                  {QStringLiteral("kind"), QString::fromStdString(it->value("kind", std::string("do")))},
+                                  {QStringLiteral("label"), QString::fromStdString(it->value("label", std::string()))}});
+    }
+    return out;
 }
 
 bool ProjectController::save(const QString& path)

@@ -120,6 +120,10 @@ struct Project {
     Json look = Json::object(); // padding, radius, shadow, background (core/Look.hpp); empty: full frame
     std::vector<Marker> markers; // in time order
     Canvas canvas;
+    // What was done to the project, oldest first: [{at (ISO 8601 time), kind ("do", "undo" or "redo"), label}].
+    // Saved with it; undo never takes entries back out (an undo is an entry of its own).
+    Json history = Json::array();
+    static constexpr std::size_t kMaxHistory = 5000;
 
     [[nodiscard]] Micros duration() const; // end of the last clip
     [[nodiscard]] const Media* findMedia(const std::string& id) const;

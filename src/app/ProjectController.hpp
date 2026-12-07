@@ -67,6 +67,8 @@ class ProjectController : public QObject {
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY changed)
     Q_PROPERTY(QString undoText READ undoText NOTIFY changed)
+    // The project's saved history log, newest first: [{at (ISO time), kind ("do", "undo", "redo"), label}].
+    Q_PROPERTY(QVariantList history READ history NOTIFY historyChanged)
     Q_PROPERTY(QString redoText READ redoText NOTIFY changed)
     Q_PROPERTY(bool modified READ modified NOTIFY changed)
     Q_PROPERTY(QString filePath READ filePath NOTIFY changed)
@@ -116,6 +118,7 @@ public:
     bool canUndo() const { return bus_.canUndo(); }
     bool canRedo() const { return bus_.canRedo(); }
     QString undoText() const;
+    QVariantList history() const;
     QString redoText() const;
     bool modified() const { return modified_; }
     QString filePath() const { return filePath_; }
@@ -184,6 +187,7 @@ public:
 
 signals:
     void changed();
+    void historyChanged();
     void errorChanged();
     void recoverableChanged();
     void waveformsChanged();
