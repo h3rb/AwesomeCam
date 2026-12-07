@@ -1394,6 +1394,8 @@ TEST_CASE("a picture's stretch and corner pulls are keyframed, and whole-clip ch
     bus.execute("clip.reset-motion", {{"clip", c}});
     CHECK(keyframesOf(p.tracks[0].clips[0]).empty());
     CHECK(failure(bus, "clip.set-keyframe", {{"clip", c}, {"at", 1.0}, {"corners", {0.1, 0.2}}}).find("8 numbers") != std::string::npos);
+}
+
 TEST_CASE("a user shader filter keeps its code and picture as text", "[core][filters]")
 {
     const Json f = normalizeFilter({{"type", "shader"}, {"code", "void mainImage(out vec4 o, in vec2 f) { o = vec4(1.0); }"}, {"p1", 2.0}});
