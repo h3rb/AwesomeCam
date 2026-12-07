@@ -123,5 +123,6 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 ### Fixed
 
 - The preview showed black from the ninth video clip on.
+- Playback no longer skips a frame when a filter you wrote first comes on screen.
 - Dragging just off the frame, or around a rotated picture, no longer catches presses meant for what is underneath.
 - Footage that is not 16:9 (region and window recordings, phone videos, 4:3 webcams, photos) keeps its shape instead of being stretched, and its recorded cursor stays on it.
