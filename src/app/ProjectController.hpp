@@ -67,6 +67,8 @@ class ProjectController : public QObject {
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY changed)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY changed)
     Q_PROPERTY(QString undoText READ undoText NOTIFY changed)
+    // The project's saved history log, newest first: [{at (ISO time), kind ("do", "undo", "redo"), label}].
+    Q_PROPERTY(QVariantList history READ history NOTIFY historyChanged)
     Q_PROPERTY(QString redoText READ redoText NOTIFY changed)
     Q_PROPERTY(bool modified READ modified NOTIFY changed)
     Q_PROPERTY(QString filePath READ filePath NOTIFY changed)
@@ -116,6 +118,7 @@ public:
     bool canUndo() const { return bus_.canUndo(); }
     bool canRedo() const { return bus_.canRedo(); }
     QString undoText() const;
+    QVariantList history() const;
     QString redoText() const;
     bool modified() const { return modified_; }
     QString filePath() const { return filePath_; }
@@ -123,8 +126,13 @@ public:
     QString error() const { return error_; }
     QVariantList recoverable() const { return recoverable_; }
     bool transcribeAvailable() const { return transcribe::available(); }
-    bool transcribing() const { return transcription_.running(); }
-    int transcribeProgress() const { return transcription_.progress(); }
+    bool transcribing() const { return transcription_.running() || !transcribeJobs_.empty(); }
+    // Over every queued clip: each counts the same.
+    int transcribeProgress() const
+    {
+        if (transcribeJobs_.empty()) return transcription_.progress();
+        return static_cast<int>((transcribeNext_ * 100 + static_cast<std::size_t>(std::max(transcription_.progress(), 0))) / transcribeJobs_.size());
+    }
     QString speechModel() const { return Transcription::findModel({}); }
     bool modelDownloading() const { return speechModels_.running(); }
     int modelProgress() const { return speechModels_.progress(); }
@@ -184,6 +192,7 @@ public:
 
 signals:
     void changed();
+    void historyChanged();
     void errorChanged();
     void recoverableChanged();
     void waveformsChanged();
@@ -223,6 +232,18 @@ private:
     Transcription transcription_;
     SpeechModels speechModels_;
     core::Json lastTranscription_ = core::Json::object(); // captions.transcribe-status
+    // captions.transcribe's queue: one clip's sound (the part in range) at a time.
+    struct TranscribeJob {
+        QString path;
+        core::Micros in = 0, duration = 0, start = 0;
+        std::string clip;
+    };
+    std::vector<TranscribeJob> transcribeJobs_;
+    std::size_t transcribeNext_ = 0;
+    bool transcribeCancelled_ = false;
+    transcribe::Options transcribeOptions_;
+    core::Json transcribed_ = core::Json::array();
+    void startNextTranscription();
     int waveformVersion_ = 0;
 };
 
