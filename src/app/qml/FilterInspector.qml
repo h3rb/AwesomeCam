@@ -55,6 +55,126 @@ ColumnLayout {
         project.run("filter.set", { clip: clip.id, scope: p.scope, filters: p.filters, name: p.name })
         current = 0
     }
+    // The code editor for a user shader: the preview follows the code each time it compiles; Apply saves it.
+    Dialog {
+        id: shaderEditor
+        objectName: "shaderEditor"
+        parent: Overlay.overlay
+        x: Math.max(0, (parent.width - width) / 2)
+        y: Math.max(0, parent.height - height - 40)
+        width: Math.min(900, parent.width - 40)
+        height: Math.min(620, parent.height - 80)
+        modal: false
+        title: qsTr("Shader code")
+        property string error: ""
+        property var presets: []
+        function edit(code) {
+            presets = inspector.project.shaderPresets()
+            codeArea.text = code
+            error = inspector.project.checkShader(code)
+            open()
+        }
+        Timer {
+            id: checkTimer
+            interval: 350
+            onTriggered: {
+                shaderEditor.error = inspector.project.checkShader(codeArea.text)
+                if (shaderEditor.error === "") inspector.preview(inspector.withValue("code", codeArea.text))
+            }
+        }
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 6
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 6
+                Label { text: qsTr("Start from:") }
+                ComboBox {
+                    id: presetBox
+                    objectName: "shaderPresetBox"
+                    Layout.preferredWidth: 300
+                    model: shaderEditor.presets.map(p => p.name + "  (" + p.source + ")")
+                    currentIndex: -1
+                    displayText: currentIndex < 0 ? qsTr("a preset…") : currentText
+                    onActivated: (i) => { codeArea.text = shaderEditor.presets[i].code }
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Built-in examples, your saved presets, and shaders from extensions (a .glsl in a folder under plugins)")
+                }
+                ToolButton {
+                    text: qsTr("Delete preset")
+                    visible: presetBox.currentIndex >= 0 && shaderEditor.presets[presetBox.currentIndex].source === "Yours"
+                    onClicked: {
+                        inspector.project.removeShaderPreset(shaderEditor.presets[presetBox.currentIndex].path)
+                        shaderEditor.presets = inspector.project.shaderPresets()
+                        presetBox.currentIndex = -1
+                    }
+                }
+                Item { Layout.fillWidth: true }
+                TextField {
+                    id: presetName
+                    objectName: "shaderPresetName"
+                    Layout.preferredWidth: 200
+                    placeholderText: qsTr("Preset name")
+                }
+                Button {
+                    objectName: "saveShaderPreset"
+                    text: qsTr("Save as preset")
+                    enabled: presetName.text.trim() !== "" && shaderEditor.error === ""
+                    onClicked: {
+                        const path = inspector.project.saveShaderPreset(presetName.text, codeArea.text)
+                        shaderEditor.presets = inspector.project.shaderPresets()
+                        savedNote.text = path !== "" ? qsTr("Saved to %1: every project can use it.").arg(path) : qsTr("Could not save the preset.")
+                    }
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Keep this shader in %1, where every project finds it").arg(inspector.project.userShadersFolder())
+                }
+            }
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                TextArea {
+                    id: codeArea
+                    objectName: "shaderCode"
+                    font.family: "Consolas"
+                    font.pixelSize: 13
+                    wrapMode: TextEdit.NoWrap
+                    selectByMouse: true
+                    tabStopDistance: 28
+                    onTextChanged: checkTimer.restart()
+                }
+            }
+            Label {
+                objectName: "shaderError"
+                Layout.fillWidth: true
+                Layout.maximumHeight: 90
+                wrapMode: Text.Wrap
+                elide: Text.ElideRight
+                color: shaderEditor.error === "" ? "#4ade80" : "#f87171"
+                text: shaderEditor.error === "" ? qsTr("Compiles. The preview shows it; Apply keeps it.") : shaderEditor.error.trim()
+            }
+            Label {
+                id: savedNote
+                Layout.fillWidth: true
+                visible: text !== ""
+                opacity: 0.7
+                elide: Text.ElideMiddle
+            }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                Button {
+                    text: qsTr("Cancel")
+                    onClicked: { inspector.live(null); shaderEditor.close() }
+                }
+                Button {
+                    objectName: "applyShader"
+                    text: qsTr("Apply")
+                    highlighted: true
+                    onClicked: { inspector.commit(inspector.withValue("code", codeArea.text)); shaderEditor.close() }
+                }
+            }
+        }
+    }
+
     function groups() {
         const out = []
         for (const t of types) if (out.indexOf(t.group) < 0) out.push(t.group)
@@ -306,7 +426,48 @@ ColumnLayout {
                 id: param
                 required property var modelData
                 readonly property var value: settings.filter !== null && settings.filter[modelData.name] !== undefined ? settings.filter[modelData.name] : modelData.default
-                sourceComponent: modelData.kind === "choice" ? choice : modelData.kind === "color" ? colour : number
+                sourceComponent: modelData.kind === "choice" ? choice : modelData.kind === "color" ? colour
+                               : modelData.kind === "code" ? codeParam : modelData.kind === "image" ? imageParam : number
+                Component {
+                    id: codeParam
+                    Button {
+                        objectName: "editShaderButton"
+                        text: qsTr("Edit code…")
+                        onClicked: shaderEditor.edit(param.value)
+                        ToolTip.visible: hovered
+                        ToolTip.text: param.modelData.tip
+                    }
+                }
+                Component {
+                    id: imageParam
+                    RowLayout {
+                        spacing: 4
+                        Label { text: param.modelData.label }
+                        Button {
+                            objectName: "shaderImageButton"
+                            text: param.value !== "" ? param.value.replace(/^.*[\\/]/, "") : qsTr("Choose…")
+                            onClicked: imageDialog.open()
+                            ToolTip.visible: hovered
+                            ToolTip.text: param.modelData.tip + (param.value !== "" ? "\n" + param.value : "")
+                            FileDialog {
+                                id: imageDialog
+                                title: param.modelData.label
+                                nameFilters: [qsTr("Pictures (*.png *.jpg *.jpeg *.bmp *.webp *.gif)")]
+                                onAccepted: inspector.commit(inspector.withValue(param.modelData.name, decodeURIComponent(selectedFile.toString().replace(/^file:\/{2,3}/, ""))))
+                            }
+                        }
+                        ToolButton {
+                            visible: param.value !== ""
+                            icon.source: Ui.icon("remove")
+                            icon.color: Ui.iconColor
+                            display: AbstractButton.IconOnly
+                            text: qsTr("No picture")
+                            onClicked: inspector.commit(inspector.withValue(param.modelData.name, ""))
+                            ToolTip.visible: hovered
+                            ToolTip.text: text
+                        }
+                    }
+                }
                 Component {
                     id: number
                     FilterSlider {

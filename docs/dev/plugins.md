@@ -88,6 +88,16 @@ build\windows-msvc-release\camawesome.exe --callouts 50 --grab shot.png --at 4 a
 
 `--callouts N` scatters N instances of the built-in Callout over the canvas (seeded, so every run draws the same scene). `--bench` adds a `plugins` line with script time per frame, shape and draw-call counts and failed calls; any failed call fails the gate. `--grab` saves the window at a timeline position and exits.
 
+## Shader extensions
+
+Filters can be extended without JavaScript: a GLSL fragment shader in ShaderToy's form becomes a filter (the `shader` filter type, `core/Filters.hpp`).
+
+- **Where they come from:** the built-in examples (`src/app/UserShaders.cpp`), the user's presets in the data folder's `shaders/` (saved from the code editor), and any `*.glsl` in a folder under `plugins/`, next to the app or in the user's plugins folder. A first line `// name: ...` names one; otherwise its file name does.
+- **What the shader sees:** `mainImage(out vec4 fragColor, in vec2 fragCoord)`, with `fragCoord` in pixels from the frame's bottom left; `iResolution`, `iTime` (seconds into the clip), `iFrame`, `iParams` (Settings 1 to 4), `iColor` (the Colour setting); `texture(iChannel0, uv)` reads the picture under the filter and `texture(iChannel1, uv)` the chosen Picture, both with uv from the bottom left, the right way up on every graphics API. The output is straight (not premultiplied) colour; the host applies the filter's Strength and passes what lies off the frame through.
+- **How it runs:** `render::Effects` wraps the code (`wrapUserShader`) and compiles it on the render thread with Qt Shader Tools' `QShaderBaker` (glslang and SPIRV-Cross, LGPL/GPL like the rest of Qt) for the backend in use: HLSL 5 on Direct3D, SPIR-V on Vulkan, GLSL on OpenGL, MSL on Metal. Each compiled shader is cached by its code. Code that does not compile leaves the picture as it was; `render::checkUserShader` gives the editor the compiler's messages.
+- **The project keeps the code**, not the preset's path, so a project opens the same on a machine without the preset.
+- **The Picture heightmap filter** is the same path with built-in code (`core::kHeightmapShader`).
+
 ## Spike 5 result
 
 On REMORSE (60 Hz, Direct3D 11), with four 1080p60 tracks playing underneath: 50 callouts (250 shapes) cost 0.42 ms of script per frame (max 2.3 ms), draw in 100 draw calls, and playback stays at 59.9 fps with no track behind. Details in [decision 0013](../../2nd/decisions/0013%20Plugin%20sandbox.md).

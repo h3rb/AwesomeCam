@@ -125,6 +125,8 @@ A selected video clip has **In** and **Out** transitions: dissolve, fade through
   - **Presets** swaps in a look or a particle preset (Undo brings yours back).
   - The chips are the filters, run left to right. **Add filter** adds one; **Run earlier** and **Run later** change the order; **Strength** blends each with the picture before it. Every setting has a tooltip, and double-clicking a slider resets it.
 - Particles have **Amount**, **Size**, **Speed**, **Direction**, **Wander**, **Depth** (big blurred ones near you, small sharp ones far away), **Layers**, **Colour** and **Blend**: **Screen** or **Add** to glow over the picture, **Normal** to cover it.
+- **Your own shader** (under **Custom**) runs GLSL you write or paste, in ShaderToy's form: a `mainImage(out vec4 fragColor, in vec2 fragCoord)` function that reads the picture with `texture(iChannel0, uv)`. **Edit code…** opens an editor: the preview follows the code each time it compiles, and errors show under it with their line numbers. **Settings 1 to 4** and **Colour** reach the shader as `iParams` and `iColor`, and **Picture** as `iChannel1`. **Save as preset** keeps a shader in the data folder's `shaders`, where every project finds it under **Start from**; a `.glsl` in a folder under `plugins` shows there too, so shaders can be shared as extensions.
+- **Picture heightmap** (under **Distort**) reads a picture you choose as a relief, light parts high and dark parts low: it bends the picture like textured glass and catches a glare from the side you set.
 - Several filter clips at once stack: the higher track runs after the lower one, and whole-frame filters run last.
 
 ### The look
