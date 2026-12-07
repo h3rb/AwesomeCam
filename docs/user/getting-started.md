@@ -93,7 +93,7 @@ A selected video clip has **In** and **Out** transitions: dissolve, fade through
 
 Press **Export…** and choose:
 
-- **Shape**: landscape 16:9, or vertical 9:16 or square 1:1, either cropped to fill the frame or whole with bars.
+- **Shape**: landscape 16:9, or vertical 9:16 or square 1:1, either cropped to fill the frame or whole with bars. **Follows the cursor** crops too, but moves with the recorded cursor like a camera operator: it holds still while the pointer moves about the middle and glides after it when it nears an edge. Where no recording with a cursor is on screen, the crop stays where it was.
 - **Frame rate**: 30, 60 or 120 fps.
 - **Quality**: smaller file, standard or high, or **Fit under a file size** for a chat or site with an upload limit. With that one, set **Largest file** (10 MB unless you change it) and the bitrate is picked so the whole video stays under it. A long video squeezed into a small size looks soft, so trim it or lower the size and frame rate first.
 - **Motion blur**: blur what moves, as a camera would. Slower to export.
