@@ -26,7 +26,7 @@ class ShapeRenderer;
 
 // One draw of the filter shader (shaders/filter.frag) over the whole picture.
 struct FilterPass {
-    int kind = 0;               // the shader's kinds (filter.frag)
+    int kind = 0;               // the shader's kinds: filter.frag below 100, particles.frag from 100
     std::array<float, 24> p{};  // its settings, six vec4s
     bool lastOfFilter = false;  // the filter's mix applies here
 };

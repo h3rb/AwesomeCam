@@ -43,6 +43,31 @@ struct FilterType {
     std::vector<FilterParam> params;
 };
 
+// The settings every particle effect made of separate particles has, with this effect's defaults.
+struct ParticleDefaults {
+    double amount, size, speed, direction, wander, depth, layers, opacity, variety, twinkle, spin, blend;
+    const char* color;
+};
+
+inline std::vector<FilterParam> particleParams(const ParticleDefaults& d)
+{
+    using P = FilterParam;
+    return {P{"amount", "Amount", 0, 1, d.amount, "How many particles."},
+            P{"size", "Size", 1, 120, d.size, "How big each particle is, in canvas pixels."},
+            P{"speed", "Speed", 0, 1500, d.speed, "How fast they travel, in canvas pixels a second."},
+            P{"direction", "Direction (°)", 0, 360, d.direction, "Where they travel: 0 right, 90 down, 180 left, 270 up."},
+            P{"wander", "Wander", 0, 1, d.wander, "How much each one drifts about on its way."},
+            P{"depth", "Depth", 0, 1, d.depth, "How much nearer particles are bigger, faster and more out of focus than far ones."},
+            P{"layers", "Depth layers", 0, 2, d.layers, "How many layers of particles at different distances.", "One|Two|Three"},
+            P{"color", "Colour", 0, 0, 0, "Their colour.", nullptr, true, d.color},
+            P{"opacity", "Opacity", 0, 1, d.opacity, "How strongly they show."},
+            P{"variety", "Colour variety", 0, 1, d.variety, "How much their colours differ from one another."},
+            P{"twinkle", "Twinkle", 0, 1, d.twinkle, "How much they brighten and fade as they go."},
+            P{"spin", "Spin", 0, 1, d.spin, "How fast flakes and confetti turn."},
+            P{"blend", "Blend", 0, 2, d.blend, "How they mix with the picture: Normal covers it, Screen and Add only brighten it, as "
+                                                "light does (best for glowing particles).", "Normal|Screen|Add"}};
+}
+
 inline const std::vector<FilterType>& filterTypes()
 {
     using P = FilterParam;
@@ -159,6 +184,52 @@ inline const std::vector<FilterType>& filterTypes()
                                             "picture, put a PNG with a see-through middle on a track above.",
          {P{"style", "Style", 0, 3, 0, "The kind of frame.", "Monitor|Television|Phone|Rounded corners"},
           P{"thickness", "Thickness", 0, 1, 0.3, "How wide the frame is."}, P{"color", "Colour", 0, 0, 0, "The frame's colour.", nullptr, true, "#1c1c20"}}},
+        // Particles: drawn from the time alone, so scrubbing and the export agree.
+        {"dust", "Dust motes", "Particles", "Floating specks of dust catching the light, for sunlit rooms and moody interviews.",
+         particleParams({0.4, 8, 12, 300, 0.6, 0.7, 2, 0.7, 0.2, 0.5, 0, 1, "#fff2d0"})},
+        {"bokehorbs", "Bokeh orbs", "Particles", "Soft, out-of-focus discs of light drifting across the frame.",
+         particleParams({0.45, 50, 15, 200, 0.4, 0.8, 1, 0.4, 0.6, 0.2, 0, 1, "#ffd08a"})},
+        {"rainfall", "Rain", "Particles", "Falling streaks of rain, from drizzle to a downpour.",
+         particleParams({0.5, 3, 900, 100, 0.05, 0.6, 2, 0.45, 0.1, 0, 0, 1, "#cfe3ff"})},
+        {"snowfall", "Snow", "Particles", "Drifting snowflakes, from light flurries to a blizzard.",
+         particleParams({0.45, 10, 70, 95, 0.8, 0.8, 2, 0.9, 0, 0, 0.5, 0, "#ffffff"})},
+        {"sparks", "Sparks & embers", "Particles", "Glowing orange sparks rising and burning out.",
+         particleParams({0.3, 5, 160, 265, 0.5, 0.6, 2, 1, 0.4, 0, 0, 2, "#ff7a1a"})},
+        {"ash", "Falling ash", "Particles", "Grey flakes of ash drifting down after a fire.",
+         particleParams({0.4, 9, 30, 100, 0.9, 0.6, 2, 0.8, 0.3, 0, 0.3, 0, "#9a9590"})},
+        {"confetti", "Confetti", "Particles", "Bright paper confetti tumbling down.",
+         particleParams({0.5, 12, 140, 95, 0.7, 0.5, 2, 1, 1, 0, 1, 0, "#ffffff"})},
+        {"bubbles", "Bubbles", "Particles", "Bubbles rising, as under water or from a drink.",
+         particleParams({0.3, 25, 60, 270, 0.6, 0.6, 1, 0.6, 0.2, 0, 0, 1, "#cfefff"})},
+        {"fireflies", "Fireflies", "Particles", "Little lights wandering and blinking, for dusk and fairy-tale scenes.",
+         particleParams({0.3, 16, 8, 0, 1, 0.5, 1, 1, 0.2, 0, 0, 2, "#d8ff6a"})},
+        {"starfield", "Starfield", "Particles", "Twinkling stars, still or drifting past.",
+         particleParams({0.35, 14, 0, 180, 0, 0.5, 1, 1, 0.3, 0.8, 0, 1, "#ffffff"})},
+        {"smoke", "Smoke", "Particles", "Wisps of smoke curling up.",
+         {P{"amount", "Amount", 0, 1, 0.5, "How thick the smoke is."}, P{"scale", "Size", 0.5, 8, 2.5, "Smaller numbers make bigger billows."},
+          P{"speed", "Speed", 0, 1, 0.15, "How fast it moves."}, P{"direction", "Direction (°)", 0, 360, 270, "Where it drifts: 270 is up."},
+          P{"height", "Spread", 0, 1, 0.3, "0 gathers it at the bottom, 1 fills the whole picture."},
+          P{"detail", "Curl", 0, 1, 0.5, "How much it swirls."}, P{"color", "Colour", 0, 0, 0, "Its colour.", nullptr, true, "#b4b4b4"},
+          P{"opacity", "Opacity", 0, 1, 0.7, "How strongly it shows."},
+          P{"blend", "Blend", 0, 2, 0, "How it mixes with the picture.", "Normal|Screen|Add"}}},
+        {"fog", "Fog & mist", "Particles", "Low, slow fog that softens what is behind it.",
+         {P{"amount", "Amount", 0, 1, 0.6, "How thick the fog is."}, P{"scale", "Size", 0.5, 8, 1.5, "Smaller numbers make bigger banks."},
+          P{"speed", "Speed", 0, 1, 0.05, "How fast it drifts."}, P{"direction", "Direction (°)", 0, 360, 0, "Where it drifts: 0 is right."},
+          P{"height", "Spread", 0, 1, 0.2, "0 keeps it low, 1 fills the whole picture."},
+          P{"detail", "Swirl", 0, 1, 0.4, "How much it swirls."}, P{"color", "Colour", 0, 0, 0, "Its colour.", nullptr, true, "#dfe6ee"},
+          P{"opacity", "Opacity", 0, 1, 0.8, "How strongly it shows."},
+          P{"blend", "Blend", 0, 2, 0, "How it mixes with the picture.", "Normal|Screen|Add"}}},
+        {"datastream", "Data streams", "Particles", "Columns of glowing characters streaming down, for tech and sci-fi.",
+         {P{"amount", "Amount", 0, 1, 0.5, "How many columns stream."}, P{"size", "Size", 6, 80, 18, "Character height, in canvas pixels."},
+          P{"speed", "Speed", 0, 1500, 300, "How fast they fall, in canvas pixels a second."}, P{"trail", "Trail", 0, 1, 0.5, "How long each stream is."},
+          P{"color", "Colour", 0, 0, 0, "Their colour.", nullptr, true, "#35ff7a"}, P{"opacity", "Opacity", 0, 1, 0.9, "How strongly they show."},
+          P{"head", "Bright heads", 0, 1, 1, "How white the leading character is."},
+          P{"blend", "Blend", 0, 2, 2, "How they mix with the picture.", "Normal|Screen|Add"}}},
+        {"glitchblocks", "Glitch blocks", "Particles", "Bars and blocks of colour flashing over the picture.",
+         {P{"amount", "Amount", 0, 1, 0.4, "How many blocks."}, P{"size", "Size", 4, 120, 30, "Block size, in canvas pixels."},
+          P{"speed", "Speed", 0.5, 30, 8, "Changes a second."}, P{"color", "Colour", 0, 0, 0, "Their main colour.", nullptr, true, "#ffffff"},
+          P{"opacity", "Opacity", 0, 1, 0.6, "How strongly they show."}, P{"variety", "Colour variety", 0, 1, 0.8, "How many get a vivid colour instead."},
+          P{"blend", "Blend", 0, 2, 0, "How they mix with the picture.", "Normal|Screen|Add"}}},
         // Key.
         {"chromakey", "Chroma key", "Key", "Makes one colour see-through (a green or blue screen). Best on a single layer.",
          {P{"color", "Key colour", 0, 0, 0, "The backdrop colour to take out.", nullptr, true, "#00ff00"},
@@ -296,7 +367,45 @@ inline const Json& filterPresets()
       {"name":"Green screen","tip":"Takes out a green backdrop from the video track under it.","scope":"layer",
        "filters":[{"type":"chromakey"}]},
       {"name":"Monitor frame","tip":"The picture inside a dark monitor bezel.","scope":"frame",
-       "filters":[{"type":"bezel","style":0,"thickness":0.4}]}
+       "filters":[{"type":"bezel","style":0,"thickness":0.4}]},
+      {"name":"Sunlit dust","group":"Particles","tip":"Dust motes floating in warm light.","scope":"below",
+       "filters":[{"type":"dust"},{"type":"flare","mode":1,"strength":0.5,"speed":0.1}]},
+      {"name":"Dreamy bokeh","group":"Particles","tip":"Big soft orbs of light drifting past.","scope":"below",
+       "filters":[{"type":"bokehorbs"},{"type":"bokehorbs","size":25,"amount":0.4,"opacity":0.25,"color":"#ffeac2","speed":8}]},
+      {"name":"Film grain","group":"Particles","tip":"Fine organic grain that takes the digital edge off.","scope":"frame",
+       "filters":[{"type":"grain","amount":0.35}]},
+      {"name":"Light leaks","group":"Particles","tip":"Warm washes of light drifting over the picture.","scope":"frame",
+       "filters":[{"type":"flare","mode":1,"strength":1,"speed":0.3}]},
+      {"name":"Drizzle","group":"Particles","tip":"Light, fine rain.","scope":"below",
+       "filters":[{"type":"rainfall","amount":0.3,"speed":600,"opacity":0.3}]},
+      {"name":"Downpour","group":"Particles","tip":"Heavy rain in the dark, with spray.","scope":"below",
+       "filters":[{"type":"adjust","brightness":-0.12,"saturation":-0.3},{"type":"rainfall","amount":0.95,"speed":1300,"opacity":0.55},{"type":"fog","amount":0.35,"height":0.6,"opacity":0.4}]},
+      {"name":"Light snow","group":"Particles","tip":"A few flakes drifting down.","scope":"below",
+       "filters":[{"type":"snowfall","amount":0.3,"speed":45}]},
+      {"name":"Blizzard","group":"Particles","tip":"Driving snow and white-out fog.","scope":"below",
+       "filters":[{"type":"snowfall","amount":0.95,"speed":260,"direction":125,"wander":1,"layers":2},{"type":"fog","amount":0.5,"height":0.8,"speed":0.3,"opacity":0.6}]},
+      {"name":"Morning mist","group":"Particles","tip":"Low mist that sets the subject apart from the background.","scope":"below",
+       "filters":[{"type":"fog"}]},
+      {"name":"Campfire embers","group":"Particles","tip":"Embers rising and glowing.","scope":"below",
+       "filters":[{"type":"sparks","amount":0.25,"speed":110,"wander":0.8},{"type":"glow","threshold":0.75,"strength":0.8,"warmth":0.6}]},
+      {"name":"Welding sparks","group":"Particles","tip":"Fast, bright sparks flying sideways.","scope":"below",
+       "filters":[{"type":"sparks","amount":0.6,"speed":700,"direction":20,"size":3,"color":"#ffd36b"}]},
+      {"name":"Smoky room","group":"Particles","tip":"Smoke hanging and curling in the air.","scope":"below",
+       "filters":[{"type":"smoke","height":0.8,"opacity":0.45,"speed":0.08}]},
+      {"name":"Aftermath","group":"Particles","tip":"Ash falling through smoke, colour drained.","scope":"below",
+       "filters":[{"type":"grayscale","amount":0.5},{"type":"smoke","color":"#6e6a66","opacity":0.5},{"type":"ash"}]},
+      {"name":"Data streams","group":"Particles","tip":"Green characters streaming down the screen.","scope":"below",
+       "filters":[{"type":"datastream"}]},
+      {"name":"Digital glitch","group":"Particles","tip":"Flashing blocks and torn picture.","scope":"frame",
+       "filters":[{"type":"glitchblocks"},{"type":"glitch","amount":0.3}]},
+      {"name":"Party confetti","group":"Particles","tip":"Confetti falling for a celebration.","scope":"below",
+       "filters":[{"type":"confetti"}]},
+      {"name":"Bubbles","group":"Particles","tip":"Bubbles rising through water.","scope":"below",
+       "filters":[{"type":"displace","amount":0.12,"scale":3,"speed":0.4},{"type":"bubbles"}]},
+      {"name":"Fireflies at dusk","group":"Particles","tip":"Blinking fireflies on a darkened picture.","scope":"below",
+       "filters":[{"type":"adjust","brightness":-0.25,"saturation":-0.2},{"type":"fireflies"}]},
+      {"name":"Starry night","group":"Particles","tip":"Twinkling stars over the picture.","scope":"below",
+       "filters":[{"type":"starfield"}]}
     ])");
     return presets;
 }
