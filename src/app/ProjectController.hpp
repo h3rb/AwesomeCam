@@ -37,6 +37,12 @@ class ProjectController : public QObject {
     Q_PROPERTY(QVariantList tracks READ tracks NOTIFY changed)
     // For PreviewItem.overlays: plugin clips (callouts) on overlay tracks, [{id, plugin, params, start, in, duration}].
     Q_PROPERTY(QVariantList overlays READ overlays NOTIFY changed)
+    // For PreviewItem.filters: filter clips, [{id, track (its index), start, duration, params, hidden}].
+    Q_PROPERTY(QVariantList filters READ filters NOTIFY changed)
+    // The filters a filter clip can run (core/Filters.hpp): [{type, label, group, tip, params: [...]}].
+    Q_PROPERTY(QVariantList filterTypes READ filterTypes CONSTANT)
+    // Ready-made filter stacks: [{name, tip, scope, filters}].
+    Q_PROPERTY(QVariantList filterPresets READ filterPresets CONSTANT)
     // For PreviewItem.zooms: the zoom track, [{id, start, duration, scale, x, y, ease}].
     Q_PROPERTY(QVariantList zooms READ zooms NOTIFY changed)
     // For PreviewItem.cursors: video clips whose recording saved its cursor,
@@ -97,6 +103,9 @@ public:
     QVariantList sounds() const;
     QVariantList tracks() const;
     QVariantList overlays() const;
+    QVariantList filters() const;
+    static QVariantList filterTypes();
+    static QVariantList filterPresets();
     QVariantList zooms() const;
     QVariantList cursors() const;
     QVariantList captions() const;

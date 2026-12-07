@@ -9,6 +9,7 @@
 #include "camawesome/core/Cursor.hpp"
 #include "camawesome/core/Crop.hpp"
 #include "camawesome/core/Fillers.hpp"
+#include "camawesome/core/Filters.hpp"
 #include "camawesome/core/Keyframes.hpp"
 #include "camawesome/core/Pauses.hpp"
 #include "camawesome/core/Transitions.hpp"
@@ -24,6 +25,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLockFile>
@@ -958,10 +960,43 @@ QVariantList ProjectController::captions() const
     return out;
 }
 
+QVariantList ProjectController::filters() const
+{
+    QVariantList out;
+    for (std::size_t t = 0; t < project_.tracks.size(); ++t) {
+        const auto& track = project_.tracks[t];
+        if (track.kind != "filter") continue;
+        for (const auto& c : track.clips) {
+            if (c.plugin != "filter") continue;
+            out.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(c.id)},
+                                   {QStringLiteral("track"), static_cast<int>(t)},
+                                   {QStringLiteral("trackId"), QString::fromStdString(track.id)},
+                                   {QStringLiteral("params"), QJsonDocument::fromJson(QByteArray::fromStdString(c.params.dump())).object().toVariantMap()},
+                                   {QStringLiteral("start"), seconds(c.start)},
+                                   {QStringLiteral("duration"), seconds(c.duration)},
+                                   {QStringLiteral("hidden"), track.hidden}});
+        }
+    }
+    return out;
+}
+
+QVariantList ProjectController::filterTypes()
+{
+    static const QVariantList types = QJsonDocument::fromJson(QByteArray::fromStdString(core::filterTypesJson().dump())).array().toVariantList();
+    return types;
+}
+
+QVariantList ProjectController::filterPresets()
+{
+    static const QVariantList presets = QJsonDocument::fromJson(QByteArray::fromStdString(core::filterPresets().dump())).array().toVariantList();
+    return presets;
+}
+
 QVariantList ProjectController::overlays() const
 {
     QVariantList out;
-    for (const auto& track : project_.tracks) {
+    for (std::size_t ti = 0; ti < project_.tracks.size(); ++ti) {
+        const auto& track = project_.tracks[ti];
         if (track.kind != "overlay") continue;
         for (const auto& c : track.clips) {
             if (c.plugin.empty()) continue;
@@ -973,6 +1008,7 @@ QVariantList ProjectController::overlays() const
                                    {QStringLiteral("start"), seconds(c.start)},
                                    {QStringLiteral("in"), seconds(c.in)},
                                    {QStringLiteral("duration"), seconds(c.duration)},
+                                   {QStringLiteral("track"), static_cast<int>(ti)},
                                    {QStringLiteral("hidden"), track.hidden}});
         }
     }
@@ -999,6 +1035,7 @@ QVariantList ProjectController::tracks() const
                                                                   : c.plugin == "highlight" ? tr("Highlight")
                                                                   : c.plugin == "arrow" ? tr("Arrow")
                                                                   : c.plugin == "blur" ? tr("Blur")
+                                                                  : c.plugin == "filter" ? QString::fromStdString(core::filterClipName(c.params))
                                                                   : c.plugin == "keys" ? QString::fromStdString(c.params.value("keys", std::string()))
                                                                   : !c.plugin.empty()
                                                                   ? QStringLiteral("\u201c%1\u201d").arg(QString::fromStdString(c.params.value("text", std::string())))

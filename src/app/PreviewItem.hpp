@@ -9,6 +9,7 @@
 
 #include "camawesome/media/AudioMixer.hpp"
 #include "camawesome/media/FrameSource.hpp"
+#include "camawesome/render/Effects.hpp"
 
 #include <QQuickRhiItem>
 #include <QStringList>
@@ -52,6 +53,8 @@ class PreviewItem : public QQuickRhiItem {
     Q_PROPERTY(int callouts READ callouts WRITE setCallouts NOTIFY calloutsChanged)
     // Plugin clips drawn over the video (ProjectController.overlays): [{id, plugin, params, start, in, duration}].
     Q_PROPERTY(QVariantList overlays READ overlays WRITE setOverlays NOTIFY overlaysChanged)
+    // Filter clips (ProjectController.filters): [{id, track, start, duration, params, hidden}].
+    Q_PROPERTY(QVariantList filters READ filters WRITE setFilters NOTIFY filtersChanged)
     // The zoom track (ProjectController.zooms): [{start, duration, scale, x, y, ease}], seconds and canvas units.
     Q_PROPERTY(QVariantList zooms READ zooms WRITE setZooms NOTIFY zoomsChanged)
     // Recorded cursors to draw (ProjectController.cursors): [{log, track, start, in, duration, show, scale, smooth, clickRings}].
@@ -96,6 +99,8 @@ public:
     int callouts() const { return callouts_; }
     QVariantList overlays() const { return overlays_; }
     void setOverlays(const QVariantList& overlays);
+    QVariantList filters() const { return filters_; }
+    void setFilters(const QVariantList& filters);
     QVariantList zooms() const { return zooms_; }
     void setZooms(const QVariantList& zooms);
     QVariantList cursors() const { return cursors_; }
@@ -190,6 +195,7 @@ signals:
     void statusChanged();
     void calloutsChanged();
     void overlaysChanged();
+    void filtersChanged();
     void zoomsChanged();
     void cursorsChanged();
     void captionsChanged();
@@ -205,6 +211,7 @@ private:
     struct Placement {
         QString key;            // clip id and path: a source is reused while both stay the same
         int track = 0;          // drawing order and layout slot
+        int trackIndex = 0;     // its track's index in the project (filters pick layers by it)
         std::int64_t startNs = 0;
         std::int64_t inNs = 0;
         std::int64_t durationNs = 0; // 0: to the end of the file
@@ -249,6 +256,8 @@ private:
     int callouts_ = 0;
     QVariantList overlays_;
     int overlaysVersion_ = 0;
+    QVariantList filters_;
+    std::vector<render::FilterClip> filterClips_; // read by the renderer while the GUI thread is blocked
     QVariantList zooms_;
     std::vector<core::ZoomRegion> zoomRegions_; // read by the renderer while the GUI thread is blocked
     QVariantList cursors_;
