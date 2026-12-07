@@ -874,6 +874,10 @@ QVariantList ProjectController::cursors() const
                                    {QStringLiteral("muted"), track.muted},
                                    {QStringLiteral("smooth"), s.smooth},
                                    {QStringLiteral("clickRings"), s.rings},
+                                   {QStringLiteral("cursorColor"), QString::fromStdString(c.params.is_object() ? c.params.value("cursorColor", std::string("#ffffff")) : std::string("#ffffff"))},
+                                   {QStringLiteral("clickColor"), QString::fromStdString(c.params.is_object() ? c.params.value("clickColor", std::string("#ffc733")) : std::string("#ffc733"))},
+                                   {QStringLiteral("cursorImage"), QString::fromStdString(s.cursorImage)},
+                                   {QStringLiteral("clickImage"), QString::fromStdString(s.clickImage)},
                                    {QStringLiteral("hidden"), track.hidden},
                                    {QStringLiteral("keyframes"), keyframeList(c)}});
         }
