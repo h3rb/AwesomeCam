@@ -13,6 +13,7 @@
 #include "camawesome/render/Accumulator.hpp"
 #include "camawesome/render/Compositor.hpp"
 #include "camawesome/render/Effects.hpp"
+#include "camawesome/render/Sprites.hpp"
 #include "camawesome/render/Layout.hpp"
 #include "camawesome/render/Stage.hpp"
 #include "camawesome/render/Blur.hpp"
@@ -418,6 +419,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
 
     std::map<std::size_t, VideoState> videoStates;
     std::vector<Layer> layers;
+    SpriteFrames spriteFrames; // cursor and click pictures
     std::vector<media::MixClip> mixClips;
     for (std::size_t i : audioClips) {
         const auto& c = clips[i];
@@ -576,9 +578,15 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             Layer placed = placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), QSizeF(core::kCanvasWidth, core::kCanvasHeight));
             if (!c.keyframes.empty()) applyMotion(placed, core::motionAt(c.keyframes, rt), 1.0);
             const QRectF r = placed.rect;
-            plugins::appendCursorShapes(shapes, core::cursorAt(*path, rt, c.cursor.smooth), core::clickRingsAt(*path, rt), c.cursor,
+            const core::CursorState cursor = core::cursorAt(*path, rt, c.cursor.smooth);
+            const auto rings = core::clickRingsAt(*path, rt);
+            plugins::appendCursorShapes(shapes, cursor, rings, c.cursor,
                                         static_cast<float>(r.x()), static_cast<float>(r.y()), static_cast<float>(r.width()),
                                         static_cast<float>(r.height()), path->aspect);
+            std::vector<plugins::CursorSprite> sprites;
+            plugins::appendCursorSprites(sprites, cursor, rings, c.cursor, static_cast<double>(t - c.startNs) / 1e9, static_cast<float>(r.x()),
+                                         static_cast<float>(r.y()), static_cast<float>(r.width()), static_cast<float>(r.height()), path->aspect);
+            addSpriteLayers(layers, sprites, spriteFrames, stage.topLeft(), stage.width() / core::kCanvasWidth, c.track);
         }
         for (const auto& o : overlays) {
             const auto& c = clips[o.clip];
