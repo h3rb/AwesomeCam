@@ -20,11 +20,19 @@ The **Record** tab is where a video starts.
 1. **Screen**: a whole display, a region of it (drag a rectangle), a single window, or none (sound and webcam only).
 2. **Frame rate**: 30, 60 or 120 fps. A warning appears when you ask for more than the display refreshes; 120 fps needs a 120 Hz display.
 3. **Microphones**: tick any number. Each one is recorded on its own track, so you can fix or mute one later.
-4. **Computer audio** records what the speakers play, on its own track. **Webcam** adds a camera on its own video track.
+4. **Computer audio** records what the speakers play, on its own track. **Webcam** records the camera with the screen, in the same file. When the recording goes on the timeline (or you add it with Add media…), the camera is copied into a file of its own beside it, "<name> webcam.mkv", and placed on a video track above the screen, in the bottom right corner. Move, resize or reshape it like any clip.
 5. **Save to** and the format: `mkv` keeps each microphone's name on its track, `mp4` plays in more apps. Both survive a crash mid-recording.
 6. Press **Record**. By default it counts down 3, 2, 1 first; it can also minimize the window until you stop.
 
 **Ctrl+Shift+R** starts and stops recording from any app. The notification-area icon turns red while recording, and its menu can stop it too. When you stop, the recording is added to the end of the timeline (you can turn that off).
+
+While recording, press **Marker** or **Ctrl+Shift+F8** from any app to mark a moment worth coming back to, such as a bug as it happens. The markers go on the timeline with the recording, named Marker 1, Marker 2 and so on, so you can jump to them and rename them. They're saved next to the recording as it goes (`<recording>.markers.json`), so they come back when you add the file again, even after a crash.
+
+### Instant replay
+
+To catch a moment you didn't know was coming, such as a bug or a great play, tick **Instant replay: Keep only the last** and pick 15 seconds, 30 seconds, 1 minute or 2 minutes, then press **Start replay**. CamAwesome records as usual but keeps only that last stretch, in memory, so it can run all session without filling the disk. When something worth keeping happens, press **Save replay** or **Ctrl+Shift+F9** from any app. The stretch is saved as "Replay" with the date and time in your recordings folder, and added to the timeline like a recording. Recording goes on, so you can save again later. **Stop** ends it; anything not saved is thrown away.
+
+A replay starts on the last keyframe before the stretch, so it can run up to a second or two longer than you picked. Webcam, microphones and computer audio are kept too; cursor data for auto-zoom is not.
 
 The choices on this tab are remembered for next time. If you plug in a microphone or camera, press **Refresh devices**.
 
@@ -59,10 +67,13 @@ Each of these is added at the playhead for 3 seconds, on a track of its own, and
 - **Zoom** (Z) adds a zoom clip: drag its box on the preview to choose what fills the frame. Zooms that touch pan from one to the next.
 - A recording made with CamAwesome knows where you clicked. Select it and press **Auto zoom** to zoom in on each click.
 - The recorded cursor is drawn smoothly, with rings on clicks. The recording's settings (**Cursor**, **Smooth**, **Click rings**) turn each of those off.
+- **Key callouts** shows the keyboard shortcuts pressed in a recording (such as Ctrl + S) as key caps, and the buttons pressed on an Xbox or other XInput game controller (A, B, LT, D-pad ↑). Buttons pressed less than a quarter second apart show together as a combo, such as "A B LT". With two or more controllers, each is labelled P1, P2 and so on. Typing is never recorded.
 
 ### Motion
 
 A selected video clip has **Motion** settings: position, size, opacity and rotation. Set them at different points of the clip (**Key** adds a keyframe at the playhead) and the clip moves between them, smoothly, steadily or in jumps (**Ease**). You can also drag the picture on the preview. **Presets** has a slow zoom in or out and a pan left or right over the whole clip.
+
+Pictures (PNG, JPEG, WebP, BMP, TIFF and animated GIF) work the same way: add one with **Add media…** and it goes on a track of its own, above the video, in a corner. Its see-through parts stay see-through, so a logo shows without a box round it, and an animated GIF plays over and over for as long as its clip. Place, size, turn and animate it with Motion.
 
 ### Transitions
 
@@ -82,7 +93,7 @@ A selected video clip has **In** and **Out** transitions: dissolve, fade through
 
 Press **Export…** and choose:
 
-- **Shape**: landscape 16:9, or vertical 9:16 or square 1:1, either cropped to fill the frame or whole with bars.
+- **Shape**: landscape 16:9, or vertical 9:16 or square 1:1, either cropped to fill the frame or whole with bars. **Follows the cursor** crops too, but moves with the recorded cursor like a camera operator: it holds still while the pointer moves about the middle and glides after it when it nears an edge. Where no recording with a cursor is on screen, the crop stays where it was.
 - **Frame rate**: 30, 60 or 120 fps.
 - **Quality**: smaller file, standard or high, or **Fit under a file size** for a chat or site with an upload limit. With that one, set **Largest file** (10 MB unless you change it) and the bitrate is picked so the whole video stays under it. A long video squeezed into a small size looks soft, so trim it or lower the size and frame rate first.
 - **Motion blur**: blur what moves, as a camera would. Slower to export.
@@ -91,6 +102,11 @@ Press **Export…** and choose:
 - **Chapters** (when the timeline has markers): one file per part between markers, named after your file, a number and the marker, such as `Lesson - 02 Setting up.mp4`. The part before the first marker is the intro. With **Every shape** too, each chapter comes in every shape.
 
 Then pick a file name. The export runs on the graphics card and the sound is mixed in.
+
+### Pictures
+
+- **Save frame…** saves the picture at the playhead as a PNG or JPEG, 1920 × 1080, as the export draws it.
+- **Marker frames…** shows when the timeline has markers (Ctrl+M adds one at the playhead). It saves the picture at every marker as a PNG in a folder you pick, named in order after the marker: `01 Title screen.png`, `02 Settings menu.png` and so on. Use it for the steps of a how-to, store page screenshots or release notes.
 
 ## Save, recover and reopen
 
