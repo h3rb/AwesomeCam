@@ -42,6 +42,14 @@ ColumnLayout {
         for (const f of all) if (f.id === clip.id) f.params.filters = list
         inspector.live(all)
     }
+    // A user shader names its settings with lines such as "// p1: Wave count" (p1 to p4, color, image).
+    function shaderLabels(code) {
+        const out = {}
+        const re = /^[ \t]*\/\/[ \t]*(p[1-4]|color|image)[ \t]*:[ \t]*(.+?)[ \t]*$/gm
+        let m
+        while ((m = re.exec(code || "")) !== null) if (out[m[1]] === undefined) out[m[1]] = m[2].slice(0, 40)
+        return out
+    }
     function withValue(name, value) {
         const list = copy(filters)
         list[current][name] = value
@@ -350,6 +358,13 @@ ColumnLayout {
         visible: inspector.filters.length > 0
         readonly property var filter: inspector.current < inspector.filters.length ? inspector.filters[inspector.current] : null
         readonly property var type: filter !== null ? inspector.typeOf(filter.type) : null
+        // The setting names a user shader gives in its code, by param.
+        readonly property var labels: {
+            if (filter === null || type === null || filter.type !== "shader") return ({})
+            let code = filter.code
+            if (code === undefined) for (const p of type.params) if (p.name === "code") code = p.default
+            return inspector.shaderLabels(code)
+        }
 
         ToolButton {
             icon.source: Ui.icon("move-left")
@@ -486,6 +501,7 @@ ColumnLayout {
                 id: param
                 required property var modelData
                 readonly property var value: settings.filter !== null && settings.filter[modelData.name] !== undefined ? settings.filter[modelData.name] : modelData.default
+                readonly property string label: settings.labels[modelData.name] ?? modelData.label
                 sourceComponent: modelData.kind === "choice" ? choice : modelData.kind === "color" ? colour
                                : modelData.kind === "code" ? codeParam : modelData.kind === "image" ? imageParam : number
                 Component {
@@ -502,7 +518,7 @@ ColumnLayout {
                     id: imageParam
                     RowLayout {
                         spacing: 4
-                        Label { text: param.modelData.label }
+                        Label { text: param.label }
                         Button {
                             objectName: "shaderImageButton"
                             text: param.value !== "" ? param.value.replace(/^.*[\\/]/, "") : qsTr("Choose…")
@@ -511,7 +527,7 @@ ColumnLayout {
                             ToolTip.text: param.modelData.tip + (param.value !== "" ? "\n" + param.value : "")
                             FileDialog {
                                 id: imageDialog
-                                title: param.modelData.label
+                                title: param.label
                                 nameFilters: [qsTr("Pictures (*.png *.jpg *.jpeg *.bmp *.webp *.gif)")]
                                 onAccepted: inspector.commit(inspector.withValue(param.modelData.name, decodeURIComponent(selectedFile.toString().replace(/^file:\/{2,3}/, ""))))
                             }
@@ -531,7 +547,7 @@ ColumnLayout {
                 Component {
                     id: number
                     FilterSlider {
-                        label: param.modelData.label
+                        label: param.label
                         tip: param.modelData.tip
                         from: param.modelData.min
                         to: param.modelData.max
@@ -544,7 +560,7 @@ ColumnLayout {
                     id: choice
                     RowLayout {
                         spacing: 4
-                        Label { text: param.modelData.label }
+                        Label { text: param.label }
                         ComboBox {
                             implicitWidth: Math.max(120, implicitContentWidth + 40)
                             model: param.modelData.choices
@@ -559,7 +575,7 @@ ColumnLayout {
                     id: colour
                     RowLayout {
                         spacing: 4
-                        Label { text: param.modelData.label }
+                        Label { text: param.label }
                         Button {
                             implicitWidth: 44
                             implicitHeight: 28
