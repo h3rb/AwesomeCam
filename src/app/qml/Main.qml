@@ -2737,6 +2737,62 @@ ApplicationWindow {
                                 ToolTip.text: modelData.tip
                             }
                         }
+                        // The arrow's and the clicks' colours, or a picture (PNG or animated GIF) in their place.
+                        Repeater {
+                            model: [{ what: "cursor", label: qsTr("Arrow"), colorKey: "cursorColor", imageKey: "cursorImage",
+                                      back: qsTr("Back to the arrow"), tip: qsTr("The pointer's colour, or a picture (PNG or animated GIF) in its place, its top-left corner on the pointer") },
+                                    { what: "click", label: qsTr("Clicks"), colorKey: "clickColor", imageKey: "clickImage",
+                                      back: qsTr("Back to rings"), tip: qsTr("The click rings' and highlight's colour, or a picture (PNG or animated GIF) shown at each click") }]
+                            delegate: ToolButton {
+                                id: styleButton
+                                required property var modelData
+                                objectName: "cursorStyle_" + modelData.what
+                                enabled: window.selectedCursor !== null && window.selectedCursor.show
+                                readonly property string colour: window.selectedCursor !== null ? (window.selectedCursor[modelData.colorKey] || "#ffffff") : "#ffffff"
+                                readonly property string picture: window.selectedCursor !== null ? (window.selectedCursor[modelData.imageKey] || "") : ""
+                                text: modelData.label + (picture !== "" ? qsTr(": picture") : "") + " ▾"
+                                icon.source: Ui.icon("colour")
+                                icon.color: picture !== "" ? Ui.iconColor : colour
+                                display: AbstractButton.TextBesideIcon
+                                onClicked: styleMenu.popup()
+                                ToolTip.visible: hovered && !styleMenu.visible
+                                ToolTip.text: modelData.tip
+                                Menu {
+                                    id: styleMenu
+                                    MenuItem { text: qsTr("Colour…"); onTriggered: styleColour.open() }
+                                    MenuItem { text: qsTr("Picture…"); onTriggered: stylePicture.open() }
+                                    MenuItem {
+                                        text: styleButton.modelData.back
+                                        enabled: styleButton.picture !== ""
+                                        onTriggered: {
+                                            const a = { clip: window.selectedCursor.id }
+                                            a[styleButton.modelData.imageKey] = ""
+                                            project.run("clip.set-cursor", a)
+                                        }
+                                    }
+                                }
+                                ColorDialog {
+                                    id: styleColour
+                                    selectedColor: styleButton.colour
+                                    onAccepted: {
+                                        const c = selectedColor
+                                        const hex = v => ("0" + Math.round(v * 255).toString(16)).slice(-2)
+                                        const a = { clip: window.selectedCursor.id }
+                                        a[styleButton.modelData.colorKey] = "#" + hex(c.r) + hex(c.g) + hex(c.b)
+                                        project.run("clip.set-cursor", a)
+                                    }
+                                }
+                                FileDialog {
+                                    id: stylePicture
+                                    nameFilters: [qsTr("Pictures (*.png *.gif *.webp)"), qsTr("All files (*)")]
+                                    onAccepted: {
+                                        const a = { clip: window.selectedCursor.id }
+                                        a[styleButton.modelData.imageKey] = decodeURIComponent(selectedFile.toString().replace(/^file:\/{2,3}/, ""))
+                                        project.run("clip.set-cursor", a)
+                                    }
+                                }
+                            }
+                        }
                     }
                     RowLayout {
                         visible: window.selectedZoom !== null

@@ -17,6 +17,7 @@
 #include "camawesome/plugins/Plugin.hpp"
 #include "camawesome/render/Compositor.hpp"
 #include "camawesome/render/ShapeRenderer.hpp"
+#include "camawesome/render/Sprites.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -241,7 +242,7 @@ public:
             render::addBlurLayers(layers_, blurs, QRectF(origin, canvas));
         }
         runPlugins(item, t, log);
-        addCursors(item, t);
+        addCursors(item, t, origin, canvas.width() / core::kCanvasWidth);
         canvas_ = QRectF(origin, canvas);
         wholeCanvas_ = canvas_;
         captionShapes_.clear();
@@ -410,18 +411,25 @@ private:
     }
 
     // Recorded cursors, under the callouts.
-    void addCursors(PreviewItem* item, std::int64_t t)
+    void addCursors(PreviewItem* item, std::int64_t t, QPointF origin, double unit)
     {
         cursorShapes_.clear();
+        std::vector<plugins::CursorSprite> sprites;
         for (const auto& c : item->cursorClips_) {
             if (!c.style.show || t < c.startNs || t >= c.startNs + c.durationNs) continue;
             const core::Micros rt = (c.inNs + static_cast<std::int64_t>(static_cast<double>(t - c.startNs) * c.speed)) / 1000;
             render::Layer placed = render::placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), QSizeF(core::kCanvasWidth, core::kCanvasHeight));
             if (!c.keyframes.empty()) render::applyMotion(placed, core::motionAt(c.keyframes, rt), 1.0);
             const QRectF r = render::pictureRect(placed, c.path->aspect);
-            plugins::appendCursorShapes(cursorShapes_, core::cursorAt(*c.path, rt, c.style.smooth), core::clickRingsAt(*c.path, rt), c.style,
+            const core::CursorState cursor = core::cursorAt(*c.path, rt, c.style.smooth);
+            const auto rings = core::clickRingsAt(*c.path, rt);
+            plugins::appendCursorShapes(cursorShapes_, cursor, rings, c.style,
                                         static_cast<float>(r.x()), static_cast<float>(r.y()), static_cast<float>(r.width()),
                                         static_cast<float>(r.height()), 0.0);
+            sprites.clear();
+            plugins::appendCursorSprites(sprites, cursor, rings, c.style, static_cast<double>(t - c.startNs) / 1e9, static_cast<float>(r.x()),
+                                         static_cast<float>(r.y()), static_cast<float>(r.width()), static_cast<float>(r.height()), 0.0);
+            render::addSpriteLayers(layers_, sprites, sprites_, origin, unit, c.track);
         }
         if (!cursorShapes_.empty()) shapeList_.insert(shapeList_.begin(), cursorShapes_.begin(), cursorShapes_.end());
     }
@@ -450,6 +458,7 @@ private:
     QRect clip_;
     std::unique_ptr<render::Compositor> compositor_;
     std::unique_ptr<render::Effects> effects_;
+    render::SpriteFrames sprites_; // cursor and click pictures
     bool useEffects_ = false;
     std::vector<render::FilterStep> steps_;
     int shapesTrack_ = 0;
@@ -565,6 +574,10 @@ void PreviewItem::setCursors(const QVariantList& cursors)
         c.style.rings = m.value(QStringLiteral("clickRings"), true).toBool();
         c.style.highlight = m.value(QStringLiteral("highlight"), false).toBool();
         c.style.spotlight = m.value(QStringLiteral("spotlight"), false).toBool();
+        core::CursorStyle::parseHex(m.value(QStringLiteral("cursorColor")).toString().toStdString(), c.style.cursorRgb);
+        core::CursorStyle::parseHex(m.value(QStringLiteral("clickColor")).toString().toStdString(), c.style.clickRgb);
+        c.style.cursorImage = m.value(QStringLiteral("cursorImage")).toString().toStdString();
+        c.style.clickImage = m.value(QStringLiteral("clickImage")).toString().toStdString();
         // A muted track's clicks are silent too.
         c.style.clickSound = m.value(QStringLiteral("clickSound"), false).toBool() && !m.value(QStringLiteral("muted"), false).toBool();
         c.keyframes = keyframesFrom(m.value(QStringLiteral("keyframes")));
