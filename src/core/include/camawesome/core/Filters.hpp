@@ -33,12 +33,88 @@ struct FilterParam {
     const char* choices = nullptr; // a choice: "Ellipse|Circle|Border"
     bool color = false;
     const char* colorDef = "#ffffff";
+    bool text = false;       // text: shader code, or a picture's path
+    const char* textDef = "";
 };
+
+// The most text a text setting holds (a shader's code).
+inline constexpr std::size_t kMaxFilterText = 64 * 1024;
+
+// A user shader (the "shader" filter), written like a ShaderToy image shader. Effects.cpp wraps it.
+inline const char* const kDefaultUserShader = R"(// name: Ripple from the centre
+// Your own filter, written like a ShaderToy image shader:
+//   iChannel0    the picture: texture(iChannel0, uv), uv 0..1 from the bottom left
+//   iChannel1    the picture chosen under "Picture" (a texture, a height map...)
+//   iResolution  the frame's size in pixels      iTime  seconds into the clip
+//   iParams      Settings 1 to 4 as x, y, z, w (each 0..1)
+//   iColor       the Colour setting, as rgb
+void mainImage(out vec4 fragColor, in vec2 fragCoord)
+{
+    vec2 uv = fragCoord / iResolution.xy;
+    vec2 d = uv - 0.5;
+    float r = length(d * vec2(iResolution.x / iResolution.y, 1.0));
+    float wave = sin(r * 80.0 * iParams.x - iTime * 6.0) * 0.02 * iParams.y;
+    vec4 c = texture(iChannel0, uv + normalize(d + 1e-5) * wave);
+    fragColor = vec4(mix(c.rgb, c.rgb * iColor.rgb, iParams.z), c.a);
+}
+)";
+
+// The "heightmap" filter: a picture read as a relief that bends the picture under it and catches the light.
+inline const char* const kHeightmapShader = R"(float height(vec2 p) { return dot(texture(iChannel1, p).rgb, vec3(0.299, 0.587, 0.114)); }
+void mainImage(out vec4 fragColor, in vec2 fragCoord)
+{
+    vec2 uv = fragCoord / iResolution.xy;
+    float tile = max(iColor.a, 0.05);
+    vec2 t = fract(uv * tile);
+    vec2 e = vec2(1.5 / 1024.0);
+    float hx = height(t + vec2(e.x, 0.0)) - height(t - vec2(e.x, 0.0));
+    float hy = height(t + vec2(0.0, e.y)) - height(t - vec2(0.0, e.y));
+    vec3 n = normalize(vec3(-hx * 40.0, -hy * 40.0, 1.0));
+    vec4 c = texture(iChannel0, uv + n.xy * iParams.x * 0.06);
+    float a = iParams.w * 6.2831853;
+    vec3 l = normalize(vec3(cos(a), sin(a), 0.9));
+    vec3 h = normalize(l + vec3(0.0, 0.0, 1.0));
+    float spec = pow(max(dot(n, h), 0.0), mix(4.0, 240.0, iParams.z)) * iParams.y * 2.0;
+    fragColor = vec4(c.rgb + iColor.rgb * spec * max(c.a, 0.001), c.a);
+}
+)";
+
+// The "depthblur" filter: a depth map chooses how blurred each point is (iParams: focus, in-focus band, radius in
+// output pixels, highlight boost; iColor.a 1 when white is far).
+inline const char* const kDepthBlurShader = R"(float depthAt(vec2 p)
+{
+    float d = dot(texture(iChannel1, p).rgb, vec3(0.299, 0.587, 0.114));
+    return iColor.a > 0.5 ? 1.0 - d : d;
+}
+float blurAt(vec2 p) { return clamp((abs(depthAt(p) - iParams.x) - iParams.y * 0.5) * 4.0, 0.0, 1.0) * iParams.z; }
+void mainImage(out vec4 fragColor, in vec2 fragCoord)
+{
+    vec2 uv = fragCoord / iResolution.xy;
+    float coc = blurAt(uv);
+    vec4 centre = texture(iChannel0, uv);
+    if (coc < 0.5) { fragColor = centre; return; }
+    vec3 sum = vec3(0.0);
+    float alpha = 0.0, total = 0.0;
+    for (int i = 0; i < 64; ++i) {
+        float r = sqrt((float(i) + 0.5) / 64.0) * coc;
+        float a = float(i) * 2.3999632;
+        vec2 q = uv + vec2(cos(a), sin(a)) * r / iResolution.xy;
+        vec4 s = texture(iChannel0, q);
+        // A sharp point in front does not smear over its blurred surroundings.
+        float w = clamp(blurAt(q) - r + 1.0, 0.0, 1.0) + 0.02;
+        w *= 1.0 + iParams.w * 6.0 * pow(max(max(s.r, s.g), s.b), 6.0);
+        sum += s.rgb * w;
+        alpha += s.a * w;
+        total += w;
+    }
+    fragColor = vec4(sum / total, alpha / total);
+}
+)";
 
 struct FilterType {
     const char* type;
     const char* label;
-    const char* group; // Look, Retro, Distort, Blur, Light, Stylize, Key
+    const char* group; // Look, Retro, Distort, Blur, Light, Stylize, Key, Custom
     const char* tip;
     std::vector<FilterParam> params;
 };
@@ -235,6 +311,31 @@ inline const std::vector<FilterType>& filterTypes()
          {P{"color", "Key colour", 0, 0, 0, "The backdrop colour to take out.", nullptr, true, "#00ff00"},
           P{"tolerance", "Tolerance", 0, 1, 0.3, "How far from the key colour still goes."}, P{"softness", "Softness", 0, 1, 0.1, "How soft the edge is."},
           P{"spill", "Spill removal", 0, 1, 0.5, "Takes the backdrop's tint off edges and hair."}}},
+        // Custom.
+        {"shader", "Your own shader", "Custom", "A filter you write yourself, in GLSL like a ShaderToy image shader: paste one in, "
+                                                 "change it while the preview runs, and keep it as a preset for other projects.",
+         {P{"code", "Code", 0, 0, 0, "The shader: a mainImage function, as on ShaderToy.", nullptr, false, "#ffffff", true, kDefaultUserShader},
+          P{"image", "Picture", 0, 0, 0, "A picture the shader can read as iChannel1 (a texture, a height map).", nullptr, false, "#ffffff", true, ""},
+          P{"p1", "Setting 1", 0, 1, 0.5, "iParams.x in the shader."}, P{"p2", "Setting 2", 0, 1, 0.5, "iParams.y in the shader."},
+          P{"p3", "Setting 3", 0, 1, 0.5, "iParams.z in the shader."}, P{"p4", "Setting 4", 0, 1, 0.5, "iParams.w in the shader."},
+          P{"color", "Colour", 0, 0, 0, "iColor in the shader.", nullptr, true, "#ffffff"}}},
+        {"heightmap", "Picture heightmap", "Distort", "A picture you choose, read as a relief (light is high, dark is low): it bends the "
+                                                      "picture like textured glass and catches a glare.",
+         {P{"image", "Height map", 0, 0, 0, "A greyscale picture: light parts stand up, dark parts sink.", nullptr, false, "#ffffff", true, ""},
+          P{"amount", "Refraction", 0, 1, 0.4, "How far the relief bends the picture."},
+          P{"glare", "Glare", 0, 1, 0.6, "How bright the light catching the relief is."},
+          P{"shine", "Shininess", 0, 1, 0.5, "Broad soft glare, or small sharp glints."},
+          P{"angle", "Light from (°)", 0, 360, 135, "Where the light comes from."},
+          P{"tile", "Repeat", 0.25, 8, 1, "How many times the picture repeats across."},
+          P{"color", "Glare colour", 0, 0, 0, "The light's colour.", nullptr, true, "#ffffff"}}},
+        {"depthblur", "Depth of field (depth map)", "Blur", "True depth of field from a depth map you choose (light near, dark far, "
+                                                           "as depth tools make them): points away from the focus blur by how far they are.",
+         {P{"image", "Depth map", 0, 0, 0, "A greyscale depth picture of the shot, the same shape as the frame.", nullptr, false, "#ffffff", true, ""},
+          P{"focus", "Focus", 0, 1, 0.8, "The depth that stays sharp: 1 is the nearest, 0 the farthest."},
+          P{"band", "In focus", 0, 1, 0.15, "How deep the sharp zone is."},
+          P{"radius", "Blur", 0, 64, 16, "The most blur, in canvas pixels."},
+          P{"highlights", "Bokeh highlights", 0, 1, 0.4, "How strongly bright points bloom into discs."},
+          P{"invert", "Depth map", 0, 1, 0, "Which way the depth map runs.", "Light is near|Light is far"}}},
     };
     return types;
 }
@@ -272,6 +373,16 @@ inline double filterValue(const Json& filter, const FilterParam& p)
     return v;
 }
 
+inline std::string filterTextValue(const Json& filter, const FilterParam& p)
+{
+    if (filter.is_object() && filter.contains(p.name) && filter[p.name].is_string()) {
+        std::string s = filter[p.name].get<std::string>();
+        if (s.size() > kMaxFilterText) s.resize(kMaxFilterText);
+        return s;
+    }
+    return p.textDef;
+}
+
 inline std::string filterColorValue(const Json& filter, const FilterParam& p)
 {
     if (filter.is_object() && filter.contains(p.name) && filter[p.name].is_string()) {
@@ -298,10 +409,16 @@ inline Json normalizeFilter(const Json& given)
         }
         const auto p = std::find_if(t->params.begin(), t->params.end(), [&](const FilterParam& q) { return name == q.name; });
         if (p == t->params.end()) throw std::invalid_argument(std::string("a ") + type + " filter has no \"" + name + "\"");
+        if (p->text) {
+            if (!value.is_string()) throw std::invalid_argument(name + " is text");
+            if (value.get<std::string>().size() > kMaxFilterText) throw std::invalid_argument(name + " is longer than 64 KB");
+            continue;
+        }
         if (p->color ? !value.is_string() : !value.is_number()) throw std::invalid_argument(name + (p->color ? " is a #rrggbb colour" : " is a number"));
     }
     for (const auto& p : t->params) {
-        if (p.color) out[p.name] = filterColorValue(given, p);
+        if (p.text) out[p.name] = filterTextValue(given, p);
+        else if (p.color) out[p.name] = filterColorValue(given, p);
         else out[p.name] = filterValue(given, p);
     }
     out["mix"] = std::clamp(given.value("mix", 1.0), 0.0, 1.0);
@@ -451,7 +568,10 @@ inline Json filterTypesJson()
         Json params = Json::array();
         for (const auto& p : t.params) {
             Json pj = {{"name", p.name}, {"label", p.label}, {"tip", p.tip}};
-            if (p.color) {
+            if (p.text) {
+                pj["kind"] = std::string(p.name) == "code" ? "code" : "image";
+                pj["default"] = p.textDef;
+            } else if (p.color) {
                 pj["kind"] = "color";
                 pj["default"] = p.colorDef;
             } else if (p.choices != nullptr) {
