@@ -3,6 +3,7 @@
 #include "ProjectController.hpp"
 
 #include "PortableMode.hpp"
+#include "UserShaders.hpp"
 
 #include "camawesome/core/AutoZoom.hpp"
 #include "camawesome/core/Keys.hpp"
@@ -16,6 +17,7 @@
 #include "camawesome/media/AudioReader.hpp"
 #include "camawesome/media/Repair.hpp"
 #include "camawesome/media/VideoDecoder.hpp"
+#include "camawesome/render/Effects.hpp"
 #include "camawesome/render/Layout.hpp"
 
 #include <QClipboard>
@@ -979,6 +981,19 @@ QVariantList ProjectController::filters() const
     }
     return out;
 }
+
+QString ProjectController::checkShader(const QString& code) const
+{
+    return QString::fromStdString(render::checkUserShader(code.toStdString()));
+}
+
+QVariantList ProjectController::shaderPresets() const { return app::shaderPresets(); }
+
+QString ProjectController::saveShaderPreset(const QString& name, const QString& code) const { return app::saveShaderPreset(name, code); }
+
+bool ProjectController::removeShaderPreset(const QString& path) const { return app::removeShaderPreset(path); }
+
+QString ProjectController::userShadersFolder() const { return app::userShadersDir(); }
 
 QVariantList ProjectController::filterTypes()
 {

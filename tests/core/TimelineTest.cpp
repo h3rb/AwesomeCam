@@ -1335,3 +1335,18 @@ TEST_CASE("normalizeFilter fills in every param and clamps out-of-range values",
     CHECK_THROWS_AS(normalizeFilter({{"type", "nope"}}), std::invalid_argument);
     CHECK_THROWS_AS(normalizeFilter(Json::array()), std::invalid_argument);
 }
+
+TEST_CASE("a user shader filter keeps its code and picture as text", "[core][filters]")
+{
+    const Json f = normalizeFilter({{"type", "shader"}, {"code", "void mainImage(out vec4 o, in vec2 f) { o = vec4(1.0); }"}, {"p1", 2.0}});
+    CHECK(f["code"].get<std::string>().find("mainImage") != std::string::npos);
+    CHECK(f["image"] == "");
+    CHECK(f["p1"] == 1.0);
+    CHECK(f["color"] == "#ffffff");
+    CHECK(normalizeFilter({{"type", "shader"}})["code"] == std::string(kDefaultUserShader));
+    CHECK_THROWS_AS(normalizeFilter({{"type", "shader"}, {"code", 3}}), std::invalid_argument);
+    CHECK_THROWS_AS(normalizeFilter({{"type", "shader"}, {"code", std::string(kMaxFilterText + 1, ' ')}}), std::invalid_argument);
+    const Json h = normalizeFilter({{"type", "heightmap"}, {"image", "C:/maps/bumps.png"}});
+    CHECK(h["image"] == "C:/maps/bumps.png");
+    CHECK(h["tile"] == 1.0);
+}

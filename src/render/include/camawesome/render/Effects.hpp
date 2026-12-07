@@ -29,7 +29,16 @@ struct FilterPass {
     int kind = 0;               // the shader's kinds: filter.frag below 100, particles.frag from 100
     std::array<float, 24> p{};  // its settings, six vec4s
     bool lastOfFilter = false;  // the filter's mix applies here
+    std::string code;           // a user shader's GLSL (kind kUserShaderKind)
+    std::string image;          // the picture its iChannel1 reads, or empty
 };
+
+// The kind of a pass that runs a user shader (core::kDefaultUserShader shows the form).
+inline constexpr int kUserShaderKind = 200;
+
+// Compiles a user shader as the filter runs it: an empty string when it compiles, else the compiler's messages
+// with line numbers counted in `code`. Safe on any thread; needs no GPU.
+std::string checkUserShader(const std::string& code);
 
 // A filter (core/Filters.hpp) as the passes that draw it, at `seconds` into its clip. `unit` is output pixels
 // per canvas pixel, `aspect` the frame's width over its height.

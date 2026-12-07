@@ -132,6 +132,12 @@ public:
     // Runs a command by name; returns its result, or an invalid QVariant (and sets error) when refused.
     Q_INVOKABLE QVariant run(const QString& name, const QVariantMap& params = {});
     Q_INVOKABLE void undo();
+    // User shaders (the "shader" filter): "" when `code` compiles, else the compiler's messages.
+    Q_INVOKABLE QString checkShader(const QString& code) const;
+    Q_INVOKABLE QVariantList shaderPresets() const;
+    Q_INVOKABLE QString saveShaderPreset(const QString& name, const QString& code) const;
+    Q_INVOKABLE bool removeShaderPreset(const QString& path) const;
+    Q_INVOKABLE QString userShadersFolder() const;
     // The markers as YouTube chapters, one "m:ss Name" line each, starting at 0:00 (with "Intro" when no
     // marker is there). copyChapters puts that text on the clipboard.
     Q_INVOKABLE QString chaptersText() const;
