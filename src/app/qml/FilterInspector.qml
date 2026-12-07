@@ -16,6 +16,8 @@ ColumnLayout {
     property var project
     property var types: []    // project.filterTypes
     property var presets: []  // project.filterPresets
+    property real playhead: 0 // seconds; where "Make depth map" looks
+    property bool wantDepth: false // a depth map was asked for here, and goes into the image when it is ready
     // The filter clips as the preview should show them while a slider moves, or null when they are as saved.
     signal live(var filters)
     property int current: 0   // the filter whose settings show
@@ -408,6 +410,64 @@ ColumnLayout {
             }
             ToolTip.visible: hovered
             ToolTip.text: qsTr("Put this filter's settings back to their defaults")
+        }
+        // Face effects follow faces found in the video under the clip.
+        Button {
+            objectName: "findFacesButton"
+            visible: settings.type !== null && settings.type.group === "Face"
+            enabled: inspector.project.facesAvailable && !inspector.project.findingFaces
+            text: inspector.project.findingFaces ? qsTr("Finding faces… %1%").arg(inspector.project.facesProgress) : qsTr("Find faces")
+            onClicked: inspector.project.run("faces.find", { from: inspector.clip.start, to: inspector.clip.start + inspector.clip.duration })
+            ToolTip.visible: hovered
+            ToolTip.text: inspector.project.facesAvailable
+                          ? qsTr("Looks for faces in the video under this clip, on this computer, ten times a second. Run it again after moving the clip.")
+                          : qsTr("This build cannot find faces (built without ONNX Runtime).")
+        }
+        Label {
+            visible: settings.type !== null && settings.type.group === "Face" && inspector.project.facesMessage !== "" && !inspector.project.findingFaces
+            text: inspector.project.facesMessage
+            opacity: 0.7
+            height: 32
+            verticalAlignment: Text.AlignVCenter
+        }
+        // Depth of field: a depth map made on this computer from the frame under the playhead.
+        Button {
+            objectName: "getDepthModelButton"
+            visible: settings.type !== null && settings.type.type === "depthblur" && !inspector.project.depthModelInstalled
+            enabled: !inspector.project.depthBusy
+            text: inspector.project.depthBusy ? qsTr("Downloading… %1%").arg(inspector.project.depthProgress) : qsTr("Get depth model (27 MB)")
+            onClicked: inspector.project.run("depth.download", {})
+            ToolTip.visible: hovered
+            ToolTip.text: qsTr("Downloads Depth Anything V2 (small, Apache 2.0) once, to make depth maps from your video.")
+        }
+        Button {
+            objectName: "makeDepthButton"
+            visible: settings.type !== null && settings.type.type === "depthblur" && inspector.project.depthModelInstalled
+            enabled: !inspector.project.depthBusy
+            text: inspector.project.depthBusy ? qsTr("Making depth map…") : qsTr("Make depth map from this frame")
+            onClicked: {
+                inspector.wantDepth = true
+                inspector.project.run("depth.make", { at: inspector.playhead })
+            }
+            ToolTip.visible: hovered
+            ToolTip.text: qsTr("Guesses how far away everything is in the picture at the playhead, and uses it as this filter's depth image.")
+        }
+        Label {
+            visible: settings.type !== null && settings.type.type === "depthblur" && inspector.project.depthMessage !== "" && !inspector.project.depthBusy
+            text: inspector.project.depthMessage
+            opacity: 0.7
+            height: 32
+            verticalAlignment: Text.AlignVCenter
+        }
+        Connections {
+            target: inspector.project
+            function onDepthChanged() {
+                if (!inspector.wantDepth || inspector.project.depthBusy) return
+                inspector.wantDepth = false
+                if (inspector.project.depthPath !== "" && inspector.clip !== null && inspector.filters.length > inspector.current
+                        && inspector.filters[inspector.current].type === "depthblur")
+                    inspector.commit(inspector.withValue("image", inspector.project.depthPath))
+            }
         }
         // Strength: the filter blended with what it was given.
         FilterSlider {

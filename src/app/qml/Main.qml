@@ -2652,6 +2652,7 @@ ApplicationWindow {
                         visible: window.selectedFilter !== null
                         clip: window.selectedFilter
                         project: project
+                        playhead: preview.position
                         types: project.filterTypes
                         presets: project.filterPresets
                         onLive: (filters) => window.liveFilters = filters

@@ -24,7 +24,9 @@ Dialog {
         { title: qsTr("LGPL-3.0 (Qt, FFmpeg)"), file: "licenses/LGPL-3.0.txt", markdown: false },
         { title: qsTr("MIT (QuickJS-ng)"), file: "licenses/MIT-quickjs-ng.txt", markdown: false },
         { title: qsTr("MIT (whisper.cpp)"), file: "licenses/MIT-whisper.cpp.txt", markdown: false },
-        { title: qsTr("MIT (nlohmann/json)"), file: "licenses/MIT-nlohmann-json.txt", markdown: false }
+        { title: qsTr("MIT (nlohmann/json)"), file: "licenses/MIT-nlohmann-json.txt", markdown: false },
+        { title: qsTr("MIT (ONNX Runtime)"), file: "licenses/MIT-onnxruntime.txt", markdown: false },
+        { title: qsTr("MIT (YuNet face model)"), file: "licenses/MIT-yunet.txt", markdown: false }
     ]
     property string shownText: ""
 
