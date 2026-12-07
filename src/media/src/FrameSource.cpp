@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "camawesome/media/FrameSource.hpp"
+#include "awesomecam/media/FrameSource.hpp"
 
 #include <algorithm>
 #include <chrono>
 #include <limits>
 
-namespace camawesome::media {
+namespace awesomecam::media {
 
 namespace {
 
@@ -211,4 +211,4 @@ void FrameSource::run()
     }
 }
 
-} // namespace camawesome::media
+} // namespace awesomecam::media

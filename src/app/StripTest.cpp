@@ -21,7 +21,7 @@
 #include <memory>
 #include <vector>
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 namespace {
 
@@ -389,4 +389,4 @@ void startStripTest(QQuickWindow* window, const QString& grabFile)
     QTimer::singleShot(1200, window, [next] { (*next)(0); });
 }
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

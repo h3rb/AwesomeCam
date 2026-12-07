@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "camawesome/core/Pauses.hpp"
+#include "awesomecam/core/Pauses.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
 
-using namespace camawesome::core;
+using namespace awesomecam::core;
 
 namespace {
 

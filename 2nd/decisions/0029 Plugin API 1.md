@@ -9,7 +9,7 @@ Release 1 lets people install their own plugins. Once plugins exist outside this
 ## Decision
 
 - The manifest names the plugin API it was written for in `"api"`. Leaving it out means 1, so plugins written before this record keep loading.
-- The host runs `plugins::kPluginApi`, which is 1 for Release 1, and refuses a plugin that asks for a newer API with a message to update CamAwesome.
+- The host runs `plugins::kPluginApi`, which is 1 for Release 1, and refuses a plugin that asks for a newer API with a message to update AwesomeCam.
 - API 1 is frozen: the files, manifest keys, `render(time, params)`, the shape list and the sandbox limits as `docs/dev/plugins.md` lists them on 2026-12-05.
 - Additive changes (new shape types, new optional fields and keys) stay in API 1. A change that would alter what an existing plugin draws, or stop it loading, raises the API, and the new host keeps running API 1 plugins.
 

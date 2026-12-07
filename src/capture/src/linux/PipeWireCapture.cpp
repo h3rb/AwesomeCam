@@ -22,7 +22,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace camawesome::capture {
+namespace awesomecam::capture {
 
 namespace detail = linux_detail;
 
@@ -73,7 +73,7 @@ public:
         const auto& s = session_->stream();
         area_ = s.area;
 
-        loop_ = pw_thread_loop_new("camawesome-screen", nullptr);
+        loop_ = pw_thread_loop_new("awesomecam-screen", nullptr);
         if (loop_ == nullptr) throw std::runtime_error("pw_thread_loop_new failed");
         context_ = pw_context_new(pw_thread_loop_get_loop(loop_), nullptr, 0);
         if (pw_thread_loop_start(loop_) < 0) throw std::runtime_error("PipeWire thread failed to start");
@@ -85,7 +85,7 @@ public:
             pw_thread_loop_unlock(loop_);
             throw std::runtime_error("cannot connect to PipeWire");
         }
-        stream_ = pw_stream_new(core_, "CamAwesome screen",
+        stream_ = pw_stream_new(core_, "AwesomeCam screen",
                                 pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY, "Capture",
                                                   PW_KEY_MEDIA_ROLE, "Screen", nullptr));
         pw_stream_add_listener(stream_, &listener_, &kEvents, this);
@@ -390,4 +390,4 @@ std::int64_t monotonicNowNs()
     return static_cast<std::int64_t>(ts.tv_sec) * 1'000'000'000LL + ts.tv_nsec;
 }
 
-} // namespace camawesome::capture
+} // namespace awesomecam::capture

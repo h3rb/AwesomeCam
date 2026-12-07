@@ -8,7 +8,7 @@
 // Shader presets for the "shader" filter (core/Filters.hpp): the built-in examples, the user's own (saved in the
 // data folder's "shaders", shared by every project), and extensions (a folder in plugins/ holding a .glsl).
 // A preset is a .glsl file; a first line "// name: ..." names it, else its file name does.
-namespace camawesome::app {
+namespace awesomecam::app {
 
 // The folder the user's presets are saved in (made when first saved to).
 QString userShadersDir();
@@ -22,4 +22,4 @@ QString saveShaderPreset(const QString& name, const QString& code);
 // Deletes one of the user's presets (only from userShadersDir()).
 bool removeShaderPreset(const QString& path);
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

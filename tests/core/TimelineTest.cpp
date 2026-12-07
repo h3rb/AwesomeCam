@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "camawesome/core/Captions.hpp"
-#include "camawesome/core/Chapters.hpp"
-#include "camawesome/core/Crop.hpp"
-#include "camawesome/core/Faces.hpp"
-#include "camawesome/core/Filters.hpp"
-#include "camawesome/core/Look.hpp"
-#include "camawesome/core/Timeline.hpp"
-#include "camawesome/core/Keyframes.hpp"
+#include "awesomecam/core/Captions.hpp"
+#include "awesomecam/core/Chapters.hpp"
+#include "awesomecam/core/Crop.hpp"
+#include "awesomecam/core/Faces.hpp"
+#include "awesomecam/core/Filters.hpp"
+#include "awesomecam/core/Look.hpp"
+#include "awesomecam/core/Timeline.hpp"
+#include "awesomecam/core/Keyframes.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -15,7 +15,7 @@
 #include <algorithm>
 #include <string>
 
-using namespace camawesome::core;
+using namespace awesomecam::core;
 
 namespace {
 

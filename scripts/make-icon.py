@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Entergalactic LC
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Draws CamAwesome's app icon (a placeholder until there is a designed one) and writes
-src/app/icon/camawesome.ico (16 to 256 px) and src/app/icon/camawesome-256.png.
+"""Draws AwesomeCam's app icon (a placeholder until there is a designed one) and writes
+src/app/icon/awesomecam.ico (16 to 256 px) and src/app/icon/awesomecam-256.png.
 
 The picture matches the notification-area icon: a light ring with a red recording dot, here on a dark
 rounded square. Run with Python 3 and Pillow:  python scripts/make-icon.py
@@ -46,9 +46,9 @@ def draw(size: int) -> Image.Image:
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     images = [draw(n) for n in SIZES]
-    images[-1].save(OUT / "camawesome-256.png")
-    images[-1].save(OUT / "camawesome.ico", sizes=[(n, n) for n in SIZES], append_images=images[:-1])
-    print("wrote", OUT / "camawesome.ico", "and", OUT / "camawesome-256.png")
+    images[-1].save(OUT / "awesomecam-256.png")
+    images[-1].save(OUT / "awesomecam.ico", sizes=[(n, n) for n in SIZES], append_images=images[:-1])
+    print("wrote", OUT / "awesomecam.ico", "and", OUT / "awesomecam-256.png")
 
 
 if __name__ == "__main__":

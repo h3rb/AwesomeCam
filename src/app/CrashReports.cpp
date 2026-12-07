@@ -24,7 +24,7 @@
 #include <cwchar>
 #endif
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 namespace {
 
@@ -46,7 +46,7 @@ LONG WINAPI writeDump(EXCEPTION_POINTERS* info)
 {
     SYSTEMTIME t;
     GetLocalTime(&t);
-    std::swprintf(gPath, sizeof gPath / sizeof gPath[0], L"%ls/camawesome-%ls-%04u%02u%02u-%02u%02u%02u-%lu.dmp", gFolder, gVersion,
+    std::swprintf(gPath, sizeof gPath / sizeof gPath[0], L"%ls/awesomecam-%ls-%04u%02u%02u-%02u%02u%02u-%lu.dmp", gFolder, gVersion,
                   t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, GetCurrentProcessId());
     HANDLE file = CreateFileW(gPath, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file != INVALID_HANDLE_VALUE) {
@@ -134,4 +134,4 @@ void CrashReports::dismiss()
     emit freshChanged();
 }
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

@@ -9,7 +9,7 @@
 #include <windows.h>
 #endif
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 #ifdef _WIN32
 namespace {
@@ -101,4 +101,4 @@ bool GlobalShortcut::nativeEventFilter(const QByteArray& eventType, void* messag
     return false;
 }
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

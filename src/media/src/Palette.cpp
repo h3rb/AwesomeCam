@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "camawesome/media/GifWriter.hpp"
+#include "awesomecam/media/GifWriter.hpp"
 
 #include <algorithm>
 #include <cstddef>
 #include <limits>
 #include <unordered_map>
 
-namespace camawesome::media {
+namespace awesomecam::media {
 
 namespace {
 
@@ -188,4 +188,4 @@ Paletted quantize(const std::uint8_t* bgra, int width, int height, int stride)
     return out;
 }
 
-} // namespace camawesome::media
+} // namespace awesomecam::media

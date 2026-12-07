@@ -9,7 +9,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 class CrashReports : public QObject {
     Q_OBJECT
@@ -43,4 +43,4 @@ private:
     QStringList fresh_;
 };
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

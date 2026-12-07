@@ -5,11 +5,11 @@
   Render winget manifests for a published GitHub Release.
 .DESCRIPTION
   Downloads nothing: hashes the local installer, which must be byte-identical to the release asset.
-  Output: build\winget\manifests\e\EntergalacticLC\CamAwesome\<version>\ (the winget-pkgs layout).
+  Output: build\winget\manifests\e\EntergalacticLC\AwesomeCam\<version>\ (the winget-pkgs layout).
   Validate with -Validate (or `winget validate <dir>`), test with `winget install --manifest <dir>`,
   then submit with `wingetcreate submit <dir>` (needs a GitHub token; see distribution/venues/winget).
 .EXAMPLE
-  scripts\winget-manifest.ps1 -Version 0.1.0 -Installer build\windows-msvc-release\dist\CamAwesome-0.1.0-windows-x64-setup.exe
+  scripts\winget-manifest.ps1 -Version 0.1.0 -Installer build\windows-msvc-release\dist\AwesomeCam-0.1.0-windows-x64-setup.exe
 #>
 param(
     [Parameter(Mandatory)] [string]$Version,
@@ -22,7 +22,7 @@ param(
 $ErrorActionPreference = "Stop"
 if ($Version -match '-') { throw "winget gets stable releases only; $Version is a pre-release." }
 $root = Split-Path -Parent $PSScriptRoot
-$out = Join-Path $root "build\winget\manifests\e\EntergalacticLC\CamAwesome\$Version"
+$out = Join-Path $root "build\winget\manifests\e\EntergalacticLC\AwesomeCam\$Version"
 New-Item -ItemType Directory -Force $out | Out-Null
 $sha = (Get-FileHash $Installer -Algorithm SHA256).Hash.ToUpper()
 

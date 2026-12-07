@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Audio for export: demux every audio stream of a file, decode, resample to one format and sum.
-#include "camawesome/media/AudioReader.hpp"
+#include "awesomecam/media/AudioReader.hpp"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -16,7 +16,7 @@ extern "C" {
 #include <string>
 #include <vector>
 
-namespace camawesome::media {
+namespace awesomecam::media {
 
 namespace {
 
@@ -221,4 +221,4 @@ std::unique_ptr<AudioReader> AudioReader::open(const std::string& path, int samp
     return std::make_unique<FfmpegAudioReader>(path, sampleRate, channels);
 }
 
-} // namespace camawesome::media
+} // namespace awesomecam::media

@@ -11,7 +11,7 @@ class QMenu;
 class QAction;
 class QSystemTrayIcon;
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 // The notification-area icon: grey when idle, red while recording (with the time in its tooltip).
 // A click shows the window; its menu starts or stops a recording, shows the window, or quits.
@@ -55,4 +55,4 @@ private:
     QSystemTrayIcon* icon_ = nullptr;
 };
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

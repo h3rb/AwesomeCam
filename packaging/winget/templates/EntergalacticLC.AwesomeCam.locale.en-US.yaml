@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+PackageIdentifier: EntergalacticLC.AwesomeCam
+PackageVersion: {{VERSION}}
+PackageLocale: en-US
+Publisher: Entergalactic LC
+PublisherUrl: https://github.com/h3rb
+PublisherSupportUrl: https://github.com/h3rb/AwesomeCam/issues
+Author: AwesomeCam Team
+PackageName: AwesomeCam
+PackageUrl: https://github.com/h3rb/AwesomeCam
+License: {{LICENSE}}
+LicenseUrl: https://github.com/h3rb/AwesomeCam/blob/main/LICENSE
+Copyright: Copyright (C) 2026 Entergalactic LC
+ShortDescription: Screen recorder and linear video editor with transitions and annotations.
+Description: |-
+  Record the screen, a window or a region at up to 120 fps with microphones, computer audio and a webcam,
+  each on its own track. Edit on a multi-track timeline: cut, trim, zoom, callouts, step numbers, arrows,
+  keyframed motion and transitions. Transcribe speech on your computer, cut words out by the transcript,
+  and export MP4 in landscape, vertical or square.
+Moniker: awesomecam
+Tags:
+  - screen-recorder
+  - video-editor
+  - screencast
+  - capture
+  - screen-capture
+  - tutorial
+  - captions
+  - open-source
+ReleaseNotesUrl: https://github.com/h3rb/AwesomeCam/releases/tag/v{{VERSION}}
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0

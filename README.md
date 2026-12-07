@@ -1,10 +1,10 @@
-# CamAwesome
+# AwesomeCam
 
 A stream recording tool that has cool transitions and annotations with an easy to use linear editor. Built to be a better alternative to TechSmith Camtasia.
 
 Status: working toward Release 1 on Windows (Linux is paused). It records the screen, microphones, computer sound and a webcam at up to 120 fps, and edits on a timeline with callouts, annotations, zooms, captions (with on-device transcription), transitions, keyframes and export to MP4. How to use it: [docs/user/getting-started.md](docs/user/getting-started.md). What changed: [CHANGELOG.md](CHANGELOG.md).
 
-Made by the **CamAwesome Team**. Copyright (C) 2026 Entergalactic LC, a Wyoming limited liability company. See [NOTICE.md](NOTICE.md).
+Made by the **AwesomeCam Team**. Copyright (C) 2026 Entergalactic LC, a Wyoming limited liability company. See [NOTICE.md](NOTICE.md).
 
 ## Build
 
@@ -23,7 +23,7 @@ Linux in WSL2: run `scripts/setup-linux.sh` once inside the distro, then `script
 |---|---|
 | `src/core/` | Qt-free core: model, commands, journal |
 | `src/app/` | Qt Quick application |
-| `src/cli/` | `camawesome-cli` |
+| `src/cli/` | `awesomecam-cli` |
 | `tests/` | Unit tests (Catch2) |
 | `cmake/` | CMake modules (warnings, FFmpeg, packaging) |
 | `packaging/` | Installers, archives, winget manifests |

@@ -25,18 +25,18 @@ The project's frame (`core::Canvas`, set with `project.set-canvas {width, height
 ## Running it
 
 ```powershell
-build\windows-msvc-release\camawesome.exe a.mkv b.mkv c.mkv d.mkv
+build\windows-msvc-release\awesomecam.exe a.mkv b.mkv c.mkv d.mkv
 ```
 
-Each file becomes a clip on a track of its own, from 0 s. Space plays and pauses, the arrow keys step one frame, and the slider or the timeline strip scrubs. Click a clip to select it. S splits the selected clip at the playhead, or every clip under the playhead when none is selected. Delete removes the selected clip. Dragging a clip moves it in time or onto another track, and dragging its edges trims it; both snap to the playhead, the markers and other clips' edges. A move that would overlap another clip is refused and shown in the toolbar. Ctrl+Z and Ctrl+Y undo and redo, and Ctrl+S and Ctrl+O save and open a project (`.camawesome`). `--hw auto|d3d11va|vaapi|software` picks the decoder. Qt's `bin` folder must be on `PATH` when running from the build folder.
+Each file becomes a clip on a track of its own, from 0 s. Space plays and pauses, the arrow keys step one frame, and the slider or the timeline strip scrubs. Click a clip to select it. S splits the selected clip at the playhead, or every clip under the playhead when none is selected. Delete removes the selected clip. Dragging a clip moves it in time or onto another track, and dragging its edges trims it; both snap to the playhead, the markers and other clips' edges. A move that would overlap another clip is refused and shown in the toolbar. Ctrl+Z and Ctrl+Y undo and redo, and Ctrl+S and Ctrl+O save and open a project (`.awesomecam`). `--hw auto|d3d11va|vaapi|software` picks the decoder. Qt's `bin` folder must be on `PATH` when running from the build folder.
 
 ## Bench
 
 ```powershell
-build\windows-msvc-release\camawesome.exe --bench 20 --size 1920x1080 a.mp4 b.mp4 c.mp4 d.mp4
+build\windows-msvc-release\awesomecam.exe --bench 20 --size 1920x1080 a.mp4 b.mp4 c.mp4 d.mp4
 ```
 
-The bench plays for the given number of seconds, then makes 40 random jumps, 40 jumps within 1 s, and 40 single-frame steps. It prints the results and exits with 0 when both gates pass. `--bench-report FILE` also writes the results to a file, and `CAMAWESOME_DECODE_THREADS` sets the software decoding threads per track.
+The bench plays for the given number of seconds, then makes 40 random jumps, 40 jumps within 1 s, and 40 single-frame steps. It prints the results and exits with 0 when both gates pass. `--bench-report FILE` also writes the results to a file, and `AWESOMECAM_DECODE_THREADS` sets the software decoding threads per track.
 
 - **Playback:** frames presented per second, the p99 frame interval, refreshes where a track's frame was not the current one ("behind"), and the share of each track's frames that reached the screen.
 - **Scrub:** time from the seek call to the frame swap where every track shows the exact frame, and to the swap where every track first shows a new picture (the keyframe or the exact frame).
@@ -52,7 +52,7 @@ Playback plays the timeline's sound with the picture. `media::AudioMixer` mixes 
 - The picture's clock starts once the first sample can be heard (the output's latency), so the two line up.
 - The files under the playhead open before playback starts. A clip further on opens when the mix reaches it.
 - Mute is the speaker button next to Play, or M. Muted playback keeps the device open and plays silence.
-- For tests, `CAMAWESOME_PREVIEW_AUDIO_FILE=<file.wav>` writes the sound to a 32-bit float WAV instead of playing it, at real-time pace.
+- For tests, `AWESOMECAM_PREVIEW_AUDIO_FILE=<file.wav>` writes the sound to a 32-bit float WAV instead of playing it, at real-time pace.
 - Other platforms have no output yet: playback is silent and `audioStatus` says why.
 
 ## Limits

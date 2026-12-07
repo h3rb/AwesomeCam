@@ -6,7 +6,7 @@
 
 #include <QString>
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 // Folder that holds portable.txt, or empty for an installed copy.
 QString portableRoot();
@@ -16,13 +16,23 @@ QString portableRoot();
 // runs installed (no marker, or the folder cannot be written, e.g. read-only media).
 QString enablePortableMode();
 
-// The company name that versions before 0.0.2 put in the data and settings paths
-// (%APPDATA%\Entergalactic LC\CamAwesome, HKCU\Software\Entergalactic LC\CamAwesome).
-inline constexpr const char* kOldOrganization = "Entergalactic LC";
+// Where older versions kept their settings and data folder, newest first. The app was called CamAwesome:
+// %APPDATA%\CamAwesome (settings HKCU\Software\CamAwesome\CamAwesome), and before 0.0.2 under the company's
+// name, %APPDATA%\Entergalactic LC\CamAwesome (HKCU\Software\Entergalactic LC\CamAwesome).
+struct OldPlace {
+    const char* organization; // settings: organization and application
+    const char* application;
+    const char* folder; // data: relative to the folder that holds this version's data folder
+};
+inline constexpr OldPlace kOldPlaces[] = {
+    {"CamAwesome", "CamAwesome", "CamAwesome"},
+    {"Entergalactic LC", "CamAwesome", "Entergalactic LC/CamAwesome"},
+};
 
-// Moves what an older version kept under the company's name to where this one looks: the data folder
-// (autosaves, speech models, plugins, crash reports) and the settings, unless the new place already has
-// them. Call after enablePortableMode() and before anything reads either. Returns what it moved, for the log.
+// Moves what an older version kept (kOldPlaces) to where this one looks: the data folder (autosaves, speech
+// models, plugins, crash reports) and the settings, unless the new place already has them; the newest older
+// place wins. Call after enablePortableMode() and before anything reads either. Returns what it moved, for
+// the log.
 QString moveOldAppData();
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

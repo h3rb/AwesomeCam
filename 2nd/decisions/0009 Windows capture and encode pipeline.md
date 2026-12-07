@@ -43,5 +43,5 @@ Spike 2 of the [dev plan](https://claude.ai/artifact/3Fio2kpAxDZQFUnU7vDbNg) had
 
 - Spike 2 passes at 30 and 60 fps on this machine. 120 fps is close (96% of frames) but fails the 0.5% loss gate on the virtual display. Next: repeat on a real 120 Hz+ monitor; if it still loses frames, try the DXGI Desktop Duplication fallback for full-display capture. The plan's "under 10% CPU" target needs a run on an ordinary laptop before it counts; this desktop says nothing about that.
 - Audio (two WASAPI microphones on separate tracks, drift under one frame after 30 minutes) moves to spike 2b.
-- CI does not build the encoder (`CAMAWESOME_WITH_FFMPEG` is off there); capture and its unit tests do build.
+- CI does not build the encoder (`AWESOMECAM_WITH_FFMPEG` is off there); capture and its unit tests do build.
 - Gate and bench: `docs/dev/capture.md`.

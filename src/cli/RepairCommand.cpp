@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "RepairCommand.hpp"
 
-#include "camawesome/media/Repair.hpp"
+#include "awesomecam/media/Repair.hpp"
 
 #include <cstdio>
 #include <filesystem>
@@ -10,7 +10,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace camawesome::cli {
+namespace awesomecam::cli {
 
 namespace {
 
@@ -40,7 +40,7 @@ int runRepairCommand(int argc, char** argv)
         }
     }
     if (input.empty()) {
-        std::cout << "Usage: camawesome-cli repair IN [OUT]\n"
+        std::cout << "Usage: awesomecam-cli repair IN [OUT]\n"
                      "  Rewrites a recording that was cut off (the app or the computer stopped mid-recording)\n"
                      "  into a closed file with its length and seek index, without re-encoding.\n"
                      "  OUT defaults to IN with .repaired before the extension.\n";
@@ -63,4 +63,4 @@ int runRepairCommand(int argc, char** argv)
     }
 }
 
-} // namespace camawesome::cli
+} // namespace awesomecam::cli

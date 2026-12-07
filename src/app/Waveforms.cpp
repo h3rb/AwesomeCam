@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Waveforms.hpp"
 
-#include "camawesome/media/AudioReader.hpp"
+#include "awesomecam/media/AudioReader.hpp"
 
 #include <QMetaObject>
 
@@ -10,7 +10,7 @@
 #include <cmath>
 #include <exception>
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 namespace {
 
@@ -106,4 +106,4 @@ void Waveforms::finish(const QString& path, std::shared_ptr<std::vector<float>> 
     emit ready(path);
 }
 
-} // namespace camawesome::app
+} // namespace awesomecam::app

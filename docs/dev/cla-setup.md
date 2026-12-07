@@ -6,7 +6,7 @@ One-time setup by a repository admin (Friend). Uses the hosted [CLA Assistant](h
 
 ## Steps
 
-1. **Create the gist.** At https://gist.github.com, signed in as `h3rb`: filename `CamAwesome-CLA.md`, contents of `CLA.md`, **public** gist (CLA Assistant cannot read secret gists reliably). Optional second file named `metadata` to collect fields:
+1. **Create the gist.** At https://gist.github.com, signed in as `h3rb`: filename `AwesomeCam-CLA.md`, contents of `CLA.md`, **public** gist (CLA Assistant cannot read secret gists reliably). Optional second file named `metadata` to collect fields:
 
    ```json
    {
@@ -16,7 +16,7 @@ One-time setup by a repository admin (Friend). Uses the hosted [CLA Assistant](h
    }
    ```
 
-2. **Link the repo.** Open https://cla-assistant.io, sign in with GitHub, grant the requested access (it needs repo webhook and status permissions). Choose **Configure CLA**, pick repository `h3rb/CamAwesome` and the gist, then **Link**.
+2. **Link the repo.** Open https://cla-assistant.io, sign in with GitHub, grant the requested access (it needs repo webhook and status permissions). Choose **Configure CLA**, pick repository `h3rb/AwesomeCam` and the gist, then **Link**.
 3. **Allowlist** bots and the owner: in the repo's CLA settings add `h3rb,dependabot[bot],github-actions[bot]`. Commits by Entergalactic LC's own staff are covered by employment or contract, not the CLA.
 4. **Require the check.** GitHub → repo Settings → Branches (or Rulesets) → rule for `main` → require status check `license/cla` along with the CI checks.
 5. **Test.** Open a PR from a second account or ask a tester. The bot should comment with a signing link and the check should go green after signing.

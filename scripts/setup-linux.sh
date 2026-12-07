@@ -21,8 +21,8 @@ sudo apt-get install -y --no-install-recommends \
 
 QT_ROOT_DIR="$(python3 "$HERE/install-qt.py" "$QT_VERSION" linux_gcc_64 "$QT_DIR" qtshadertools | tail -n 1)"
 
-cat > "$HOME/.camawesome-env" <<EOF
+cat > "$HOME/.awesomecam-env" <<EOF
 export QT_ROOT_DIR="$QT_ROOT_DIR"
 export PATH="\$QT_ROOT_DIR/bin:\$PATH"
 EOF
-echo "Done. Qt at $QT_ROOT_DIR. scripts/build-wsl.ps1 sources ~/.camawesome-env automatically."
+echo "Done. Qt at $QT_ROOT_DIR. scripts/build-wsl.ps1 sources ~/.awesomecam-env automatically."

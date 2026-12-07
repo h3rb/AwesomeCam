@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "camawesome/core/Timeline.hpp"
-#include "camawesome/core/Transitions.hpp"
-#include "camawesome/render/Exporter.hpp"
+#include "awesomecam/core/Timeline.hpp"
+#include "awesomecam/core/Transitions.hpp"
+#include "awesomecam/render/Exporter.hpp"
 
 #include "ProjectController.hpp"
 
@@ -19,14 +19,14 @@
 #include <thread>
 #include <vector>
 
-namespace camawesome::app {
+namespace awesomecam::app {
 
 // Renders the project to a video file on a worker thread (render::exportTimeline), and registers the
 // export.start, export.status and export.cancel commands on the project's bus.
 class ExportController : public QObject {
     Q_OBJECT
     QML_ELEMENT
-    Q_PROPERTY(camawesome::app::ProjectController* project READ project WRITE setProject NOTIFY projectChanged)
+    Q_PROPERTY(awesomecam::app::ProjectController* project READ project WRITE setProject NOTIFY projectChanged)
     Q_PROPERTY(bool exporting READ exporting NOTIFY stateChanged)
     Q_PROPERTY(double progress READ progress NOTIFY stateChanged) // 0 to 1
     Q_PROPERTY(QString status READ status NOTIFY stateChanged)
@@ -156,4 +156,4 @@ private:
     double queueTargetMB_ = 0; // the size target of every queued file (0: none)
 };
 
-} // namespace camawesome::app
+} // namespace awesomecam::app
