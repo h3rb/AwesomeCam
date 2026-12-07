@@ -58,6 +58,26 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
     fragColor = texture(iChannel0, p + 0.5);
 }
 )"},
+    {"Drifting sparkles (particles)", R"(// name: Drifting sparkles (particles)
+// Particles in a shader: each cell of a grid holds one spark, placed and timed from its cell number, so
+// scrubbing and the export agree. Setting 1 is how many, Setting 2 their size, Setting 3 their speed; Colour tints them.
+float hash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+void mainImage(out vec4 fragColor, in vec2 fragCoord)
+{
+    vec2 uv = fragCoord / iResolution.xy;
+    vec3 col = texture(iChannel0, uv).rgb;
+    float cells = mix(6.0, 40.0, iParams.x);
+    vec2 p = fragCoord / iResolution.y * cells;
+    p.y -= iTime * mix(0.2, 3.0, iParams.z);
+    vec2 id = floor(p);
+    vec2 f = fract(p) - 0.5;
+    vec2 at = vec2(hash(id), hash(id + 7.3)) - 0.5;
+    float twinkle = 0.5 + 0.5 * sin(iTime * 4.0 + hash(id + 3.1) * 40.0);
+    float d = length(f - at * 0.7);
+    float spark = smoothstep(mix(0.02, 0.15, iParams.y), 0.0, d) * twinkle * step(0.4, hash(id + 1.7));
+    fragColor = vec4(col + iColor.rgb * spark * 1.5, 1.0);
+}
+)"},
     {"Scanline glow", R"(// name: Scanline glow
 // Bright lines with a soft bloom: Setting 1 is line darkness, Setting 2 the glow, Colour tints it.
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
