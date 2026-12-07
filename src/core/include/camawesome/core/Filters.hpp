@@ -92,7 +92,7 @@ inline const char* const kFaceBlurShader = R"(void mainImage(out vec4 fragColor,
     vec2 uv = fragCoord / iResolution.xy;
     vec4 c = texture(iChannel0, uv);
     float inside = 0.0;
-    for (int i = 0; i < 2; ++i) {
+    for (int i = 0; i < FACES; ++i) {
         if (!hasFace(i)) continue;
         vec4 e = faceEyes(i) * iResolution.xyxy;
         vec4 m = faceMouth(i) * iResolution.xyxy;
@@ -119,7 +119,7 @@ inline const char* const kFaceEyesShader = R"(void mainImage(out vec4 fragColor,
 {
     vec2 uv = fragCoord / iResolution.xy;
     vec4 o = texture(iChannel0, uv);
-    for (int i = 0; i < 2; ++i) {
+    for (int i = 0; i < FACES; ++i) {
         if (!hasFace(i)) continue;
         vec4 e = faceEyes(i) * iResolution.xyxy;
         vec2 axis = normalize(e.zw - e.xy);
@@ -155,7 +155,7 @@ inline const char* const kFaceEyesShader = R"(void mainImage(out vec4 fragColor,
 inline const char* const kBigEyesShader = R"(void mainImage(out vec4 fragColor, in vec2 fragCoord)
 {
     vec2 p = fragCoord;
-    for (int i = 0; i < 2; ++i) {
+    for (int i = 0; i < FACES; ++i) {
         if (!hasFace(i)) continue;
         vec4 e = faceEyes(i) * iResolution.xyxy;
         float radius = distance(e.xy, e.zw) * 0.5;
@@ -175,7 +175,7 @@ inline const char* const kLipsShader = R"(void mainImage(out vec4 fragColor, in 
     vec2 uv = fragCoord / iResolution.xy;
     vec4 c = texture(iChannel0, uv);
     vec3 o = c.rgb;
-    for (int i = 0; i < 2; ++i) {
+    for (int i = 0; i < FACES; ++i) {
         if (!hasFace(i)) continue;
         vec4 m = faceMouth(i) * iResolution.xyxy;
         vec2 axis = normalize(m.zw - m.xy);
