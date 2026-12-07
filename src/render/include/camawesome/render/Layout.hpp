@@ -54,12 +54,24 @@ inline QRectF fitAspect(const QRectF& r, double aspect)
     return QRectF(r.x() + (r.width() - w) / 2, r.y(), w, r.height());
 }
 
+// The layer's stretch (from its motion) about its centre: after fitting, so the picture's own shape is
+// what gets stretched.
+inline void applyStretch(Layer& l)
+{
+    if (l.stretch[0] == 1 && l.stretch[1] == 1) return;
+    const QPointF c = l.rect.center();
+    const double w = l.rect.width() * l.stretch[0], h = l.rect.height() * l.stretch[1];
+    l.rect = QRectF(c.x() - w / 2, c.y() - h / 2, w, h);
+    l.stretch = {1, 1};
+}
+
 // A layer fitted to its frame's shape (fitAspect): a window recording, a phone video or a photo keeps its
 // proportions inside its place. Before applyCrop and applyShape, which work on what is shown.
 inline void fitToFrame(Layer& l)
 {
-    if (l.frame == nullptr || l.frame->width <= 0 || l.frame->height <= 0) return;
-    l.rect = fitAspect(l.rect, static_cast<double>(l.frame->width) / l.frame->height);
+    if (l.frame != nullptr && l.frame->width > 0 && l.frame->height > 0)
+        l.rect = fitAspect(l.rect, static_cast<double>(l.frame->width) / l.frame->height);
+    applyStretch(l);
 }
 
 // A layer cut down to its clip's crop: the part kept stays where it was in the whole picture, and only
@@ -96,6 +108,15 @@ inline void applyShape(Layer& l, const std::string& shape)
     }
 }
 
+// Where a recording's picture is inside a placed layer (moved by its motion): fitted to `aspect`, then
+// stretched. For drawing its cursor on it (pass aspect 0 to appendCursorShapes with this).
+inline QRectF pictureRect(Layer placed, double aspect)
+{
+    placed.rect = fitAspect(placed.rect, aspect);
+    applyStretch(placed);
+    return placed.rect;
+}
+
 // A layer's border (core::borderOf), sized from what is shown. After applyShape, so it follows the circle.
 inline void applyBorder(Layer& l, const core::Border& b)
 {
@@ -129,6 +150,8 @@ inline void applyMotion(Layer& l, const core::Motion& m, double unit)
     l.rect = QRectF(centre.x() - size.width() / 2, centre.y() - size.height() / 2, size.width(), size.height());
     l.opacity = static_cast<float>(l.opacity * std::clamp(m.opacity, 0.0, 1.0));
     l.rotationDeg = static_cast<float>(l.rotationDeg + m.rotation);
+    l.stretch = {m.sx, m.sy};
+    for (std::size_t i = 0; i < 8; ++i) l.warp[i] = static_cast<float>(m.corners[i]);
 }
 
 // A layer as a transition shows it at one moment: moved by whole canvases, scaled about its centre, faded.

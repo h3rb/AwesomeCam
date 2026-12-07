@@ -475,17 +475,7 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             Layer placed = placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), QSizeF(core::kCanvasWidth, core::kCanvasHeight));
             if (!c.keyframes.empty()) applyMotion(placed, core::motionAt(c.keyframes, rt), 1.0);
             // The recording sits in its layer at its own shape, centred (as plugins::appendCursorShapes maps it).
-            QRectF r = placed.rect;
-            if (path->aspect > 0 && r.width() > 0 && r.height() > 0) {
-                const double own = r.width() / r.height();
-                if (path->aspect > own) {
-                    const double h = r.width() / path->aspect;
-                    r = QRectF(r.x(), r.y() + (r.height() - h) / 2, r.width(), h);
-                } else if (path->aspect < own) {
-                    const double w = r.height() * path->aspect;
-                    r = QRectF(r.x() + (r.width() - w) / 2, r.y(), w, r.height());
-                }
-            }
+            const QRectF r = pictureRect(placed, path->aspect);
             const double cx = r.x() + cursor.x / core::kCanvasWidth * r.width();
             const double cy = r.y() + cursor.y / core::kCanvasHeight * r.height();
             const core::ZoomView view = core::zoomViewAt(options.zooms, t);
@@ -575,10 +565,10 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
             const core::Micros rt = c.sourceNs(t) / 1000;
             Layer placed = placeTrack(static_cast<std::size_t>(std::max(c.track, 0)), QSizeF(core::kCanvasWidth, core::kCanvasHeight));
             if (!c.keyframes.empty()) applyMotion(placed, core::motionAt(c.keyframes, rt), 1.0);
-            const QRectF r = placed.rect;
+            const QRectF r = pictureRect(placed, path->aspect);
             plugins::appendCursorShapes(shapes, core::cursorAt(*path, rt, c.cursor.smooth), core::clickRingsAt(*path, rt), c.cursor,
                                         static_cast<float>(r.x()), static_cast<float>(r.y()), static_cast<float>(r.width()),
-                                        static_cast<float>(r.height()), path->aspect);
+                                        static_cast<float>(r.height()), 0.0);
         }
         for (const auto& o : overlays) {
             const auto& c = clips[o.clip];
