@@ -40,13 +40,14 @@ void writeInput(const std::string& path, const std::vector<cap::InputEvent>& eve
     // Same format as camawesome-cli capture --input: microseconds from the recording's origin.
     f << "{\"format\":\"camawesome-input/0\",\"originX\":" << area.x << ",\"originY\":" << area.y << ",\"width\":" << area.width
       << ",\"height\":" << area.height << "}\n";
-    static const char* kTypes[] = {"move", "down", "up", "wheel", "key"};
+    static const char* kTypes[] = {"move", "down", "up", "wheel", "key", "pad"};
     for (const auto& e : events) {
         f << "{\"t\":" << (e.timestampNs - originNs) / 1000 << ",\"e\":\"" << kTypes[static_cast<int>(e.type)] << "\",\"x\":" << e.x
           << ",\"y\":" << e.y;
-        if (e.button) f << ",\"b\":" << e.button;
+        if (e.button && e.type != cap::InputEvent::Type::Pad) f << ",\"b\":" << e.button;
         if (e.wheelDelta) f << ",\"w\":" << e.wheelDelta;
         if (e.type == cap::InputEvent::Type::Key) f << ",\"k\":" << e.key << ",\"m\":" << e.modifiers;
+        if (e.type == cap::InputEvent::Type::Pad) f << ",\"k\":" << e.key << ",\"p\":" << e.button;
         f << "}\n";
     }
 }
@@ -117,7 +118,9 @@ void Session::start(const SessionOptions& options)
     const bool toFile = !options.path.empty();
     if (!toFile && (!options.mics.empty() || options.systemAudio)) throw std::runtime_error("audio needs an output file");
     if (toFile) {
-        d->recording = med::createRecording(options.path);
+        med::RecordingOptions ro;
+        ro.replaySeconds = options.replaySeconds;
+        d->recording = med::createRecording(options.path, ro);
         if (!d->recording) throw std::runtime_error("this build has no encoder (FFmpeg)");
     }
 
@@ -207,13 +210,14 @@ void Session::start(const SessionOptions& options)
         d->audio.push_back(std::move(ac));
     }
 
-    if (options.recordInput && options.screen) {
+    const bool replay = options.replaySeconds > 0;
+    if (options.recordInput && options.screen && !replay) {
         d->input = cap::createInputRecorder();
         if (d->input) d->input->start();
     }
 
     // The marker goes down before the first byte of the recording, so a crash at any point leaves it.
-    if (toFile) {
+    if (toFile && !replay) {
         std::ofstream marker(markerFor(options.path), std::ios::binary | std::ios::trunc);
         marker << "recording started " << std::time(nullptr) << "\n";
     }
@@ -255,7 +259,7 @@ void Session::start(const SessionOptions& options)
         d->stopAll();
         if (d->recording) d->recording->finish(cap::monotonicNowNs());
         std::error_code ec;
-        if (toFile) fs::remove(markerFor(options.path), ec);
+        if (toFile && !replay) fs::remove(markerFor(options.path), ec);
         throw;
     }
     d->running = true;
@@ -276,7 +280,13 @@ void Session::stop()
         writeInput(inputPath, d_->input->drain(), d_->originNs, d_->area);
     }
     std::error_code ec;
-    if (!d_->options.path.empty()) fs::remove(markerFor(d_->options.path), ec);
+    if (!d_->options.path.empty() && d_->options.replaySeconds <= 0) fs::remove(markerFor(d_->options.path), ec);
+}
+
+double Session::saveReplay(const std::string& path)
+{
+    if (!d_->running || !d_->recording || d_->options.replaySeconds <= 0) throw std::logic_error("not recording a replay");
+    return d_->recording->saveReplay(path);
 }
 
 SessionStatus Session::status() const

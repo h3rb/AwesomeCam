@@ -12,6 +12,7 @@
 #include <QDateTime>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSaveFile>
 #include <QDir>
 #include <QSettings>
 #include <QStandardPaths>
@@ -36,6 +37,7 @@ RecorderController::RecorderController(QObject* parent) : QObject(parent)
 RecorderController::~RecorderController()
 {
     if (stopper_.joinable()) stopper_.join();
+    if (replaySaver_.joinable()) replaySaver_.join();
     if (session_) session_->stop();
 }
 
@@ -100,10 +102,14 @@ bool RecorderController::start(const QVariantMap& config)
 {
     if (recording_ || saving_) return false;
     if (stopper_.joinable()) stopper_.join();
+    if (replaySaver_.joinable()) replaySaver_.join();
     QDir().mkpath(outputFolder_);
     const QString format = config.value(QStringLiteral("format"), QStringLiteral("mkv")).toString();
-    const QString name = QStringLiteral("Recording %1.%2")
-                             .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss")), format);
+    const double replaySeconds = config.value(QStringLiteral("replay"), 0.0).toDouble();
+    // Instant replay writes nothing to this path; it only names the container.
+    const QString name = replaySeconds > 0 ? QStringLiteral("Replay buffer.%1").arg(format)
+                                           : QStringLiteral("Recording %1.%2")
+                                                 .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss")), format);
     const QString path = QDir(outputFolder_).filePath(name);
 
     recorder::SessionOptions o;
@@ -121,6 +127,7 @@ bool RecorderController::start(const QVariantMap& config)
     for (const QVariant& m : config.value(QStringLiteral("microphones")).toList()) o.mics.push_back(m.toString().toStdString());
     o.systemAudio = config.value(QStringLiteral("systemAudio")).toBool();
     o.webcam = config.value(QStringLiteral("camera")).toString().toStdString();
+    o.replaySeconds = replaySeconds;
 
     auto session = std::make_unique<recorder::Session>();
     try {
@@ -130,11 +137,18 @@ bool RecorderController::start(const QVariantMap& config)
         return false;
     }
     session_ = std::move(session);
-    lastFile_ = path;
-    emit lastFileChanged();
+    replay_ = replaySeconds > 0;
+    replayFormat_ = format;
+    if (!replay_) {
+        lastFile_ = path;
+        emit lastFileChanged();
+    }
+    markers_.clear();
+    emit markersChanged();
     recording_ = true;
     emit recordingChanged();
-    setMessage(tr("Recording to %1").arg(QDir::toNativeSeparators(path)));
+    setMessage(replay_ ? tr("Instant replay: the last %1 s are kept in memory until you save them").arg(replaySeconds)
+                       : tr("Recording to %1").arg(QDir::toNativeSeparators(path)));
     timer_.start();
     poll();
     return true;
@@ -147,7 +161,7 @@ void RecorderController::stop()
     poll();
     saving_ = true;
     emit recordingChanged();
-    setMessage(tr("Saving %1…").arg(QDir::toNativeSeparators(lastFile_)));
+    setMessage(replay_ ? tr("Stopping instant replay…") : tr("Saving %1…").arg(QDir::toNativeSeparators(lastFile_)));
     // Draining the encoders takes up to a second or so; the window keeps drawing meanwhile.
     recorder::Session* session = session_.get();
     stopper_ = std::thread([this, session] {
@@ -163,9 +177,75 @@ void RecorderController::finishStop()
     saving_ = false;
     recording_ = false;
     const bool failed = session_ && !session_->status().error.empty();
+    const bool wasReplay = replay_;
+    replay_ = false;
+    if (wasReplay) {
+        if (!failed && !savingReplay_) setMessage(tr("Instant replay stopped"));
+        emit recordingChanged();
+        return;
+    }
     if (!failed) setMessage(tr("Saved %1 (%2 s)").arg(QDir::toNativeSeparators(lastFile_)).arg(seconds_, 0, 'f', 1));
     emit recordingChanged();
     if (!failed && !lastFile_.isEmpty()) emit recordingFinished(lastFile_);
+}
+
+bool RecorderController::saveReplay()
+{
+    if (!recording_ || saving_ || !replay_ || savingReplay_ || !session_) return false;
+    if (replaySaver_.joinable()) replaySaver_.join();
+    QDir().mkpath(outputFolder_);
+    const QString path = QDir(outputFolder_).filePath(
+        QStringLiteral("Replay %1.%2").arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss")), replayFormat_));
+    savingReplay_ = true;
+    emit replaySavingChanged();
+    setMessage(tr("Saving the replay to %1…").arg(QDir::toNativeSeparators(path)));
+    recorder::Session* session = session_.get();
+    replaySaver_ = std::thread([this, session, path] {
+        double seconds = 0;
+        QString error;
+        try {
+            seconds = session->saveReplay(QDir::toNativeSeparators(path).toStdString());
+        } catch (const std::exception& e) {
+            error = QString::fromUtf8(e.what());
+        }
+        QMetaObject::invokeMethod(this, [this, path, seconds, error] { finishReplay(path, seconds, error); }, Qt::QueuedConnection);
+    });
+    return true;
+}
+
+void RecorderController::finishReplay(const QString& path, double seconds, const QString& error)
+{
+    if (replaySaver_.joinable()) replaySaver_.join();
+    savingReplay_ = false;
+    emit replaySavingChanged();
+    if (!error.isEmpty()) {
+        setMessage(tr("Could not save the replay: %1").arg(error));
+        return;
+    }
+    lastFile_ = path;
+    emit lastFileChanged();
+    setMessage(tr("Saved the replay %1 (%2 s)").arg(QDir::toNativeSeparators(path)).arg(seconds, 0, 'f', 1));
+    emit recordingFinished(path);
+}
+
+double RecorderController::addMarker()
+{
+    if (!recording_ || saving_ || replay_ || !session_) return -1;
+    const double at = session_->status().seconds;
+    markers_.push_back(at);
+    emit markersChanged();
+    // Written whole after every marker, so a crash mid-recording keeps them with the repaired file.
+    core::Json list = core::Json::array();
+    for (std::size_t i = 0; i < markers_.size(); ++i) {
+        list.push_back({{"at", markers_[i]}, {"label", tr("Marker %1").arg(i + 1).toStdString()}});
+    }
+    QSaveFile f(ProjectController::markersPathFor(lastFile_));
+    if (f.open(QIODevice::WriteOnly)) {
+        f.write(QByteArray::fromStdString(core::Json{{"markers", list}}.dump(1)));
+        f.commit();
+    }
+    setMessage(tr("Marker %1 at %2 s").arg(markers_.size()).arg(at, 0, 'f', 1));
+    return at;
 }
 
 void RecorderController::setProject(ProjectController* project)
@@ -185,7 +265,8 @@ void RecorderController::setProject(ProjectController* project)
                  "microphones":{"type":"array","items":{"type":"string"}},
                  "systemAudio":{"type":"boolean","default":false},
                  "camera":{"type":"string","default":""},
-                 "format":{"enum":["mkv","mp4"],"default":"mkv"}},
+                 "format":{"enum":["mkv","mp4"],"default":"mkv"},
+                 "replay":{"type":"number","minimum":0,"maximum":600,"default":0}},
                  "additionalProperties":false})"),
              false},
             [this](const core::Json& params) {
@@ -205,11 +286,33 @@ void RecorderController::setProject(ProjectController* project)
                 r.value = {{"saving", true}}; // record.status reports the file once it is closed
                 return r;
             });
+    bus.add({"record.marker", "Mark this moment of the recording; it goes on the timeline with the recording",
+             core::Json::parse(R"({"type":"object","additionalProperties":false})"), false},
+            [this](const core::Json&) {
+                const double at = addMarker();
+                if (at < 0) throw std::runtime_error("not recording");
+                core::CommandResult r;
+                r.value = {{"at", at}, {"markers", markers_.size()}};
+                return r;
+            });
+    bus.add({"record.save-replay",
+             "Instant replay (record.start with replay > 0): write the last seconds to a file of their own while "
+             "recording goes on; record.status reports the file once it is written",
+             core::Json::parse(R"({"type":"object","additionalProperties":false})"), false},
+            [this](const core::Json&) {
+                if (!replay_) throw std::runtime_error("not recording an instant replay");
+                if (!saveReplay()) throw std::runtime_error("a replay is still being saved");
+                core::CommandResult r;
+                r.value = {{"saving", true}};
+                return r;
+            });
     bus.add({"record.status", "Recording status", core::Json::parse(R"({"type":"object","additionalProperties":false})"), false},
             [this](const core::Json&) {
                 core::CommandResult r;
                 r.value = {{"recording", recording_},
                            {"saving", saving_},
+                           {"replay", replay_},
+                           {"savingReplay", savingReplay_},
                            {"seconds", seconds_},
                            {"lastFile", lastFile_.toStdString()},
                            {"message", message_.toStdString()}};
