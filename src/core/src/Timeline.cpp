@@ -5,6 +5,7 @@
 
 #include "camawesome/core/Captions.hpp"
 #include "camawesome/core/Crop.hpp"
+#include "camawesome/core/Cursor.hpp"
 #include "camawesome/core/Filters.hpp"
 #include "camawesome/core/Keyframes.hpp"
 #include "camawesome/core/Zoom.hpp"
@@ -1488,16 +1489,32 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 });
             });
 
-    bus.add({"clip.set-cursor", "Change how a recording's cursor is drawn: shown, its size (1 as recorded), smoothing (seconds averaged, 0 off), click rings, a highlight behind the pointer, a click sound in the mix at each click, and a spotlight (the picture dimmed but round the pointer)",
+    bus.add({"clip.set-cursor", "Change how a recording's cursor is drawn: shown, its size (1 as recorded), smoothing (seconds averaged, 0 off), click rings, a highlight behind the pointer, a click sound in the mix at each click, a spotlight (the picture dimmed but round the pointer), "
+                                "the arrow's and the click rings' colours (#rrggbb), or a picture (PNG or animated GIF; \"\" for none) in place of the arrow or of each click ring",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"show":{"type":"boolean"},
                         "scale":{"type":"number","minimum":0.25,"maximum":8},"smooth":{"type":"number","minimum":0,"maximum":1},
                         "clickRings":{"type":"boolean"},"highlight":{"type":"boolean"},"clickSound":{"type":"boolean"},
-                        "spotlight":{"type":"boolean"}},
+                        "spotlight":{"type":"boolean"},"cursorColor":{"type":"string"},"clickColor":{"type":"string"},
+                        "cursorImage":{"type":"string"},"clickImage":{"type":"string"}},
                         "required":["clip"],"additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {
                     Clip& c = clipById(p, a["clip"].get<std::string>()).clip();
                     if (!c.plugin.empty()) refuse(c.id + " has no cursor (it is a " + c.plugin + ")");
+                    std::array<float, 3> rgb{};
+                    for (const char* key : {"cursorColor", "clickColor"}) {
+                        if (!a.contains(key)) continue;
+                        if (!CursorStyle::parseHex(a[key].get<std::string>(), rgb)) refuse(std::string(key) + " is a colour as #rrggbb");
+                        if (!c.params.is_object()) c.params = Json::object();
+                        c.params[key] = a[key];
+                    }
+                    // A picture in place of the arrow or the click rings: a path, or "" for none.
+                    for (const char* key : {"cursorImage", "clickImage"}) {
+                        if (!a.contains(key)) continue;
+                        if (!c.params.is_object()) c.params = Json::object();
+                        if (a[key].get<std::string>().empty()) c.params.erase(key);
+                        else c.params[key] = a[key];
+                    }
                     if (!c.params.is_object()) c.params = Json::object();
                     if (a.contains("show")) c.params["cursor"] = a["show"];
                     if (a.contains("scale")) c.params["cursorScale"] = a["scale"];
