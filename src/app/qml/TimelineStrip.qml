@@ -184,12 +184,15 @@ Rectangle {
     Column {
         y: strip.rowsTop
         width: parent.width
+        // The rows and clips are counted, not handed the lists: a list is new after every edit, and a
+        // Repeater given a new list re-creates every delegate in it. With a count, a delegate is only
+        // re-created when the count changes; otherwise it reads its new data by index.
         Repeater {
-            model: strip.project.tracks
+            model: strip.project.tracks.length
             delegate: Item {
                 id: row
-                required property var modelData
                 required property int index
+                readonly property var modelData: strip.project.tracks[index] || ({ id: -1, name: "", kind: "", clips: [] })
                 width: strip.width
                 height: strip.rowHeight
                 z: clipsRepeater.dragging ? 1 : 0
@@ -309,10 +312,12 @@ Rectangle {
                 Repeater {
                     id: clipsRepeater
                     property bool dragging: false
-                    model: row.modelData.clips
+                    model: row.modelData.clips.length
                     delegate: Rectangle {
                         id: clip
-                        required property var modelData
+                        required property int index
+                        readonly property var modelData: row.modelData.clips[index]
+                                                         || ({ id: -1, name: "", path: "", start: 0, duration: 0, in: 0 })
                         readonly property bool selected: strip.selectedClip === modelData.id
                         // While a gesture runs, the clip shows where it will land.
                         property real liveStart: modelData.start
