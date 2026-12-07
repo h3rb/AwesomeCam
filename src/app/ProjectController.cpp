@@ -189,6 +189,19 @@ void ProjectController::addProjectCommands()
 {
     const auto schema = [](const char* text) { return core::Json::parse(text); };
     const auto fail = [this](const QString& fallback) { throw std::runtime_error((error_.isEmpty() ? fallback : error_).toStdString()); };
+    // Not undoable and not saved: what the editor shows in its inspector.
+    bus_.add({"editor.select", "Select a clip in the editor, as a click on the timeline does, so the inspector shows its "
+                               "settings; an empty or missing clip clears the selection",
+              core::Json::parse(R"({"type":"object","properties":{"clip":{"type":"string"}},"additionalProperties":false})"), false},
+             [this](const core::Json& a) {
+                 const std::string id = a.value("clip", std::string());
+                 bool found = id.empty();
+                 for (const auto& t : project_.tracks)
+                     for (const auto& c : t.clips) found = found || c.id == id;
+                 if (!found) throw std::runtime_error("no clip " + id);
+                 emit selectRequested(QString::fromStdString(id));
+                 return core::CommandResult{};
+             });
     bus_.add({"media.probe", "Read a media file's duration and streams",
               schema(R"({"type":"object","properties":{"path":{"type":"string","minLength":1}},"required":["path"],"additionalProperties":false})"),
               false},

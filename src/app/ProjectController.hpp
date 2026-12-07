@@ -180,6 +180,8 @@ signals:
     void waveformsChanged();
     void transcribeChanged();
     void speechChanged();
+    // editor.select: the editor should select this clip ("" clears the selection).
+    void selectRequested(const QString& clip);
 
 private:
     // marker.add for each marker of the recording at `path` that falls within its `seconds`, shifted to `start`.
