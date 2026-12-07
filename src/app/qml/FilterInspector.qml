@@ -151,6 +151,7 @@ ColumnLayout {
                     selectByMouse: true
                     tabStopDistance: 28
                     onTextChanged: checkTimer.restart()
+                    ShaderHighlighter { document: codeArea.textDocument }
                 }
             }
             Label {
