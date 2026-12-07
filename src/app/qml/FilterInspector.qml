@@ -542,7 +542,8 @@ ColumnLayout {
                             FileDialog {
                                 id: imageDialog
                                 title: param.label
-                                nameFilters: [qsTr("Pictures (*.png *.jpg *.jpeg *.bmp *.webp *.gif)")]
+                                nameFilters: [qsTr("Pictures and videos (*.png *.jpg *.jpeg *.bmp *.webp *.gif *.mp4 *.mov *.mkv *.webm *.avi *.m4v)"),
+                                              qsTr("Pictures (*.png *.jpg *.jpeg *.bmp *.webp *.gif)")]
                                 onAccepted: inspector.commit(inspector.withValue(param.modelData.name, decodeURIComponent(selectedFile.toString().replace(/^file:\/{2,3}/, ""))))
                             }
                         }
