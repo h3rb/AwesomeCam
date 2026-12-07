@@ -468,6 +468,19 @@ ColumnLayout {
             ToolTip.visible: hovered
             ToolTip.text: qsTr("Guesses how far away everything is in the picture at the playhead, and uses it as this filter's depth image.")
         }
+        Button {
+            objectName: "makeDepthVideoButton"
+            visible: settings.type !== null && settings.type.type === "depthblur" && inspector.project.depthModelInstalled
+            enabled: !inspector.project.depthBusy
+            text: inspector.project.depthBusy && inspector.project.depthProgress > 0 ? qsTr("Making depth video… %1%").arg(inspector.project.depthProgress)
+                                                                                    : qsTr("Make depth video for this clip")
+            onClicked: {
+                inspector.wantDepth = true
+                inspector.project.run("depth.make", { at: inspector.clip.start, to: inspector.clip.start + inspector.clip.duration, fps: 10 })
+            }
+            ToolTip.visible: hovered
+            ToolTip.text: qsTr("For a moving shot: a depth map ten times a second over this filter clip, played along with it. It takes a while.")
+        }
         Label {
             visible: settings.type !== null && settings.type.type === "depthblur" && inspector.project.depthMessage !== "" && !inspector.project.depthBusy
             text: inspector.project.depthMessage

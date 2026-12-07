@@ -32,6 +32,7 @@ struct FilterPass {
     bool lastOfFilter = false;  // the filter's mix applies here
     std::string code;           // a user shader's GLSL (kind kUserShaderKind)
     std::string image;          // the picture its iChannel1 reads, or empty
+    double imageSeconds = 0;    // where an animated picture (GIF) is: seconds into the filter's clip
 };
 
 // The kind of a pass that runs a user shader (core::kDefaultUserShader shows the form).

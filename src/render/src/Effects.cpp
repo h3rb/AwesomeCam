@@ -8,6 +8,7 @@
 #include <QFile>
 #include <QHash>
 #include <QImage>
+#include <QImageReader>
 #include <QRegularExpression>
 #include <rhi/qrhi.h>
 #include <rhi/qshaderbaker.h>
@@ -334,6 +335,7 @@ std::vector<FilterPass> filterPasses(const core::Json& filter, double seconds, d
         }
     }
     if (!out.empty()) out.back().lastOfFilter = true;
+    for (auto& p : out) p.imageSeconds = seconds;
     return out;
 }
 
@@ -436,8 +438,18 @@ struct Effects::Resources {
         return userShaders.emplace(code, bakeUserShader(code, targets, nullptr)).first->second;
     }
 
-    // The texture for `path`, uploaded through `b` the first time; the grey one when there is none.
-    QRhiTexture* image(const std::string& path, QRhiResourceUpdateBatch* b)
+    // An animated picture: its frames, decoded once, with when each starts. The texture holds `shown`.
+    struct Animation {
+        std::vector<QImage> frames;
+        std::vector<double> starts; // seconds
+        double length = 0;
+        int shown = -1;
+    };
+    std::map<std::string, Animation> animations;
+
+    // The texture for `path` at `seconds` (an animated GIF plays once and holds its last frame, as a depth
+    // video made for the clip does), uploaded through `b` when it changes; the grey one when there is none.
+    QRhiTexture* image(const std::string& path, QRhiResourceUpdateBatch* b, double seconds = 0)
     {
         if (!greyUploaded) {
             QImage g(1, 1, QImage::Format_RGBA8888);
@@ -449,7 +461,28 @@ struct Effects::Resources {
         auto it = images.find(path);
         if (it == images.end()) {
             std::unique_ptr<QRhiTexture> t;
-            QImage img(QString::fromStdString(path));
+            QImageReader reader(QString::fromStdString(path));
+            QImage img;
+            if (reader.supportsAnimation() && reader.imageCount() != 1) {
+                Animation a;
+                double at = 0;
+                for (int i = 0; i < 1200; ++i) {
+                    QImage f = reader.read();
+                    if (f.isNull()) break;
+                    if (f.width() > 1920 || f.height() > 1920) f = f.scaled(1920, 1920, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                    a.frames.push_back(f.convertToFormat(QImage::Format_RGBA8888_Premultiplied));
+                    a.starts.push_back(at);
+                    at += std::max(10, reader.nextImageDelay() > 0 ? reader.nextImageDelay() : 100) / 1000.0;
+                }
+                a.length = at;
+                if (!a.frames.empty()) {
+                    img = a.frames.front();
+                    a.shown = 0;
+                    animations[path] = std::move(a);
+                }
+            } else {
+                img = reader.read();
+            }
             if (!img.isNull()) {
                 if (img.width() > 4096 || img.height() > 4096) img = img.scaled(4096, 4096, Qt::KeepAspectRatio, Qt::SmoothTransformation);
                 img = img.convertToFormat(QImage::Format_RGBA8888_Premultiplied);
@@ -457,10 +490,20 @@ struct Effects::Resources {
                 if (t->create()) b->uploadTexture(t.get(), img);
                 else t.reset();
             }
-            if (images.size() > 16) images.clear(), userSrbs.clear();
+            if (images.size() > 16) images.clear(), userSrbs.clear(), animations.clear();
             it = images.emplace(path, std::move(t)).first;
         }
-        return it->second ? it->second.get() : grey.get();
+        if (!it->second) return grey.get();
+        if (auto a = animations.find(path); a != animations.end()) {
+            auto& an = a->second;
+            const auto next = std::upper_bound(an.starts.begin(), an.starts.end(), std::max(0.0, seconds));
+            const int want = static_cast<int>(std::max<std::ptrdiff_t>(0, next - an.starts.begin() - 1));
+            if (want != an.shown && an.frames[static_cast<std::size_t>(want)].size() == it->second->pixelSize()) {
+                b->uploadTexture(it->second.get(), an.frames[static_cast<std::size_t>(want)]);
+                an.shown = want;
+            }
+        }
+        return it->second.get();
     }
 
     QRhiShaderResourceBindings* userSrbFor(QRhiBuffer* ub, QRhiTexture* src, QRhiTexture* aux, QRhiTexture* img)
@@ -697,7 +740,7 @@ void Effects::render(QRhiCommandBuffer* cb, QRhiResourceUpdateBatch* updates, co
         if (fp.kind == kUserShaderKind) {
             user = r.userPipeline(target, fp.code);
             if (user != nullptr) {
-                img = r.image(fp.image, b);
+                img = r.image(fp.image, b, fp.imageSeconds);
                 std::memcpy(u.p + 8, parts.faces.data(), sizeof(float) * 16);
             }
             else u.info[0] = COPY; // code that does not compile leaves the picture as it was
