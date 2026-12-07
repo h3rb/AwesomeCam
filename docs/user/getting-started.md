@@ -99,6 +99,7 @@ Press **Export…** and choose:
 - **Motion blur**: blur what moves, as a camera would. Slower to export.
 - **Captions**: in the picture, as a separate `.srt` file, both, or neither.
 - **Every shape**: to post one edit everywhere. After the shape you picked, CamAwesome saves the other two beside it, named with (16x9), (9x16) or (1x1). Cancel stops the rest.
+- **Chapters** (when the timeline has markers): one file per part between markers, named after your file, a number and the marker, such as `Lesson - 02 Setting up.mp4`. The part before the first marker is the intro. With **Every shape** too, each chapter comes in every shape.
 
 Then pick a file name. The export runs on the graphics card and the sound is mixed in.
 
