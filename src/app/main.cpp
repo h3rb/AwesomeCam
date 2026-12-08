@@ -11,6 +11,7 @@
 #include "PreviewItem.hpp"
 #include "RecordTray.hpp"
 #include "RecorderController.hpp"
+#include "SidebarTest.hpp"
 #include "StripTest.hpp"
 #include "WindowPlacement.hpp"
 #include "awesomecam/core/BuildInfo.hpp"
@@ -134,6 +135,11 @@ int main(int argc, char* argv[])
                                                             "move, delete, undo), print each step, save the window to <file> and exit."),
                                              QStringLiteral("file"));
     parser.addOption(stripTestOption);
+    const QCommandLineOption sidebarTestOption(QStringLiteral("sidebar-test"),
+                                               QStringLiteral("Smoke test: drag media and modifiers from the sidebar to the timeline and "
+                                                              "the picture, print each step, save pictures of the window in <folder> and exit."),
+                                               QStringLiteral("folder"));
+    parser.addOption(sidebarTestOption);
     const QCommandLineOption journalCrashOption(QStringLiteral("journal-crash"),
                                                 QStringLiteral("Smoke test: split and move clips, write the project to <file>, then "
                                                                "exit at once as a crash would (no clean-up). Run --journal-recover next."),
@@ -315,6 +321,11 @@ int main(int argc, char* argv[])
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
         if (window == nullptr) return 1;
         awesomecam::app::startStripTest(window, parser.value(stripTestOption));
+    }
+    if (parser.isSet(sidebarTestOption) && !engine.rootObjects().isEmpty()) {
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        if (window == nullptr) return 1;
+        awesomecam::app::startSidebarTest(window, parser.value(sidebarTestOption));
     }
     if (parser.isSet(editTestOption) && !engine.rootObjects().isEmpty()) {
         auto* project = engine.rootObjects().constFirst()->findChild<awesomecam::app::ProjectController*>(QStringLiteral("project"));

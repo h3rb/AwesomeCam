@@ -8,6 +8,7 @@
 
 #include "awesomecam/core/TransitionCatalog.hpp"
 #include "awesomecam/core/Transitions.hpp"
+#include "awesomecam/render/Layout.hpp"
 
 #include <QDir>
 #include <QFile>
@@ -132,7 +133,12 @@ core::Json userTransitions()
 
 } // namespace
 
-QString ProjectController::userTransitionsFolder() const { return userTransitionsDir(); }
+QString ProjectController::userTransitionsFolder() const
+{
+    const QString dir = userTransitionsDir();
+    QDir().mkpath(dir);
+    return dir;
+}
 
 QVariantList ProjectController::transitionCatalog() const
 {
@@ -189,7 +195,9 @@ bool ProjectController::applyTransition(const QString& clipId, const QString& at
 namespace {
 
 // Fits the clips of each slot's track (those under the template clip) into the slot: crop to the slot's shape,
-// then size and place. Assumes the pictures are 16:9, as recordings fill the canvas.
+// then size and place. Assumes the pictures are 16:9, as recordings fill the canvas. Motion moves and sizes
+// a picture from where its track puts it (render::placeTrack: the first track fills the frame, the others
+// start as tiles), so the keyframe is worked out from that place.
 void fitTemplate(core::CommandBus& bus, const core::Project& p, const core::Clip& tmpl)
 {
     const core::Json places = tmpl.params.value("slots", core::Json::array());
@@ -200,22 +208,27 @@ void fitTemplate(core::CommandBus& bus, const core::Project& p, const core::Clip
         if (track.empty()) continue;
         const double sx = s.value("x", 0.0), sy = s.value("y", 0.0), sw = std::max(16.0, s.value("w", kW)), sh = std::max(16.0, s.value("h", kH));
         const double aspect = sw / sh, full = kW / kH;
-        double scale = 1, cropX = 0, cropY = 0;
+        // The whole picture's width once fitted (before the crop takes its sides or top and bottom).
+        double width = kW, cropX = 0, cropY = 0;
         if (aspect < full) {
-            scale = sh / kH;
+            width = sh * full;
             cropX = std::clamp((1 - aspect / full) / 2, 0.0, 0.45);
         } else {
-            scale = sw / kW;
+            width = sw;
             cropY = std::clamp((1 - full / aspect) / 2, 0.0, 0.45);
         }
         const std::string shape = s.value("shape", std::string("rect"));
-        for (const auto& t : p.tracks) {
+        for (std::size_t index = 0; index < p.tracks.size(); ++index) {
+            const auto& t = p.tracks[index];
             if (t.id != track || t.kind != "video") continue;
+            const QRectF base = render::placeTrack(index, QSizeF(kW, kH)).rect;
+            const double scale = width / base.width();
             for (const auto& c : t.clips) {
                 if (!c.plugin.empty() || c.end() <= tmpl.start || c.start >= tmpl.end()) continue;
                 bus.execute("clip.set-crop", {{"clip", c.id}, {"left", cropX}, {"right", cropX}, {"top", cropY}, {"bottom", cropY}});
                 bus.execute("clip.set-keyframe", {{"clip", c.id}, {"at", static_cast<double>(c.start) / 1e6}, {"mode", "clip"},
-                                                  {"x", sx + sw / 2 - kW / 2}, {"y", sy + sh / 2 - kH / 2}, {"scale", std::clamp(scale, 0.05, 10.0)}});
+                                                  {"x", sx + sw / 2 - base.center().x()}, {"y", sy + sh / 2 - base.center().y()},
+                                                  {"scale", std::clamp(scale, 0.05, 10.0)}});
                 bus.execute("clip.set-shape", {{"clip", c.id}, {"shape", shape == "circle" || shape == "rounded" ? shape : "rect"}});
                 const bool ring = shape != "rect" && style == "plain";
                 bus.execute("clip.set-border", {{"clip", c.id}, {"width", ring ? 0.012 : 0.0}, {"color", "#ffffff"}});

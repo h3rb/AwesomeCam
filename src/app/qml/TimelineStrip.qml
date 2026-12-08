@@ -35,7 +35,8 @@ Rectangle {
     readonly property real snapPx: snapping ? 8 : 0
 
     color: "#151517"
-    implicitHeight: rowsTop + Math.max(1, project.tracks.length) * rowHeight + 4
+    // Half a row under the last track: room to drop something from the sidebar on a new track there.
+    implicitHeight: rowsTop + Math.max(1, project.tracks.length) * rowHeight + rowHeight / 2
     clip: true
 
     function toSeconds(x) { return Math.max(0, scrollSeconds + (x - header) / pxPerSecond) }
@@ -107,6 +108,72 @@ Rectangle {
     // Commands run after the gesture's handler returns: the change rebuilds these delegates.
     function runLater(name, params) {
         Qt.callLater(() => project.run(name, params))
+    }
+
+    // A drag from the sidebar: where it would land (from dropTargetAt), drawn while the button is held.
+    property var dropHint: null
+    // The composite divider's index, or the track count when there is none.
+    function compositeAt() {
+        const i = project.tracks.findIndex(t => t.kind === "composite")
+        return i < 0 ? project.tracks.length : i
+    }
+    // Where something dragged to (x, y) would land. `need` is the track kind it goes on (video, audio, overlay,
+    // filter), "zoom" or "caption" (their one track, made when needed), "template" (a track of its own at the
+    // back), "composite" (the divider) or a clip: "clip:video" (transitions, motion) or "clip:text" (fonts).
+    // Returns {ok, at (seconds), track (an existing track's index, or -1), newTrackAt (where a new track goes
+    // in, or -1), clip, edge ("start" or "end": the clip's nearer half), clipStart, clipDuration}.
+    function dropTargetAt(x, y, need) {
+        const n = project.tracks.length
+        const rel = y - rowsTop
+        const r = Math.floor(rel / rowHeight)
+        const fy = rel - r * rowHeight
+        const at = snap(toSeconds(Math.max(header, x)), "")
+        const out = { ok: true, at: at, track: -1, newTrackAt: -1, clip: "", edge: "start", clipStart: 0, clipDuration: 0 }
+        const row = r >= 0 && r < n ? project.tracks[r] : null
+        const divider = compositeAt()
+        if (need === "clip:video" || need === "clip:text") {
+            const texts = ["title", "lower-third", "callout", "step"]
+            const fits = c => need === "clip:video" ? !c.plugin && row.kind === "video" : texts.indexOf(c.plugin) >= 0
+            const c = row === null ? undefined : row.clips.find(c => c.start <= at && at < c.start + c.duration && fits(c))
+            if (c === undefined) {
+                out.ok = false
+                return out
+            }
+            out.track = r
+            out.clip = c.id
+            out.edge = at < c.start + c.duration / 2 ? "start" : "end"
+            out.clipStart = c.start
+            out.clipDuration = c.duration
+            return out
+        }
+        if (need === "template") {
+            out.newTrackAt = 0
+            return out
+        }
+        if (need === "zoom" || need === "caption") {
+            const i = project.tracks.findIndex(t => t.kind === need)
+            if (i >= 0) out.track = i
+            else out.newTrackAt = divider
+            return out
+        }
+        const boundary = Math.max(0, Math.min(n, Math.round(rel / rowHeight)))
+        if (need === "composite") {
+            if (divider < n) {
+                out.ok = false
+                return out
+            }
+            // Only filter tracks may follow it.
+            let last = 0
+            for (let i = 0; i < n; ++i) if (project.tracks[i].kind !== "filter") last = i + 1
+            out.newTrackAt = Math.max(boundary, last)
+            return out
+        }
+        if (row !== null && row.kind === need && fy > 7 && fy < rowHeight - 7) {
+            out.track = r
+            return out
+        }
+        out.newTrackAt = need === "filter" ? boundary : Math.min(boundary, divider)
+        return out
     }
 
     MouseArea {
@@ -259,7 +326,7 @@ Rectangle {
                     x: strip.header - width - 4
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 2
-                    readonly property bool canHide: row.modelData.kind !== "audio"
+                    readonly property bool canHide: row.modelData.kind !== "audio" && row.modelData.kind !== "composite"
                     readonly property bool canMute: row.modelData.kind === "video" || row.modelData.kind === "audio"
                     Repeater {
                         model: [
@@ -306,6 +373,33 @@ Rectangle {
                                 ToolTip.text: toggle.off ? toggle.modelData.tipOff : toggle.modelData.tipOn
                             }
                         }
+                    }
+                }
+
+                // The composite divider: what is above it makes the picture; filter tracks under it change the
+                // finished frame (whole-screen fades and looks).
+                Rectangle {
+                    objectName: "compositeDivider"
+                    visible: row.modelData.kind === "composite"
+                    x: strip.header
+                    width: strip.width - strip.header
+                    height: parent.height
+                    color: "#22f59e0b"
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width
+                        height: 2
+                        color: "#f59e0b"
+                    }
+                    Label {
+                        x: 12
+                        anchors.verticalCenter: parent.verticalCenter
+                        leftPadding: 6
+                        rightPadding: 6
+                        font.pixelSize: 10
+                        color: "#fbbf24"
+                        text: qsTr("Composite: filter tracks below this line change the finished picture")
+                        background: Rectangle { color: strip.color; radius: 3 }
                     }
                 }
 
@@ -719,6 +813,64 @@ Rectangle {
                 markerEditor.close()
             }
             Keys.onEscapePressed: markerEditor.close()
+        }
+    }
+
+    // Where a drag from the sidebar would land: the track it goes on, or a line where a new one goes in;
+    // the time; and for a transition, the clip's end it goes on.
+    Item {
+        objectName: "dropHint"
+        anchors.fill: parent
+        z: 5
+        visible: strip.dropHint !== null
+        readonly property var h: strip.dropHint || ({ ok: false, track: -1, newTrackAt: -1, at: 0, clip: "" })
+        Rectangle {
+            visible: parent.h.ok && parent.h.track >= 0 && parent.h.clip === ""
+            x: strip.header
+            y: strip.rowsTop + parent.h.track * strip.rowHeight
+            width: strip.width - strip.header
+            height: strip.rowHeight
+            color: "#2238bdf8"
+            border.color: "#38bdf8"
+        }
+        Rectangle {
+            objectName: "newTrackLine"
+            visible: parent.h.ok && parent.h.newTrackAt >= 0
+            width: strip.width
+            y: strip.rowsTop + parent.h.newTrackAt * strip.rowHeight - 2
+            height: 4
+            radius: 2
+            color: "#38bdf8"
+            Label {
+                x: strip.header + 6
+                y: parent.y < 16 ? 4 : -height
+                text: qsTr("New track here")
+                font.pixelSize: 10
+                color: "#0b0b0d"
+                leftPadding: 4
+                rightPadding: 4
+                background: Rectangle { color: "#38bdf8"; radius: 2 }
+            }
+        }
+        Rectangle {
+            visible: parent.h.ok && parent.h.clip === ""
+            x: strip.timeX(parent.h.at) - 1
+            width: 2
+            height: parent.height
+            color: "#38bdf8"
+        }
+        // The end of the clip a transition or motion goes on.
+        Rectangle {
+            visible: parent.h.ok && parent.h.clip !== ""
+            readonly property real len: Math.min(parent.h.clipDuration / 2, 1)
+            x: strip.timeX(parent.h.edge === "start" ? parent.h.clipStart : parent.h.clipStart + parent.h.clipDuration - len)
+            y: strip.rowsTop + parent.h.track * strip.rowHeight + 2
+            width: Math.max(6, len * strip.pxPerSecond)
+            height: strip.rowHeight - 4
+            radius: 4
+            color: "#5538bdf8"
+            border.color: "#38bdf8"
+            border.width: 2
         }
     }
 

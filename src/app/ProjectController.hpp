@@ -184,6 +184,11 @@ public:
 
     // Runs a command by name; returns its result, or an invalid QVariant (and sets error) when refused.
     Q_INVOKABLE QVariant run(const QString& name, const QVariantMap& params = {});
+    // Several run()s as one undo step (a drop from the sidebar). undoCount says whether one was recorded,
+    // so a trial drop (the live preview while dragging over the picture) can be taken back exactly.
+    Q_INVOKABLE void beginUndoGroup(const QString& label) { bus_.beginGroup(label.toStdString()); }
+    Q_INVOKABLE void endUndoGroup() { bus_.endGroup(); }
+    Q_INVOKABLE int undoCount() const { return static_cast<int>(bus_.undoCount()); }
     Q_INVOKABLE void undo();
     // User shaders (the "shader" filter): "" when `code` compiles, else the compiler's messages.
     Q_INVOKABLE QString checkShader(const QString& code) const;

@@ -1487,6 +1487,8 @@ QVariantList ProjectController::tracksNow() const
                                                                   : c.plugin == "blur" ? tr("Blur")
                                                                   : c.plugin == "filter" ? QString::fromStdString(core::filterClipName(c.params))
                                                                   : c.plugin == "keys" ? QString::fromStdString(c.params.value("keys", std::string()))
+                                                                  : c.plugin == "model" ? tr("3D model: %1").arg(QFileInfo(QString::fromStdString(c.params.value("model", std::string()))).fileName())
+                                                                  : c.plugin == "template" ? tr("Template: %1").arg(QString::fromStdString(c.params.value("layout", std::string())))
                                                                   : !c.plugin.empty()
                                                                   ? QStringLiteral("\u201c%1\u201d").arg(QString::fromStdString(c.params.value("text", std::string())))
                                                                   : m != nullptr ? QFileInfo(QString::fromStdString(m->path)).fileName() : QString()},
@@ -1785,12 +1787,19 @@ QString ProjectController::dropMedia(const QString& mediaId, const QVariantMap& 
                       .value(QStringLiteral("id"))
                       .toString();
             if (!out.isEmpty() && placed && m->video) {
+                // `where` is in canvas pixels and its scale a share of the frame's width; motion moves and sizes
+                // the picture from where its track puts it (the first track fills the frame, others are tiles).
+                std::size_t index = 0;
+                for (std::size_t i = 0; i < project_.tracks.size(); ++i)
+                    if (QString::fromStdString(project_.tracks[i].id) == track) index = i;
+                const QRectF base = render::placeTrack(index, QSizeF(core::kCanvasWidth, core::kCanvasHeight)).rect;
+                const double share = where.value(QStringLiteral("scale"), 1.0).toDouble();
                 run(QStringLiteral("clip.set-keyframe"), {{QStringLiteral("clip"), out},
                                                           {QStringLiteral("at"), at},
                                                           {QStringLiteral("mode"), QStringLiteral("clip")},
-                                                          {QStringLiteral("x"), where.value(QStringLiteral("x"))},
-                                                          {QStringLiteral("y"), where.value(QStringLiteral("y"))},
-                                                          {QStringLiteral("scale"), where.value(QStringLiteral("scale"), 1.0)}});
+                                                          {QStringLiteral("x"), where.value(QStringLiteral("x")).toDouble() - base.center().x()},
+                                                          {QStringLiteral("y"), where.value(QStringLiteral("y")).toDouble() - base.center().y()},
+                                                          {QStringLiteral("scale"), std::clamp(share * core::kCanvasWidth / base.width(), 0.05, 10.0)}});
             }
         }
     }

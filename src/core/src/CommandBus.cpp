@@ -253,6 +253,11 @@ bool CommandBus::canRedo() const
     return !d_->redo.empty();
 }
 
+std::size_t CommandBus::undoCount() const
+{
+    return d_->undo.size();
+}
+
 std::string CommandBus::undoLabel() const
 {
     return d_->undo.empty() ? std::string() : d_->undo.back().label;

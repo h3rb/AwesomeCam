@@ -1071,7 +1071,12 @@ ApplicationWindow {
             }
         }
 
+        // The editor, with the sidebar (Media and Modifiers) on its right.
+        RowLayout {
+            spacing: 0
         ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
             spacing: 0
 
             // Project and edit actions.
@@ -1428,7 +1433,7 @@ ApplicationWindow {
                             Instantiator {
                                 model: {
                                     const out = []
-                                    for (const t of project.filterTypes) if (out.indexOf(t.group) < 0 && t.group !== "Particles") out.push(t.group)
+                                    for (const t of project.filterTypes) if (out.indexOf(t.group) < 0 && t.group !== "Particles" && t.group !== "Transition") out.push(t.group)
                                     return out
                                 }
                                 delegate: Menu {
@@ -2346,11 +2351,13 @@ ApplicationWindow {
                         arrow: { x: 700, y: 300, targetX: 960, targetY: 540 },
                         blur: { x: 760, y: 390, w: 400, h: 300 },
                         title: { x: 960, y: 540 },
-                        "lower-third": { x: 96, y: 820 }
+                        "lower-third": { x: 96, y: 820 },
+                        model: { x: 960, y: 540, endX: -1, endY: -1 }
                     })
                     readonly property real canvasWidth: preview.canvasRect.width
                     readonly property real k: canvasWidth / 1920
-                    visible: callout !== null
+                    // A template's places have their own editor (templateEditor).
+                    visible: callout !== null && kind !== "template"
                     x: preview.canvasRect.x
                     y: preview.canvasRect.y
                     width: canvasWidth
@@ -2468,6 +2475,27 @@ ApplicationWindow {
                         canvasY: calloutEditor.param("y") + calloutEditor.param("h")
                         onDropped: calloutEditor.resize(cornerHandle)
                     }
+                    // A 3D model's end point: where it travels to over the clip.
+                    Handle {
+                        id: endHandle
+                        objectName: "modelEndHandle"
+                        width: 14
+                        height: 14
+                        radius: 7
+                        visible: calloutEditor.kind === "model" && calloutEditor.param("endX") >= 0
+                        canvasX: calloutEditor.param("endX")
+                        canvasY: calloutEditor.param("endY") < 0 ? calloutEditor.param("y") : calloutEditor.param("endY")
+                        onDropped: calloutEditor.place("endX", "endY", endHandle)
+                    }
+                }
+
+                // The selected template's places: drag them, their corners and the edges they share.
+                TemplateEditor {
+                    id: templateEditor
+                    objectName: "templateEditor"
+                    project: project
+                    canvas: preview.canvasRect
+                    clip: window.selectedAnnotation !== null && window.selectedAnnotation.plugin === "template" ? window.selectedAnnotation : null
                 }
 
                 // The selected zoom's frame: what will fill the picture when it is zoomed in. Drag to aim it.
@@ -2970,6 +2998,11 @@ ApplicationWindow {
                         Keys.onShortcutOverride: event => event.accepted = event.text !== ""
                         onEditingFinished: if (title !== null && text !== (title.params.text || ""))
                                                project.run("annotation.set", { clip: title.id, params: { text: text } })
+                    }
+                    ModifierInspector {
+                        objectName: "modifierInspector"
+                        project: project
+                        clip: window.selectedAnnotation
                     }
                     TextField {
                         ToolTip.visible: hovered
@@ -3778,6 +3811,15 @@ ApplicationWindow {
                 }
             }
         }
+            Sidebar {
+                id: sidebar
+                objectName: "sidebar"
+                Layout.fillHeight: true
+                Layout.preferredWidth: implicitWidth
+                project: project
+                dragger: paletteDrag
+            }
+        }
     }
 
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Space"; onActivated: preview.playing ? preview.pause() : preview.play() }
@@ -3810,7 +3852,7 @@ ApplicationWindow {
     Shortcut { enabled: tabs.currentIndex === 1 && !calloutText.activeFocus && !captionText.activeFocus && !stepText.activeFocus; sequence: "T"; onActivated: window.addCaption() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: [StandardKey.Delete, "Backspace"]; onActivated: window.deleteSelected() }
     Shortcut { enabled: tabs.currentIndex === 1; sequences: ["Shift+Delete", "Ctrl+Delete"]; onActivated: window.rippleDeleteSelected() }
-    Shortcut { enabled: tabs.currentIndex === 1; sequence: "Escape"; onActivated: timeline.selectedClip = "" }
+    Shortcut { enabled: tabs.currentIndex === 1 && !paletteDrag.active; sequence: "Escape"; onActivated: timeline.selectedClip = "" }
     Shortcut { enabled: tabs.currentIndex === 1; sequence: "Ctrl+H"; onActivated: historyDialog.open() }
 
     // The project's history log (ProjectController.history), newest first, with Undo and Redo at hand.
@@ -3882,6 +3924,21 @@ ApplicationWindow {
             }
         }
     }
+    // A drag from the sidebar, drawn over everything.
+    PaletteDrag {
+        id: paletteDrag
+        objectName: "paletteDrag"
+        anchors.fill: parent
+        z: 1000
+        project: project
+        timeline: timeline
+        preview: preview
+        sidebar: sidebar
+        textClip: window.selectedAnnotation !== null && ["title", "lower-third", "callout", "step"].indexOf(window.selectedAnnotation.plugin) >= 0
+                  ? window.selectedAnnotation.id : ""
+        onPlaced: clipId => timeline.selectedClip = clipId
+    }
+    Shortcut { enabled: paletteDrag.active; sequence: "Escape"; onActivated: paletteDrag.cancel() }
     Shortcut { enabled: tabs.currentIndex === 1 && !window.typing(); sequences: [StandardKey.Copy]; onActivated: window.copyClip() }
     Shortcut { enabled: tabs.currentIndex === 1 && !window.typing(); sequences: [StandardKey.Paste]; onActivated: window.pasteClip() }
     Shortcut { enabled: tabs.currentIndex === 1 && !window.typing(); sequence: "Ctrl+D"; onActivated: window.duplicateClip() }
