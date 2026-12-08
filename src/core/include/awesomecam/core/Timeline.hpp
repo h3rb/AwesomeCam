@@ -23,7 +23,14 @@ struct Media {
     Micros duration = 0;
     bool video = true;
     bool audio = false;
+    // Empty for a file with pictures or sound, which clips play. Otherwise a file kept in the project's media
+    // to use another way: "captions" (SubRip text), "font" (a font file for text) or "model" (a 3D model,
+    // drawn by a model clip on an overlay track). No clip plays these.
+    std::string kind;
 };
+
+// The kind a file is kept as, by its name: "captions", "font", "model", or "" (pictures and sound).
+std::string mediaKindForPath(const std::string& path);
 
 // A stretch of one media file placed on a track: [start, start + duration) on the timeline shows
 // [in, in + duration × speed) of the media.
@@ -68,7 +75,9 @@ struct Clip {
 struct Track {
     std::string id;
     // video, audio, overlay (plugin clips such as callouts, drawn above video) or zoom (zoom clips: the
-    // part of the canvas shown, for the whole picture)
+    // part of the canvas shown, for the whole picture), caption, filter, or composite: the divider with no
+    // clips. Tracks before the divider make the picture; filter tracks after it change the finished frame
+    // (whole-screen fades and looks), and only filter tracks go there.
     std::string kind = "video";
     std::string name;
     bool hidden = false; // its pictures, callouts, captions or zooms are left out of the preview and the export
@@ -127,6 +136,8 @@ struct Project {
 
     [[nodiscard]] Micros duration() const; // end of the last clip
     [[nodiscard]] const Media* findMedia(const std::string& id) const;
+    // The index of the composite divider, or the number of tracks when there is none.
+    [[nodiscard]] std::size_t compositeIndex() const;
     [[nodiscard]] Json toJson() const;
     // Throws std::invalid_argument on a malformed or inconsistent project (overlaps, unknown media).
     static Project fromJson(const Json& j);

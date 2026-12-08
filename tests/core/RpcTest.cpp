@@ -64,9 +64,9 @@ TEST_CASE("bad requests get JSON-RPC errors with the bus's reason", "[core][rpc]
     CHECK(call(bus, R"({"id":1,"method":"undo"})")["error"]["code"] == rpc::kInvalidRequest);
     CHECK(call(bus, R"({"jsonrpc":"2.0","id":1,"method":"clip.fly"})")["error"] ==
           Json{{"code", rpc::kMethodNotFound}, {"message", "no command clip.fly"}, {"data", {{"code", "unknown_command"}}}});
-    const Json bad = call(bus, R"({"jsonrpc":"2.0","id":2,"method":"media.add","params":{"path":"a.mkv"}})");
+    const Json bad = call(bus, R"({"jsonrpc":"2.0","id":2,"method":"media.add","params":{"duration":1}})");
     CHECK(bad["error"]["code"] == rpc::kInvalidParams);
-    CHECK(bad["error"]["message"] == "params.duration: required");
+    CHECK(bad["error"]["message"] == "params.path: required");
     CHECK(call(bus, R"({"jsonrpc":"2.0","id":3,"method":"undo"})")["error"]["code"] == rpc::kNothingToUndo);
     CHECK(call(bus, R"({"jsonrpc":"2.0","id":4,"method":"media.add","params":[1]})")["error"]["code"] == rpc::kInvalidParams);
     CHECK(call(bus, "[]")["error"]["code"] == rpc::kInvalidRequest);

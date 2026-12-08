@@ -28,8 +28,8 @@ function render(time, p) {
     const tx = bx + pad - (1 - barIn) * w * 0.4;
     const opacity = Math.max(0, (barIn - 0.4) / 0.6);
     if (opacity > 0) {
-        out.push({ type: "text", x: tx, y: p.y + p.size * 1.05, text, size: p.size, fill: p.textColor, bold: true, align: "left", opacity });
-        if (sub) out.push({ type: "text", x: tx, y: p.y + p.size * 1.25 + subSize * 1.0, text: sub, size: subSize, fill: p.textColor, align: "left", opacity: opacity * 0.85 });
+        out.push({ type: "text", font: p.font, x: tx, y: p.y + p.size * 1.05, text, size: p.size, fill: p.textColor, bold: true, align: "left", opacity });
+        if (sub) out.push({ type: "text", font: p.font, x: tx, y: p.y + p.size * 1.25 + subSize * 1.0, text: sub, size: subSize, fill: p.textColor, align: "left", opacity: opacity * 0.85 });
     }
     return out;
 }

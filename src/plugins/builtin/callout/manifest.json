@@ -5,6 +5,7 @@
   "description": "A speech-bubble callout with a pointer arrow. Pops in, then the arrow bobs towards its target.",
   "permissions": [],
   "params": {
+    "font": { "type": "string", "default": "", "description": "A font family, or a font file from the project's media (empty: the default font)" },
     "text": { "type": "string", "default": "Click here" },
     "x": { "type": "number", "default": 760, "description": "Box centre, canvas pixels" },
     "y": { "type": "number", "default": 300 },

@@ -65,6 +65,53 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord)
 )";
 
 // The "heightmap" filter: a picture read as a relief that bends the picture under it and catches the light.
+// Decolor (iParams: amount, style 0 plain / 1 VHS, bleed, soft; iColor.r: noise).
+inline const char* const kDecolorShader = R"(float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void mainImage(out vec4 fragColor, in vec2 fragCoord)
+{
+    vec2 uv = fragCoord / iResolution.xy;
+    vec2 px = 1.0 / iResolution.xy;
+    vec4 c = texture(iChannel0, uv);
+    float amount = iParams.x;
+    if (iParams.y < 0.5) {
+        float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+        fragColor = vec4(mix(c.rgb, vec3(l), amount), c.a);
+        return;
+    }
+    // VHS: luma a little soft, chroma much softer and smeared to the right, washed out; blacks lifted.
+    float soft = iParams.w * 2.5;
+    vec3 yiq = vec3(0.0);
+    float lw = 0.0;
+    for (int i = -3; i <= 3; ++i) {
+        float w = exp(-float(i * i) / max(soft * soft + 0.01, 0.01));
+        vec3 s = texture(iChannel0, uv + vec2(float(i) * px.x, 0.0)).rgb;
+        yiq.x += dot(s, vec3(0.299, 0.587, 0.114)) * w;
+        lw += w;
+    }
+    yiq.x /= lw;
+    vec2 iq = vec2(0.0);
+    float cw = 0.0;
+    float bleed = 2.0 + iParams.z * 14.0;
+    for (int i = 0; i < 12; ++i) {
+        float t = float(i) / 11.0;
+        float w = 1.0 - t * 0.6;
+        vec3 s = texture(iChannel0, uv - vec2(t * bleed * px.x * 2.0, 0.0)).rgb;
+        iq += vec2(dot(s, vec3(0.596, -0.274, -0.322)), dot(s, vec3(0.211, -0.523, 0.312))) * w;
+        cw += w;
+    }
+    iq /= cw;
+    iq *= 1.0 - amount * 0.85;
+    yiq.x = mix(yiq.x, 0.07 + yiq.x * 0.88, amount);
+    vec3 rgb = vec3(yiq.x + 0.956 * iq.x + 0.621 * iq.y, yiq.x - 0.272 * iq.x - 0.647 * iq.y, yiq.x - 1.106 * iq.x + 1.703 * iq.y);
+    rgb += vec3(0.02, 0.0, 0.03) * amount; // tape's faint magenta-blue cast
+    float noise = iColor.r;
+    float n = h(floor(fragCoord / 2.0) + floor(iTime * 30.0)) - 0.5;
+    float line = step(0.996, h(vec2(floor(uv.y * 240.0), floor(iTime * 12.0))));
+    rgb += n * 0.08 * noise + line * 0.25 * noise;
+    fragColor = vec4(clamp(rgb, 0.0, 1.0), c.a);
+}
+)";
+
 inline const char* const kHeightmapShader = R"(float height(vec2 p) { return dot(texture(iChannel1, p).rgb, vec3(0.299, 0.587, 0.114)); }
 void mainImage(out vec4 fragColor, in vec2 fragCoord)
 {
@@ -435,6 +482,20 @@ inline const std::vector<FilterType>& filterTypes()
           P{"p1", "Setting 1", 0, 1, 0.5, "iParams.x in the shader."}, P{"p2", "Setting 2", 0, 1, 0.5, "iParams.y in the shader."},
           P{"p3", "Setting 3", 0, 1, 0.5, "iParams.z in the shader."}, P{"p4", "Setting 4", 0, 1, 0.5, "iParams.w in the shader."},
           P{"color", "Colour", 0, 0, 0, "iColor in the shader.", nullptr, true, "#ffffff"}}},
+        {"decolor", "Decolor", "Colour", "Takes colour out the way a worn medium does: plainly, or as a VHS tape would, with washed, "
+                                         "bleeding colour, soft detail, lifted blacks and a little noise.",
+         {P{"amount", "Amount", 0, 1, 0.7, "How much colour goes."},
+          P{"style", "Style", 0, 1, 1, "Plain takes the colour out evenly; VHS fades it the way tape does.", "Plain|VHS"},
+          P{"bleed", "Colour bleed", 0, 1, 0.5, "How far colour smears to the right of edges (VHS)."},
+          P{"soft", "Softness", 0, 1, 0.4, "How much fine detail is lost (VHS)."},
+          P{"noise", "Noise", 0, 1, 0.25, "Tape noise and faint lines (VHS)."}}},
+        // Not offered in the filter menus: the effect over a cut that a transition from the Modifiers palette adds.
+        {"transition", "Transition effect", "Transition", "The effect a transition plays over a cut: a shader that builds up to the "
+                                                        "cut and falls away after it.",
+         {P{"code", "Code", 0, 0, 0, "The shader: a mainImage function; iTime is seconds in, iParams.w the length.", nullptr, false, "#ffffff", true, ""},
+          P{"duration", "Length (s)", 0.05, 10, 1, "How long the transition is: the effect peaks halfway."},
+          P{"p1", "Setting 1", 0, 1, 0.5, "iParams.x in the shader."}, P{"p2", "Setting 2", 0, 1, 0.5, "iParams.y in the shader."},
+          P{"p3", "Setting 3", 0, 1, 0.5, "iParams.z in the shader."}}},
         {"heightmap", "Picture heightmap", "Distort", "A picture you choose, read as a relief (light is high, dark is low): it bends the "
                                                       "picture like textured glass and catches a glare.",
          {P{"image", "Height map", 0, 0, 0, "A greyscale picture: light parts stand up, dark parts sink.", nullptr, false, "#ffffff", true, ""},
@@ -655,7 +716,19 @@ inline const Json& filterPresets()
       {"name":"Fireflies at dusk","group":"Particles","tip":"Blinking fireflies on a darkened picture.","scope":"below",
        "filters":[{"type":"adjust","brightness":-0.25,"saturation":-0.2},{"type":"fireflies"}]},
       {"name":"Starry night","group":"Particles","tip":"Twinkling stars over the picture.","scope":"below",
-       "filters":[{"type":"starfield"}]}
+       "filters":[{"type":"starfield"}]},
+      {"name":"Decolor: VHS","tip":"Washed, bleeding tape colour with soft detail and a little noise.","scope":"frame",
+       "filters":[{"type":"decolor","amount":0.7,"style":1,"bleed":0.6,"soft":0.5,"noise":0.3}]},
+      {"name":"Fade in from black","group":"Fades","tip":"The whole picture comes up out of black.","scope":"frame",
+       "duration":1.5,"fadeIn":0,"fadeOut":1.5,"filters":[{"type":"fill","color":"#000000","opacity":1,"blend":0}]},
+      {"name":"Fade out to black","group":"Fades","tip":"The whole picture goes down to black.","scope":"frame",
+       "duration":1.5,"fadeIn":1.5,"fadeOut":0,"filters":[{"type":"fill","color":"#000000","opacity":1,"blend":0}]},
+      {"name":"Dip to black","group":"Fades","tip":"Down to black and back up: a soft cut between two scenes.","scope":"frame",
+       "duration":1,"fade":0.5,"filters":[{"type":"fill","color":"#000000","opacity":1,"blend":0}]},
+      {"name":"Dip to white","group":"Fades","tip":"A flash to white and back, for a jump in time or a reveal.","scope":"frame",
+       "duration":1,"fade":0.5,"filters":[{"type":"fill","color":"#ffffff","opacity":1,"blend":0}]},
+      {"name":"Fade to grey","group":"Fades","tip":"The colour drains out of the whole picture.","scope":"frame",
+       "duration":2,"fadeIn":2,"fadeOut":0,"filters":[{"type":"grayscale","amount":1}]}
     ])");
     return presets;
 }

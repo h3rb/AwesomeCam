@@ -16,7 +16,10 @@ enum class ShapeKind {
     Ellipse,  // x, y, w, h (bounding box), rotation
     Line,     // x, y to x2, y2, strokeWidth thick, round caps, drawn in stroke (or fill) colour
     Triangle, // x, y / x2, y2 / x3, y3
-    Text,     // anchored at x, y (baseline), size, align, drawn in fill colour
+    Text,     // anchored at x, y (baseline), size, align, drawn in fill colour, in `font` if given
+    Model,    // a 3D model file (`model`: .obj or .stl) centred on x, y, `size` canvas pixels across, turned by
+              // rotation (degrees about its upright axis) and tilted by `tilt` (degrees), lit, in fill colour
+    Image,    // a picture file (`model` holds its path: .png, .jpg, .webp ...) filling x, y, w, h (a background)
 };
 
 struct Color {
@@ -37,6 +40,11 @@ struct Shape {
     float size = 32;        // text size in canvas pixels
     int align = 0;          // text: -1 left, 0 centre, 1 right
     bool bold = false;
+    // Text: a font family, or a .ttf or .otf file the host loads. Empty: the default font.
+    std::string font;
+    // Model: the model file; tilt in degrees (toward the viewer).
+    std::string model;
+    float tilt = 0;
 };
 
 // Overlay clips (callouts, annotations, a plugin's clip) fade out over their last kOverlayFadeOutSeconds

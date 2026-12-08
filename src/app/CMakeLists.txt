@@ -17,7 +17,7 @@ qt_add_qml_module(awesomecam
     URI AwesomeCam
     VERSION 1.0
     QML_FILES qml/Main.qml qml/AboutDialog.qml qml/ShortcutsDialog.qml qml/RecorderPage.qml qml/RegionPicker.qml qml/Countdown.qml qml/TimelineStrip.qml qml/Ui.qml qml/FilterInspector.qml qml/FilterSlider.qml
-    SOURCES GlobalShortcut.cpp GlobalShortcut.hpp RecordTray.cpp RecordTray.hpp PreviewItem.cpp PreviewItem.hpp ProjectController.cpp ProjectController.hpp StripTest.cpp StripTest.hpp AgentServer.cpp AgentServer.hpp ExportController.cpp ExportController.hpp TaskbarProgress.cpp TaskbarProgress.hpp RecorderController.cpp RecorderController.hpp Waveforms.cpp Waveforms.hpp Transcription.cpp Transcription.hpp SpeechModels.cpp SpeechModels.hpp UserShaders.cpp UserShaders.hpp ShaderHighlighter.cpp ShaderHighlighter.hpp)
+    SOURCES GlobalShortcut.cpp GlobalShortcut.hpp RecordTray.cpp RecordTray.hpp PreviewItem.cpp PreviewItem.hpp ProjectController.cpp ProjectController.hpp ProjectModifiers.cpp StripTest.cpp StripTest.hpp AgentServer.cpp AgentServer.hpp ExportController.cpp ExportController.hpp TaskbarProgress.cpp TaskbarProgress.hpp RecorderController.cpp RecorderController.hpp Waveforms.cpp Waveforms.hpp Transcription.cpp Transcription.hpp SpeechModels.cpp SpeechModels.hpp UserShaders.cpp UserShaders.hpp ShaderHighlighter.cpp ShaderHighlighter.hpp)
 
 target_link_libraries(awesomecam PRIVATE AwesomeCam::core AwesomeCam::media AwesomeCam::render AwesomeCam::recorder AwesomeCam::transcribe AwesomeCam::vision
     Qt6::Core Qt6::Gui Qt6::Network Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2)
