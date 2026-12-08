@@ -1,6 +1,6 @@
 # AwesomeCam
 
-A better alternative to TechSmith Camtasia: screen recording and video editing.
+Screen recording and video editing.
 
 This folder is a [Macusanite](https://github.com/h3rb/Macusanite) vault ([[decisions/0003 Macusanite vault for project memory|why]]).
 

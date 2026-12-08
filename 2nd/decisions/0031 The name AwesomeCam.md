@@ -16,5 +16,4 @@ The app was called CamAwesome. The owner renamed it AwesomeCam, and the GitHub r
 ## Consequences
 
 - An agent set up with the old `camawesome-cli` path, or the old socket name, needs the new one.
-- The name is clearly apart from Camtasia's: different words, and the product's word order puts "Awesome" first.
 - Local folder names on the development machine (`CanAwesome`) are not part of the product and stay.

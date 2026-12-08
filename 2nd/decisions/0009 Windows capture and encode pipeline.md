@@ -5,7 +5,7 @@
 
 ## Context
 
-Spike 2 of the [dev plan](https://claude.ai/artifact/3Fio2kpAxDZQFUnU7vDbNg) had to prove Windows recording before the stack is locked: up to 120 fps (a release-1 promise; Camtasia stops at 60), low overhead on ordinary laptops, cursor and click data for auto-zoom, multi-monitor, window and region capture, and room for webcam and several microphones on their own tracks. Capture code must sit behind a platform interface in Qt-free code so Linux (portal and PipeWire, spike 3) can slot in.
+Spike 2 of the [dev plan](https://claude.ai/artifact/3Fio2kpAxDZQFUnU7vDbNg) had to prove Windows recording before the stack is locked: up to 120 fps (a release-1 promise; common commercial editors stop at 60), low overhead on ordinary laptops, cursor and click data for auto-zoom, multi-monitor, window and region capture, and room for webcam and several microphones on their own tracks. Capture code must sit behind a platform interface in Qt-free code so Linux (portal and PipeWire, spike 3) can slot in.
 
 ## Decision
 

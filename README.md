@@ -1,6 +1,6 @@
 # AwesomeCam
 
-A stream recording tool that has cool transitions and annotations with an easy to use linear editor. Built to be a better alternative to TechSmith Camtasia.
+A stream recording tool that has cool transitions and annotations with an easy to use linear editor. Built to be a better alternative to commercial screen-recording editors.
 
 Status: working toward Release 1 on Windows (Linux is paused). It records the screen, microphones, computer sound and a webcam at up to 120 fps, and edits on a timeline with callouts, annotations, zooms, captions (with on-device transcription), transitions, keyframes and export to MP4. How to use it: [docs/user/getting-started.md](docs/user/getting-started.md). What changed: [CHANGELOG.md](CHANGELOG.md).
 
