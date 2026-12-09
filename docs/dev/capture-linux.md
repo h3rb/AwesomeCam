@@ -107,7 +107,7 @@ Until 0.2 Linux work is built and tested in WSL2 only. These parts compile and a
 | Screen capture through the portal (`--session portal`) | Headless GNOME through `--session mutter`; the portal path fails on WSL2 (sway's screencopy needs a render node) | A GNOME and a KDE desktop: the picker, restore tokens, window capture |
 | VA-API and DMA-BUF encode | Compiles; WSL2 has no `/dev/dri` | An Intel or AMD GPU: zero-copy path, VPP colour conversion, 4K above 60 fps |
 | 120 fps capture | 89 to 98 fps on a software-rendered headless GNOME | Real hardware (moved to 0.2 with the laptop CPU check) |
-| Webcam (V4L2) | Unit tests for conversion and mode choice. A real UVC camera through usbipd (2026-12-09): 1080p MJPG and 480p YUYV recorded with correct colour, device timestamps and NVENC; about 17 fps, where USB/IP limits the rate | Cameras on bare metal, hot-unplug while recording |
+| Webcam (V4L2) | Unit tests for conversion and mode choice. A real UVC camera through usbipd (2026-12-09): 1080p MJPG and 480p YUYV recorded with correct colour, device timestamps and NVENC; about 17 fps, probably USB/IP or the camera's auto exposure (not yet checked on bare metal) | Cameras on bare metal, hot-unplug while recording |
 | Global hotkeys (portal) | The whole D-Bus exchange against `scripts/test-portal-shortcuts.py` | KDE Plasma 6 and GNOME 48+: the desktop's dialog, keys the user changes, keys held by another app |
 | Cursor and clicks | Positions from stream metadata | A real pointer; clicks need the input helper the dev plan defers |
 | The editor (Qt Quick on Wayland and X11) | Builds; starts on the offscreen platform for the smoke tests | GPU preview on Mesa drivers, the tray icon, high-DPI scaling |
