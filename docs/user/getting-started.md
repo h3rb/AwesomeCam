@@ -17,7 +17,7 @@ Until releases are signed, Windows SmartScreen may warn that the app is unrecogn
 
 The **Record** tab is where a video starts.
 
-1. **Screen**: a whole display, a region of it (drag a rectangle), a single window, or none (sound and webcam only).
+1. **Screen**: a whole display, a region of it (drag a rectangle), a single window, or none (sound and webcam only). While the Record tab is open, a chosen region shows on its display with everything outside it dimmed (**Dim outside** turns that off), and a chosen window has a blue line round it (**Outline it** turns that off). Clicks go through both, they stay under AwesomeCam's own window, and they never show in recordings or screenshots.
 2. **Frame rate**: 30, 60 or 120 fps. A warning appears when you ask for more than the display refreshes; 120 fps needs a 120 Hz display.
 3. **Microphones**: tick any number. Each one is recorded on its own track, so you can fix or mute one later.
 4. **Computer audio** records what the speakers play, on its own track. **Webcam** records the camera with the screen, in the same file. When the recording goes on the timeline (or you add it with Add media…), the camera is copied into a file of its own beside it, "<name> webcam.mkv", and placed on a video track above the screen, in the bottom right corner. Move, resize or reshape it like any clip.

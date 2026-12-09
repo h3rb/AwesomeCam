@@ -45,6 +45,7 @@ Each check below prints its steps and exits non-zero on failure.
 | App starts | `AwesomeCam.exe` | Window opens, title ends in "(portable)" |
 | Timeline editing | `bin\awesomecam.exe --strip-test strip.png a.mp4 b.mp4` | Every step prints ok; the PNG shows the strip |
 | Project save and load | `bin\awesomecam.exe --edit-test edit.awesomecam a.mp4` | Split, move, save and reopen all print ok |
+| Record marks | `bin\awesomecam.exe --marks-test` | The region picker and dimmer land on each display, the window outline round the window, and it ends "marks test passed" |
 | Crash recovery | `--journal-crash j.awesomecam a.mp4 b.mp4`, then `--journal-recover j.awesomecam` | The recovered project matches |
 | Crash reports (after PR 69 merges) | `bin\awesomecam.exe --crash-test` | A `.dmp` appears in `data\crashes\`; the next start shows the crash banner. Delete the dump. |
 | Recording survives a kill | `scripts\crash-test.ps1` | The repaired file holds the recording up to the kill |

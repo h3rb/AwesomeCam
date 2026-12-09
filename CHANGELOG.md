@@ -6,6 +6,7 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Added
 
+- While the Record tab is open, a chosen region shows with everything outside it dimmed, and a chosen window has a line round it, each with a toggle. Neither shows in recordings.
 - Pictures, callouts and other objects on the canvas can be clicked, moved, stretched, warped, cropped (Alt) and rotated with handles, for one keyframe or the whole clip.
 - The undo history is saved with the project, and Ctrl+H shows it.
 - Transcribe only the selected clip or the marked part, and mark a clip to be ignored by transcription.
@@ -17,7 +18,7 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 - A filter's picture can be a video (MP4, MOV, MKV, WebM, AVI), which plays along with the filter clip.
 - Key callouts: the keyboard shortcuts pressed while recording (Ctrl, Alt or Windows with a key, F-keys, Esc; never typing) shown as key caps.
 - Voice clarity on any sound clip: rumble out, boominess down, consonants forward.
-- Media list (Media…): every file in the project, how many clips use it, add one at the playhead again, remove the unused ones.
+- Media list (Mediaâ€¦): every file in the project, how many clips use it, add one at the playhead again, remove the unused ones.
 - Bring an export's sound to a loudness target (-14 LUFS for YouTube and the like).
 - Cut filler words ("um", "uh" and others you choose) found in the captions, in one step.
 - Sped-up and slowed-down sound keeps its pitch (it can still go up and down like a tape).
@@ -123,6 +124,7 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Fixed
 
+- Choose region opens on the display picked, not always the first one.
 - The preview showed black from the ninth video clip on.
 - Playback no longer skips a frame when a filter you wrote first comes on screen.
 - Dragging just off the frame, or around a rotated picture, no longer catches presses meant for what is underneath.
