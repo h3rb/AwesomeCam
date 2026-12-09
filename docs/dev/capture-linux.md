@@ -39,6 +39,35 @@ One `pw_stream` per device: `Audio/Source` nodes are microphones; `Audio/Sink` n
 
 PipeWire already runs every device against one graph clock and resamples followers, so drift between devices on one machine is mostly absorbed before it reaches us. Device-level xruns are not reported per buffer, so `discontinuities` stays 0 on Linux; gaps still show up in the sync statistics.
 
+## Webcams (`src/capture/src/linux/V4l2Camera.cpp`)
+
+V4L2, read directly: `listCameras()` opens each `/dev/videoN`, keeps nodes that capture video, stream, and offer YUYV, UYVY, NV12 or MJPG (UVC's metadata nodes have none of these and drop out), and names each by its `/dev/v4l/by-id/` link when there is one, so the id survives reboots and another USB port. The name is the driver's card name.
+
+- **Mode.** Every format, size and rate the camera lists; the closest to `--webcam-size` and `--webcam-fps` wins, sizes first. Uncompressed wins a tie and MJPG wins over a miss, as on Windows: most USB 2 cameras offer 1080p30 only as MJPG. Cameras that list ranges get the wanted size and rate clamped to them.
+- **Frames.** Four memory-mapped buffers, read on the camera's own thread with `poll`. Each frame is converted to BGRX in memory (`CameraConvert.cpp`: YUYV, UYVY and NV12 as BT.601 limited range; MJPG through libjpeg-turbo, which fills in the Huffman tables UVC cameras leave out) and handed to the encoder like a shared-memory screen frame.
+- **Timestamps.** UVC stamps each buffer on `CLOCK_MONOTONIC` when the frame's first packet arrived: the capture clock, so the track lines up with screen and audio (`clock` "device"). A stamp more than a second before arrival, or after it, is not trusted, and arrival time is used.
+- **Gaps.** A jump in the driver's sequence number counts one gap; buffers flagged as errors and frames that do not decode count as read errors. A camera that is unplugged ends the stream.
+- **Flatpak.** A sandbox cannot open `/dev/video*`. The camera portal hands out a PipeWire node instead; that comes with the Flatpak build.
+
+`awesomecam-cli capture --list` shows the cameras. Without a desktop, `--synthetic` stands in for the screen, so a camera can be recorded on its own:
+
+```bash
+build/linux-gcc-debug/src/cli/awesomecam-cli capture --synthetic --webcam default --seconds 10 --out /tmp/cam.mkv
+```
+
+### A real webcam inside WSL2
+
+WSL2's kernel has the UVC driver as a module but no USB devices of its own. [usbipd-win](https://github.com/dorssel/usbipd-win) passes one through (Windows then loses the camera until it is detached):
+
+```powershell
+winget install usbipd                    # once, as administrator
+usbipd list                              # find the camera's BUSID
+usbipd bind --busid 2-3                  # once per device, as administrator
+usbipd attach --wsl --busid 2-3
+```
+
+Then inside WSL: `sudo modprobe uvcvideo`, and the camera appears as `/dev/video0` (your user needs the `video` group). `usbipd detach --busid 2-3` gives it back to Windows.
+
 ## Testing without a Linux desktop (WSL2, CI, SSH)
 
 ```bash
@@ -68,6 +97,20 @@ pw-cli -m load-module libpipewire-module-pulse-tunnel '{ tunnel.mode = sink puls
 - **No VA-API.** The WSL2 kernel on REMORSE (6.6.87.2) has no `/dev/dri`, and Mesa's d3d12 VA driver fails to initialise through X11 or Wayland. The VA-API and DMA-BUF code compiles but has not run. NVENC works through WSL's `libnvidia-encode`.
 - **No DMA-BUF.** Without a render node the compositor can only hand out shared memory, so every frame costs one CPU copy and conversion: about 3.5 ms per 1080p frame and 14 ms per 4K frame in one thread. 1080p120 fits; 4K above about 60 fps does not on this path.
 - **No clicks, no real cursor.** Headless desktops have no pointer, so cursor metadata never moves.
+
+## What needs a real Linux desktop
+
+Until 0.2 Linux work is built and tested in WSL2 only. These parts compile and are covered as far as WSL2 allows, but have not run where it matters:
+
+| Part | Checked in WSL2 | Still needs |
+|---|---|---|
+| Screen capture through the portal (`--session portal`) | Headless GNOME through `--session mutter`; the portal path fails on WSL2 (sway's screencopy needs a render node) | A GNOME and a KDE desktop: the picker, restore tokens, window capture |
+| VA-API and DMA-BUF encode | Compiles; WSL2 has no `/dev/dri` | An Intel or AMD GPU: zero-copy path, VPP colour conversion, 4K above 60 fps |
+| 120 fps capture | 89 to 98 fps on a software-rendered headless GNOME | Real hardware (moved to 0.2 with the laptop CPU check) |
+| Webcam (V4L2) | Unit tests for conversion and mode choice. A real UVC camera through usbipd (2026-12-09): 1080p MJPG and 480p YUYV recorded with correct colour, device timestamps and NVENC; about 17 fps, probably USB/IP or the camera's auto exposure (not yet checked on bare metal) | Cameras on bare metal, hot-unplug while recording |
+| Global hotkeys (portal) | The whole D-Bus exchange against `scripts/test-portal-shortcuts.py` | KDE Plasma 6 and GNOME 48+: the desktop's dialog, keys the user changes, keys held by another app |
+| Cursor and clicks | Positions from stream metadata | A real pointer; clicks need the input helper the dev plan defers |
+| The editor (Qt Quick on Wayland and X11) | Builds; starts on the offscreen platform for the smoke tests | GPU preview on Mesa drivers, the tray icon, high-DPI scaling |
 
 ## Code
 

@@ -22,7 +22,7 @@ While recording, each track shows frames written and dropped, or how loud it has
 | `src/recorder/` | `recorder::Session`: one recording (screen, webcam, microphones, system audio, cursor data) on `capture` and `media`. `findUnfinished()`, `recoverUnfinished()`. Qt-free |
 | `src/app/RecorderController.*` | The Record tab's model: device lists, start/stop, live track status, unfinished recordings |
 | `src/app/qml/RecorderPage.qml` | The Record tab |
-| `src/app/GlobalShortcut.*` | QML `GlobalShortcut`: a shortcut that fires while other applications have focus (Windows `RegisterHotKey`; elsewhere `registered` is false and the window `Shortcut` takes over) |
+| `src/app/GlobalShortcut.*` | QML `GlobalShortcut`: a shortcut that fires while other applications have focus (Windows `RegisterHotKey`; Linux the desktop's GlobalShortcuts portal through `PortalShortcuts.*`; elsewhere, or without the portal, `registered` is false and the window `Shortcut` takes over) |
 | `src/app/RecordTray.*` | QML `RecordTray`: the notification-area icon (`QSystemTrayIcon`, so the app runs on `QApplication` and links Qt Widgets). `available` is false on desktops without a tray |
 | `src/app/qml/Countdown.qml` | The 3-2-1 overlay; closes, then waits 200 ms before `finished` so the count is not captured |
 | `src/app/qml/RegionPicker.qml` | Full-screen overlay to drag a region; reports it in the display's physical pixels, sizes rounded down to even (4:2:0) and at least 16 px |
@@ -56,6 +56,15 @@ build\windows-msvc-release\awesomecam.exe --hotkey-test
 ```
 
 Checks the record hotkey registered and the tray icon is shown, presses Ctrl+Shift+F24 system-wide through `SendInput` and reports whether it arrived. Records nothing.
+
+On Linux no application may press keys for another, so a stand-in for the desktop's portal sends the key instead (needs `python3-dbus` and `python3-gi`; a private bus keeps it away from a real portal):
+
+```bash
+dbus-run-session -- bash -c 'python3 scripts/test-portal-shortcuts.py --activate Ctrl+Shift+F24 & sleep 1
+    QT_QPA_PLATFORM=offscreen build/linux-gcc-debug/src/app/awesomecam --hotkey-test'
+```
+
+The stand-in prints each shortcut the app binds and its trigger (`CTRL+SHIFT+r`). `--deny` answers as if the user refused the desktop's dialog: the hotkeys then stay unregistered and the window shortcuts work. On a real desktop the portal is KDE Plasma 6, GNOME 48 or later, or Hyprland; it may show a dialog the first time, and the user can give each shortcut other keys in the desktop's settings. Linux keeps a binding while the shortcut is disabled (the replay and marker keys) and drops its activations, because binding again can mean another dialog.
 
 ```powershell
 build\windows-msvc-release\awesomecam.exe --countdown-test count.png

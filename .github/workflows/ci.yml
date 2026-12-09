@@ -42,7 +42,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build clang lld \
             libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb-cursor0 libfontconfig1-dev \
-            libpipewire-0.3-dev libglib2.0-dev libwayland-dev
+            libpipewire-0.3-dev libglib2.0-dev libwayland-dev libjpeg-turbo8-dev libjpeg-turbo8-dev
 
       - name: Install Qt
         uses: ./.github/actions/install-qt

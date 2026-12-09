@@ -8,6 +8,9 @@
 #ifdef _WIN32
 #include <windows.h>
 #endif
+#ifdef AWESOMECAM_PORTAL_SHORTCUTS
+#include "PortalShortcuts.hpp"
+#endif
 
 namespace awesomecam::app {
 
@@ -24,7 +27,7 @@ GlobalShortcut::GlobalShortcut(QObject* parent) : QObject(parent)
 
 GlobalShortcut::~GlobalShortcut()
 {
-    release();
+    release(); // the portal holds a QPointer, which clears itself
     if (QCoreApplication::instance() != nullptr) QCoreApplication::instance()->removeNativeEventFilter(this);
 }
 
@@ -44,6 +47,22 @@ void GlobalShortcut::setEnabled(bool e)
     update();
 }
 
+void GlobalShortcut::setDescription(const QString& text)
+{
+    if (text == description_) return;
+    description_ = text;
+    emit descriptionChanged();
+}
+
+bool GlobalShortcut::registered() const
+{
+#ifdef AWESOMECAM_PORTAL_SHORTCUTS
+    return enabled_ && PortalShortcuts::instance()->bound(sequence_);
+#else
+    return id_ != 0;
+#endif
+}
+
 void GlobalShortcut::release()
 {
     if (id_ == 0) return;
@@ -56,6 +75,16 @@ void GlobalShortcut::release()
 
 void GlobalShortcut::update()
 {
+#ifdef AWESOMECAM_PORTAL_SHORTCUTS
+    // The portal binding stays while the shortcut is disabled: binding again can mean another dialog.
+    // Activations are dropped while disabled.
+    if (sequence_.isEmpty() || PortalShortcuts::preferredTrigger(sequence_).isEmpty()) {
+        PortalShortcuts::instance()->remove(this);
+    } else {
+        PortalShortcuts::instance()->add(this);
+    }
+    emit registeredChanged();
+#endif
     release();
     if (!enabled_ || sequence_.isEmpty()) return;
 #ifdef _WIN32

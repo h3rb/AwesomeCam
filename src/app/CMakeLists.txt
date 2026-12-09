@@ -28,6 +28,12 @@ if(WIN32)
     target_link_libraries(awesomecam PRIVATE Dbghelp)
     # DwmGetWindowAttribute, for the outline round a window to record.
     target_link_libraries(awesomecam PRIVATE Dwmapi)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    # Global shortcuts through the desktop's GlobalShortcuts portal, over D-Bus.
+    find_package(Qt6 REQUIRED COMPONENTS DBus)
+    target_sources(awesomecam PRIVATE PortalShortcuts.cpp PortalShortcuts.hpp)
+    target_link_libraries(awesomecam PRIVATE Qt6::DBus)
+    target_compile_definitions(awesomecam PRIVATE AWESOMECAM_PORTAL_SHORTCUTS)
 endif()
 
 # The app icon for the window (qrc:/icon/...). awesomecam.rc.in puts it in the executable too, for Explorer, the
