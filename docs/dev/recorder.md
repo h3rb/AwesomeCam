@@ -46,6 +46,12 @@ build\windows-msvc-release\awesomecam.exe --region-test picker.png
 Opens the region picker on the main display, selects 640 × 360 logical pixels at (200, 150), saves the overlay, prints the region in physical pixels (250,188,800,450 at 125 % scaling) and exits. Records nothing.
 
 ```powershell
+build\windows-msvc-release\awesomecam.exe --marks-test
+```
+
+For each display, opens the region picker and checks it covers that display, picks a region and checks the dimmer covers the same display, and turns **Dim outside** off; then picks a window and checks the outline sits just outside it. It reads window places only and records nothing, but the marks show on the desktop for a moment. Qt names screens by monitor model and capture by device (`\\.\DISPLAY1`), so `ScreenMarks::screenAt` matches them by position: on Windows a screen's origin is in physical pixels and its size in logical ones. The marks (`RecordMarks.qml`) are click-through windows kept out of capture with `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` and put just under the app's window; where Windows cannot keep them out (before 10 2004) they hide while recording.
+
+```powershell
 build\windows-msvc-release\awesomecam.exe --hotkey-test
 ```
 

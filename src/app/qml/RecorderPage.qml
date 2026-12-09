@@ -37,17 +37,18 @@ Pane {
     property var region: []
     property bool startAfterPick: false
 
+    // The Qt screen showing a display. Qt names screens by monitor model and capture by device, so they are
+    // matched by where they are (identical monitors share a model name).
     function screenFor(display) {
         const screens = Qt.application.screens
-        for (let i = 0; i < screens.length; ++i)
-            if (screens[i].name === display.name) return screens[i]
-        // Fall back to position: screens report logical pixels, displays physical ones.
-        for (let i = 0; i < screens.length; ++i) {
-            const s = screens[i]
-            if (Math.abs(s.virtualX * s.devicePixelRatio - display.x) < 2 && Math.abs(s.virtualY * s.devicePixelRatio - display.y) < 2)
-                return s
-        }
-        return screens.length > 0 ? screens[0] : null
+        const i = display ? ScreenMarks.screenAt(display.x + 1, display.y + 1) : -1
+        return i >= 0 ? screens[i] : screens.length > 0 ? screens[0] : null
+    }
+
+    // Opens the region picker on the chosen display.
+    function chooseRegion() {
+        regionPicker.targetScreen = page.screenFor(rec.displays[displayBox.currentIndex])
+        regionPicker.open()
     }
 
     function selectedMics() {
@@ -75,6 +76,8 @@ Pane {
         // Microphone ids, comma-separated; empty until the first recording, when the default microphone is used.
         property string microphones: ""
         property string camera: ""
+        property alias dimRegion: dimBox.checked
+        property alias outlineWindow: outlineBox.checked
     }
 
     // What to record, as the radio buttons show it.
@@ -128,8 +131,7 @@ Pane {
         const target = sourceDisplay.checked || sourceRegion.checked ? "display" : sourceWindow.checked ? "window" : "none"
         if (sourceRegion.checked && page.region.length !== 4) {
             page.startAfterPick = true
-            regionPicker.targetScreen = page.screenFor(rec.displays[displayBox.currentIndex])
-            regionPicker.open()
+            page.chooseRegion()
             return
         }
         page.remember()
@@ -233,9 +235,9 @@ Pane {
 
             Label { text: qsTr("Screen") }
             RowLayout {
-                RadioButton { id: sourceDisplay; text: qsTr("Display"); checked: saved.source === "display"; ToolTip.visible: hovered; ToolTip.text: qsTr("Record a whole display") }
-                RadioButton { id: sourceRegion; text: qsTr("Region"); checked: saved.source === "region"; ToolTip.visible: hovered; ToolTip.text: qsTr("Record a rectangle you drag on a display") }
-                RadioButton { id: sourceWindow; text: qsTr("Window"); checked: saved.source === "window"; ToolTip.visible: hovered; ToolTip.text: qsTr("Record one window, even when others cover it") }
+                RadioButton { id: sourceDisplay; objectName: "sourceDisplay"; text: qsTr("Display"); checked: saved.source === "display"; ToolTip.visible: hovered; ToolTip.text: qsTr("Record a whole display") }
+                RadioButton { id: sourceRegion; objectName: "sourceRegion"; text: qsTr("Region"); checked: saved.source === "region"; ToolTip.visible: hovered; ToolTip.text: qsTr("Record a rectangle you drag on a display") }
+                RadioButton { id: sourceWindow; objectName: "sourceWindow"; text: qsTr("Window"); checked: saved.source === "window"; ToolTip.visible: hovered; ToolTip.text: qsTr("Record one window, even when others cover it") }
                 RadioButton { id: sourceNone; text: qsTr("None"); checked: saved.source === "none"; ToolTip.visible: hovered; ToolTip.text: qsTr("Record no screen: only microphones, computer sound and the webcam") }
             }
 
@@ -244,6 +246,7 @@ Pane {
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Which display, or which window, to record")
                 id: displayBox
+                objectName: "displayBox"
                 visible: sourceDisplay.checked || sourceRegion.checked
                 onActivated: page.region = []
                 Layout.fillWidth: true
@@ -255,15 +258,27 @@ Pane {
                         if (rec.displays[i].label.indexOf(", main") >= 0) currentIndex = i
                 }
             }
-            ComboBox {
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Which window to record")
-                id: windowBox
+            RowLayout {
                 visible: sourceWindow.checked
                 Layout.fillWidth: true
-                Layout.maximumWidth: 640
-                model: rec.windows
-                textRole: "label"
+                ComboBox {
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Which window to record")
+                    id: windowBox
+                    objectName: "windowBox"
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: 640
+                    model: rec.windows
+                    textRole: "label"
+                }
+                CheckBox {
+                    id: outlineBox
+                    objectName: "outlineBox"
+                    text: qsTr("Outline it")
+                    checked: true
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Draw a line round the chosen window while this tab is open. It never shows in recordings")
+                }
             }
 
             Label { text: qsTr("Region"); visible: sourceRegion.checked }
@@ -276,10 +291,15 @@ Pane {
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Drag a rectangle on the screen to record just that part")
                     text: page.region.length === 4 ? qsTr("Choose again…") : qsTr("Choose region…")
-                    onClicked: {
-                        regionPicker.targetScreen = page.screenFor(rec.displays[displayBox.currentIndex])
-                        regionPicker.open()
-                    }
+                    onClicked: page.chooseRegion()
+                }
+                CheckBox {
+                    id: dimBox
+                    objectName: "dimBox"
+                    text: qsTr("Dim outside")
+                    checked: true
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Dim everything outside the chosen region while this tab is open. It never shows in recordings")
                 }
                 Label {
                     text: page.region.length === 4
@@ -547,6 +567,19 @@ Pane {
             color: "#c8c8cc"
         }
         Item { Layout.fillHeight: true; Layout.preferredHeight: 0 } // takes what the form does not need
+    }
+
+    RecordMarks {
+        id: recordMarks
+        objectName: "recordMarks"
+        owner: page.Window.window
+        active: page.visible && !regionPicker.visible
+        recording: rec.recording
+        dimOn: sourceRegion.checked && dimBox.checked
+        display: displayBox.currentIndex >= 0 && displayBox.currentIndex < rec.displays.length ? rec.displays[displayBox.currentIndex] : null
+        region: page.region
+        outlineOn: sourceWindow.checked && outlineBox.checked
+        windowHandle: windowBox.currentIndex >= 0 && windowBox.currentIndex < rec.windows.length ? rec.windows[windowBox.currentIndex].handle : ""
     }
 
     RegionPicker {
