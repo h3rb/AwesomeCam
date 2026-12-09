@@ -13,7 +13,7 @@
 #include <thread>
 #include <vector>
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 // Loudness outlines of media files for the timeline strip. Each file's sound is decoded once, on a worker
 // thread, into peaks: the loudest sample of either channel in each 1/100 s, from 0 to 1. Until a file is ready, peaks() is
@@ -47,4 +47,4 @@ private:
     std::atomic<bool> stop_{false};
 };
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

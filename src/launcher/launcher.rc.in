@@ -3,7 +3,7 @@
 #include <winver.h>
 
 // The app icon, for Explorer and the Start menu (scripts/make-icon.py draws it).
-IDI_ICON1 ICON "@PROJECT_SOURCE_DIR@/src/app/icon/awesomecam.ico"
+IDI_ICON1 ICON "@PROJECT_SOURCE_DIR@/src/app/icon/canawesome.ico"
 
 VS_VERSION_INFO VERSIONINFO
  FILEVERSION     @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
@@ -15,14 +15,14 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "CompanyName",      "@AWESOMECAM_COMPANY@"
-      VALUE "FileDescription",  "AwesomeCam"
-      VALUE "FileVersion",      "@AWESOMECAM_VERSION_FULL@"
-      VALUE "InternalName",     "awesomecam-launcher"
-      VALUE "LegalCopyright",   "@AWESOMECAM_COPYRIGHT@"
-      VALUE "OriginalFilename", "AwesomeCam.exe"
-      VALUE "ProductName",      "AwesomeCam"
-      VALUE "ProductVersion",   "@AWESOMECAM_VERSION_FULL@"
+      VALUE "CompanyName",      "@CANAWESOME_COMPANY@"
+      VALUE "FileDescription",  "CanAwesome"
+      VALUE "FileVersion",      "@CANAWESOME_VERSION_FULL@"
+      VALUE "InternalName",     "canawesome-launcher"
+      VALUE "LegalCopyright",   "@CANAWESOME_COPYRIGHT@"
+      VALUE "OriginalFilename", "CanAwesome.exe"
+      VALUE "ProductName",      "CanAwesome"
+      VALUE "ProductVersion",   "@CANAWESOME_VERSION_FULL@"
     END
   END
   BLOCK "VarFileInfo"

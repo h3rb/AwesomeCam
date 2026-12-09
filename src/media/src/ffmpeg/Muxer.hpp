@@ -8,7 +8,7 @@ extern "C" {
 #include <libavformat/avformat.h>
 }
 
-#include "awesomecam/media/Recording.hpp"
+#include "canawesome/media/Recording.hpp"
 
 #include <atomic>
 #include <cstdint>
@@ -17,7 +17,7 @@ extern "C" {
 #include <mutex>
 #include <string>
 
-namespace awesomecam::media {
+namespace canawesome::media {
 
 class VideoEncoder;
 
@@ -65,4 +65,4 @@ using Origin = std::atomic<std::int64_t>;
 // first frame as the origin (createHardwareEncoder()).
 std::unique_ptr<VideoEncoder> createPlatformEncoder(std::shared_ptr<Muxer> muxer, const Origin* origin);
 
-} // namespace awesomecam::media
+} // namespace canawesome::media

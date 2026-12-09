@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/render/Models.hpp"
+#include "canawesome/render/Models.hpp"
 
 #include <QFile>
 
@@ -14,7 +14,7 @@
 #include <sstream>
 #include <stdexcept>
 
-namespace awesomecam::render {
+namespace canawesome::render {
 
 namespace {
 
@@ -245,4 +245,4 @@ QImage drawMesh(const Mesh& mesh, int pixels, float turn, float tilt, QColor col
     return big.convertToFormat(QImage::Format_RGBA8888_Premultiplied).scaled(pixels, pixels, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
 }
 
-} // namespace awesomecam::render
+} // namespace canawesome::render

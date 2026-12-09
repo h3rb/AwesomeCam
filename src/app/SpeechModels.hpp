@@ -14,7 +14,7 @@
 class QNetworkAccessManager;
 class QNetworkReply;
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 // Speech models for transcription (decision 0026), downloaded on request from the whisper.cpp model
 // repository into the user's models folder, so nobody has to find and place a file by hand. One download
@@ -68,4 +68,4 @@ private:
     bool cancelled_ = false;
 };
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

@@ -7,7 +7,7 @@
 #include <QFile>
 #include <QTemporaryDir>
 
-using awesomecam::app::mergeFolder;
+using canawesome::app::mergeFolder;
 
 namespace {
 

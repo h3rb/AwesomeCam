@@ -3,7 +3,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.impl
-import AwesomeCam
+import CanAwesome
 
 // A drag from the sidebar (Media or Modifiers) to the timeline or the picture. While the button is held:
 // over the timeline, the strip shows the track it would go on, or a line where a new track goes in; over

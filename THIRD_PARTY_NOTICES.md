@@ -1,6 +1,6 @@
 # Third-party notices
 
-Components shipped with AwesomeCam binaries. Update this file in the same change that adds, removes or upgrades a shipped dependency, and put the component's license text in [licenses/](licenses/). The app shows this file and those texts under About.
+Components shipped with CanAwesome binaries. Update this file in the same change that adds, removes or upgrades a shipped dependency, and put the component's license text in [licenses/](licenses/). The app shows this file and those texts under About.
 
 | Component | Version | License | How it ships | Obligations |
 |---|---|---|---|---|
@@ -8,17 +8,17 @@ Components shipped with AwesomeCam binaries. Update this file in the same change
 | FFmpeg (libavcodec, libavformat, libavutil, libswscale, libswresample) | 9.1 (BtbN `win64-lgpl-shared` build) | LGPL-3.0-or-later ([text](licenses/LGPL-3.0.txt)) | Shared libraries next to the executable | Dynamic linking; license text in the About screen; source for the exact version; users may replace the DLLs. Never a GPL or `--enable-nonfree` build without a decision note |
 | QuickJS-ng | 0.18.0 | MIT ([text](licenses/MIT-quickjs-ng.txt)) | Compiled into the plugins library | Keep the copyright and permission notice |
 | whisper.cpp and ggml | 1.9.6 | MIT ([text](licenses/MIT-whisper.cpp.txt)) | Compiled in (speech to text) | Keep the copyright and permission notice |
-| ONNX Runtime (CPU) | 1.32.0 | MIT ([text](licenses/MIT-onnxruntime.txt)); its own third-party notices ship beside it as `onnxruntime-ThirdPartyNotices.txt` | Shared library next to the executable (face finding), in builds with `AWESOMECAM_WITH_ONNX` | Keep the copyright and permission notice, and its third-party notices |
-| YuNet face detection model (OpenCV Zoo, `face_detection_yunet_2023mar.onnx`) | 2023mar | MIT ([text](licenses/MIT-yunet.txt)) | Model file in `models/` next to the executable, in builds with `AWESOMECAM_WITH_ONNX` | Keep the copyright and permission notice |
+| ONNX Runtime (CPU) | 1.32.0 | MIT ([text](licenses/MIT-onnxruntime.txt)); its own third-party notices ship beside it as `onnxruntime-ThirdPartyNotices.txt` | Shared library next to the executable (face finding), in builds with `CANAWESOME_WITH_ONNX` | Keep the copyright and permission notice, and its third-party notices |
+| YuNet face detection model (OpenCV Zoo, `face_detection_yunet_2023mar.onnx`) | 2023mar | MIT ([text](licenses/MIT-yunet.txt)) | Model file in `models/` next to the executable, in builds with `CANAWESOME_WITH_ONNX` | Keep the copyright and permission notice |
 | nlohmann/json | 3.12.0 | MIT ([text](licenses/MIT-nlohmann-json.txt)) | Header-only, compiled in | Keep the copyright and permission notice |
 
-The LGPL-3.0 text builds on the GNU GPL version 3, which is AwesomeCam's own [LICENSE](LICENSE).
+The LGPL-3.0 text builds on the GNU GPL version 3, which is CanAwesome's own [LICENSE](LICENSE).
 
 Not shipped: speech models (downloaded by the user from inside the app, on request; each model's license is shown where it is offered). Build and test only: Catch2 (BSL-1.0).
 
 ## Source code
 
-- AwesomeCam: https://github.com/h3rb/AwesomeCam
+- CanAwesome: https://github.com/h3rb/CanAwesome
 - Qt: https://download.qt.io/official_releases/qt/6.12/6.12.1/
 - FFmpeg: https://ffmpeg.org/releases/ (release 9.1), and the build scripts at https://github.com/BtbN/FFmpeg-Builds
 - QuickJS-ng: https://github.com/quickjs-ng/quickjs/releases/tag/v0.18.0
@@ -29,4 +29,4 @@ Not shipped: speech models (downloaded by the user from inside the app, on reque
 
 ## Replacing the libraries
 
-The Qt and FFmpeg libraries are the `Qt6*.dll`, `av*.dll`, `sw*.dll` files next to `awesomecam.exe` (and the `qml` and `plugins` folders Qt uses). Replacing them with compatible builds of the same major versions is allowed and supported.
+The Qt and FFmpeg libraries are the `Qt6*.dll`, `av*.dll`, `sw*.dll` files next to `canawesome.exe` (and the `qml` and `plugins` folders Qt uses). Replacing them with compatible builds of the same major versions is allowed and supported.

@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace awesomecam::capture::linux_detail {
+namespace canawesome::capture::linux_detail {
 
 // What a webcam sends, as far as we read it.
 enum class CameraPixel { YUYV, UYVY, NV12, MJPG };
@@ -37,4 +37,4 @@ struct CameraModeCandidate {
 [[nodiscard]] bool convertToBgrx(CameraPixel pixel, const std::uint8_t* src, std::size_t size, int width, int height,
                                  int srcStride, std::uint8_t* dst, int dstStride, std::string* error = nullptr);
 
-} // namespace awesomecam::capture::linux_detail
+} // namespace canawesome::capture::linux_detail

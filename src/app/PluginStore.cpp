@@ -5,7 +5,7 @@
 #include "ExportController.hpp"
 #include "PluginPackage.hpp"
 
-#include "awesomecam/plugins/Plugin.hpp"
+#include "canawesome/plugins/Plugin.hpp"
 
 #include <QDir>
 #include <QFile>
@@ -16,7 +16,7 @@
 
 #include <stdexcept>
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 namespace {
 
@@ -240,7 +240,7 @@ void PluginStore::addCommands(core::CommandBus& bus)
                 cancelled_ = false;
                 QNetworkRequest request(zipballUrl(*source));
                 request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
-                request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("AwesomeCam"));
+                request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("CanAwesome"));
                 request.setRawHeader("Accept", "application/vnd.github+json");
                 request.setTransferTimeout(60'000);
                 reply_ = net_->get(request);
@@ -328,4 +328,4 @@ void PluginStore::fetchDone()
     emit fetchChanged();
 }
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

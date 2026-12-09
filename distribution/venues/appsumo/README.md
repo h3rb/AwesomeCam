@@ -2,7 +2,7 @@
 
 Status: **Business decision needed.**
 
-AppSumo sells lifetime-deal codes, usually for SaaS. It does not host downloads. To sell there, AwesomeCam needs something a code unlocks: a license-key check, a paid feature tier, cloud services, or priority support. An open-source app that is free on GitHub has none of these today.
+AppSumo sells lifetime-deal codes, usually for SaaS. It does not host downloads. To sell there, CanAwesome needs something a code unlocks: a license-key check, a paid feature tier, cloud services, or priority support. An open-source app that is free on GitHub has none of these today.
 
 Options, if wanted:
 

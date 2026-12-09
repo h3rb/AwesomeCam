@@ -12,7 +12,7 @@
 #include <utility>
 #include <vector>
 
-using namespace awesomecam::app;
+using namespace canawesome::app;
 
 namespace {
 

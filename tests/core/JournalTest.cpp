@@ -1,15 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/core/Journal.hpp"
+#include "canawesome/core/Journal.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
 
-using namespace awesomecam::core;
+using namespace canawesome::core;
 
 namespace {
 
@@ -30,7 +31,7 @@ struct Session {
 
 std::filesystem::path tempJournal(const char* name)
 {
-    return std::filesystem::temp_directory_path() / (std::string("awesomecam-test-") + name + ".journal");
+    return std::filesystem::temp_directory_path() / (std::string("canawesome-test-") + name + ".journal");
 }
 
 } // namespace
@@ -43,7 +44,7 @@ TEST_CASE("replaying a journal gives back the project and its undo history", "[c
         Session s;
         s.bus.execute("media.add", {{"path", "a.mkv"}, {"duration", 10.0}});
         s.bus.execute("track.add", {});
-        s.journal.start(path, s.project.toJson(), {{"file", "C:/Projects/demo.awesomecam"}});
+        s.journal.start(path, s.project.toJson(), {{"file", "C:/Projects/demo.canawesome"}});
         s.bus.beginGroup("Add and split");
         s.bus.execute("clip.add", {{"track", "t2"}, {"media", "m1"}, {"start", 0}});
         s.bus.execute("clip.split", {{"clip", "c3"}, {"at", 4.0}});
@@ -61,7 +62,7 @@ TEST_CASE("replaying a journal gives back the project and its undo history", "[c
 
     const auto summary = Journal::peek(path);
     CHECK(summary.entries == 7);
-    CHECK(summary.meta["file"] == "C:/Projects/demo.awesomecam");
+    CHECK(summary.meta["file"] == "C:/Projects/demo.canawesome");
 
     Session r;
     const auto replayed = Journal::replay(path, r.project, r.bus);
@@ -121,7 +122,7 @@ TEST_CASE("files that are not journals are refused", "[core][journal]")
     const auto path = tempJournal("bad");
     {
         std::ofstream out(path, std::ios::binary);
-        out << R"({"format":"awesomecam-project/0"})" << '\n';
+        out << R"({"format":"canawesome-project/0"})" << '\n';
     }
     CHECK_THROWS_AS(Journal::peek(path), std::invalid_argument);
     Project p;
@@ -131,9 +132,10 @@ TEST_CASE("files that are not journals are refused", "[core][journal]")
     std::filesystem::remove(path);
 }
 
-TEST_CASE("journals and projects from when the app was called CamAwesome still open", "[core][journal]")
+TEST_CASE("journals and projects from when the app was called AwesomeCam or CamAwesome still open", "[core][journal]")
 {
-    const auto path = tempJournal("old-name");
+    const std::string oldName = GENERATE("awesomecam", "camawesome");
+    const auto path = tempJournal(("old-name-" + oldName).c_str());
     Json finalState;
     {
         Session s;
@@ -149,18 +151,18 @@ TEST_CASE("journals and projects from when the app was called CamAwesome still o
         std::ifstream in(path, std::ios::binary);
         text.assign(std::istreambuf_iterator<char>(in), {});
     }
-    for (std::size_t at; (at = text.find("awesomecam-")) != std::string::npos;) text.replace(at, 11, "camawesome-");
+    for (std::size_t at; (at = text.find("canawesome-")) != std::string::npos;) text.replace(at, 11, oldName + "-");
     {
         std::ofstream out(path, std::ios::binary | std::ios::trunc);
         out << text;
     }
-    CHECK(text.find("camawesome-journal/0") != std::string::npos);
+    CHECK(text.find(oldName + "-journal/0") != std::string::npos);
     Session r;
     CHECK(Journal::replay(path, r.project, r.bus).applied == 1);
     CHECK(r.project.toJson() == finalState);
 
     Json old = finalState;
-    old["format"] = "camawesome-project/0";
+    old["format"] = oldName + "-project/0";
     CHECK(Project::fromJson(old).toJson() == finalState);
     std::filesystem::remove(path);
 }

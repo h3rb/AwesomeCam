@@ -11,7 +11,7 @@ by sending the Activated signal. Run it on a private bus so it cannot clash with
     dbus-run-session -- bash -c '
         python3 scripts/test-portal-shortcuts.py --activate Ctrl+Shift+F24 &
         sleep 1
-        QT_QPA_PLATFORM=offscreen build/linux-gcc-debug/src/app/awesomecam --hotkey-test'
+        QT_QPA_PLATFORM=offscreen build/linux-gcc-debug/src/app/canawesome --hotkey-test'
 
 Needs python3-dbus and python3-gi.
 """

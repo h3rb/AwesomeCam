@@ -10,7 +10,7 @@
 #include <shobjidl.h>
 #endif
 
-namespace awesomecam::app::taskbar {
+namespace canawesome::app::taskbar {
 
 #ifdef _WIN32
 namespace {
@@ -82,4 +82,4 @@ void flashIfInBack() {}
 
 #endif
 
-} // namespace awesomecam::app::taskbar
+} // namespace canawesome::app::taskbar

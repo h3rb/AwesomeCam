@@ -4,10 +4,10 @@
 
 #include "ProjectController.hpp"
 
-#include "awesomecam/capture/Audio.hpp"
-#include "awesomecam/capture/Camera.hpp"
-#include "awesomecam/capture/Capture.hpp"
-#include "awesomecam/recorder/Session.hpp"
+#include "canawesome/capture/Audio.hpp"
+#include "canawesome/capture/Camera.hpp"
+#include "canawesome/capture/Capture.hpp"
+#include "canawesome/recorder/Session.hpp"
 
 #include <QDateTime>
 #include <QJsonDocument>
@@ -20,15 +20,15 @@
 
 #include <exception>
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
-namespace cap = awesomecam::capture;
+namespace cap = canawesome::capture;
 
 RecorderController::RecorderController(QObject* parent) : QObject(parent)
 {
     QSettings settings;
     const QString videos = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
-    outputFolder_ = settings.value(QStringLiteral("recorder/folder"), QDir(videos).filePath(QStringLiteral("AwesomeCam"))).toString();
+    outputFolder_ = settings.value(QStringLiteral("recorder/folder"), QDir(videos).filePath(QStringLiteral("CanAwesome"))).toString();
     timer_.setInterval(250);
     connect(&timer_, &QTimer::timeout, this, &RecorderController::poll);
     refresh();
@@ -375,4 +375,4 @@ void RecorderController::setMessage(const QString& m)
     emit messageChanged();
 }
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/plugins/Plugin.hpp"
+#include "canawesome/plugins/Plugin.hpp"
 
 extern "C" {
 #include <quickjs.h>
@@ -14,7 +14,7 @@ extern "C" {
 #include <cstring>
 #include <stdexcept>
 
-namespace awesomecam::plugins {
+namespace canawesome::plugins {
 
 namespace {
 
@@ -280,8 +280,8 @@ std::unique_ptr<Plugin> Plugin::fromSource(const std::string& manifestJson, cons
     if (d.api > kPluginApi) {
         const std::string who = d.name.empty() ? std::string("this plugin") : d.name;
         JS_FreeValue(d.ctx, manifest);
-        throw std::runtime_error(who + " needs plugin API " + std::to_string(d.api) + "; this version of AwesomeCam runs API " +
-                                 std::to_string(kPluginApi) + ". Update AwesomeCam to use it.");
+        throw std::runtime_error(who + " needs plugin API " + std::to_string(d.api) + "; this version of CanAwesome runs API " +
+                                 std::to_string(kPluginApi) + ". Update CanAwesome to use it.");
     }
     JSValue permissions = JS_GetPropertyStr(d.ctx, manifest, "permissions");
     std::int64_t permissionCount = 0;
@@ -390,4 +390,4 @@ bool Plugin::render(int instance, double time, std::vector<Shape>& out)
     return ok;
 }
 
-} // namespace awesomecam::plugins
+} // namespace canawesome::plugins

@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/core/Cursor.hpp"
-#include "awesomecam/core/CursorFollow.hpp"
-#include "awesomecam/plugins/CursorShapes.hpp"
+#include "canawesome/core/Cursor.hpp"
+#include "canawesome/core/CursorFollow.hpp"
+#include "canawesome/plugins/CursorShapes.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -10,13 +10,13 @@
 #include <cmath>
 #include <stdexcept>
 
-using namespace awesomecam::core;
+using namespace canawesome::core;
 using Catch::Approx;
 
 namespace {
 
 // A 2560x1440 capture: the cursor rests at the centre, jumps right at 1 s, and clicks there at 1.5 s.
-const char* const kLog = R"({"format":"awesomecam-input/0","originX":0,"originY":0,"width":2560,"height":1440}
+const char* const kLog = R"({"format":"canawesome-input/0","originX":0,"originY":0,"width":2560,"height":1440}
 {"t":100000,"e":"move","x":1280,"y":720}
 {"t":1000000,"e":"move","x":2560,"y":720}
 {"t":1500000,"e":"down","x":2560,"y":720,"b":1}
@@ -71,7 +71,7 @@ TEST_CASE("a clip's params say how its cursor is drawn", "[core][cursor]")
 
 TEST_CASE("the cursor is drawn as an outlined arrow over its click rings, on its recording's layer", "[core][cursor]")
 {
-    using namespace awesomecam::plugins;
+    using namespace canawesome::plugins;
     const CursorPath path = parseCursorPath(kLog);
     std::vector<Shape> shapes;
     CursorStyle style;
@@ -129,7 +129,7 @@ TEST_CASE("the cursor is drawn as an outlined arrow over its click rings, on its
 
 TEST_CASE("a recording that is not 16:9 has its cursor drawn where its picture is", "[core][cursor]")
 {
-    using namespace awesomecam::plugins;
+    using namespace canawesome::plugins;
     // Here 4:3: pillarboxed in its layer, so the right edge of the recording is at the right edge of the
     // 1440-wide picture centred in the 1920 frame.
     CursorPath narrow = parseCursorPath(kLog);
@@ -160,7 +160,7 @@ TEST_CASE("a clip hears the clicks in the part of the recording it shows, at the
 
 TEST_CASE("a following crop holds still near the middle, then glides after the cursor", "[core][cursor]")
 {
-    using awesomecam::core::CursorFollow;
+    using canawesome::core::CursorFollow;
     CursorFollow f;
     f.visibleX = 0.3; // a 9:16 crop shows about a third of the 16:9 canvas across
     f.visibleY = 1;

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import QtQuick
 import QtQuick.Controls
-import AwesomeCam
+import CanAwesome
 
 // The selected template's places on the picture. Drag a place to move it, its corner to size it, and a line
 // between two places to move the edge they share: both sides follow, so the layout stays tiled. Click a

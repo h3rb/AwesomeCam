@@ -4,7 +4,7 @@
 // Audio/Source nodes; system audio is an Audio/Sink captured through its monitor (stream.capture.sink).
 // PipeWire's own graph already resamples and drift-corrects devices against its driver clock; we take
 // samples at the device's rate and channel count and timestamp them on CLOCK_MONOTONIC, as on Windows.
-#include "awesomecam/capture/Audio.hpp"
+#include "canawesome/capture/Audio.hpp"
 #include "LinuxCapture.hpp"
 
 #include <pipewire/extensions/metadata.h>
@@ -22,7 +22,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace awesomecam::capture {
+namespace canawesome::capture {
 
 namespace detail = linux_detail;
 
@@ -179,7 +179,7 @@ public:
     PipeWireAudioCapture(AudioDeviceInfo device, bool useDefault)
         : device_(std::move(device))
     {
-        loop_ = pw_thread_loop_new("awesomecam-audio", nullptr);
+        loop_ = pw_thread_loop_new("canawesome-audio", nullptr);
         context_ = pw_context_new(pw_thread_loop_get_loop(loop_), nullptr, 0);
         if (pw_thread_loop_start(loop_) < 0) throw std::runtime_error("PipeWire audio thread failed to start");
         pw_thread_loop_lock(loop_);
@@ -193,7 +193,7 @@ public:
                                                  nullptr);
         if (!useDefault) pw_properties_set(props, PW_KEY_TARGET_OBJECT, device_.id.c_str());
         if (device_.system) pw_properties_set(props, PW_KEY_STREAM_CAPTURE_SINK, "true");
-        stream_ = pw_stream_new(core_, ("AwesomeCam " + device_.name).c_str(), props);
+        stream_ = pw_stream_new(core_, ("CanAwesome " + device_.name).c_str(), props);
         static constexpr pw_stream_events kEvents = [] {
             pw_stream_events e{};
             e.version = PW_VERSION_STREAM_EVENTS;
@@ -383,4 +383,4 @@ std::unique_ptr<AudioCapture> createAudioCapture(const std::string& id)
     throw std::runtime_error("no audio device matches '" + id + "' (see capture --list)");
 }
 
-} // namespace awesomecam::capture
+} // namespace canawesome::capture

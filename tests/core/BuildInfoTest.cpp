@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/core/BuildInfo.hpp"
+#include "canawesome/core/BuildInfo.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
-using awesomecam::core::buildInfo;
+using canawesome::core::buildInfo;
 
 TEST_CASE("build info reports a version")
 {

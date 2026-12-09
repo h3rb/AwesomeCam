@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/core/Transitions.hpp"
+#include "canawesome/core/Transitions.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <string>
 
-using namespace awesomecam::core;
+using namespace canawesome::core;
 
 TEST_CASE("a transition is set on a video clip's start, kept by its left half and undone", "[core][transitions]")
 {

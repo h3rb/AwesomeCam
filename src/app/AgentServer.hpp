@@ -12,16 +12,16 @@
 class QLocalServer;
 class QLocalSocket;
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 // The agent socket: JSON-RPC 2.0 over a local socket (a named pipe on Windows, a Unix socket elsewhere),
 // one request per line, answered on the GUI thread by the project's command bus (core::rpc). Only the
 // signed-in user can connect, and it listens only while `enabled`, which is off by default.
-// `awesomecam-cli call METHOD [PARAMS]` is a client.
+// `canawesome-cli call METHOD [PARAMS]` is a client.
 class AgentServer : public QObject {
     Q_OBJECT
     QML_ELEMENT
-    Q_PROPERTY(awesomecam::app::ProjectController* project READ project WRITE setProject NOTIFY projectChanged)
+    Q_PROPERTY(canawesome::app::ProjectController* project READ project WRITE setProject NOTIFY projectChanged)
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY statusChanged)
     Q_PROPERTY(bool listening READ listening NOTIFY statusChanged)
@@ -29,8 +29,8 @@ class AgentServer : public QObject {
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
 
 public:
-    // The socket's default name; awesomecam-cli uses the same one.
-    static constexpr const char* kDefaultName = "awesomecam-agent";
+    // The socket's default name; canawesome-cli uses the same one.
+    static constexpr const char* kDefaultName = "canawesome-agent";
     // Longest request line accepted; a client that sends more is disconnected.
     static constexpr qsizetype kMaxLine = 4 * 1024 * 1024;
 
@@ -67,4 +67,4 @@ private:
     QString status_;
 };
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

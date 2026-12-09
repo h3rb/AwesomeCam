@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/render/Effects.hpp"
+#include "canawesome/render/Effects.hpp"
 
-#include "awesomecam/core/Filters.hpp"
-#include "awesomecam/media/VideoDecoder.hpp"
-#include "awesomecam/render/ShapeRenderer.hpp"
+#include "canawesome/core/Filters.hpp"
+#include "canawesome/media/VideoDecoder.hpp"
+#include "canawesome/render/ShapeRenderer.hpp"
 
 #include <QFile>
 #include <QHash>
@@ -27,7 +27,7 @@
 #include <stdexcept>
 #include <tuple>
 
-namespace awesomecam::render {
+namespace canawesome::render {
 
 namespace {
 
@@ -49,7 +49,7 @@ constexpr double kPi = 3.14159265358979;
 // that passes what lies off the frame through and applies the filter's mix.
 const char* const kUserPrefix = R"(#version 440
 layout(location = 0) in vec2 uv;
-layout(location = 0) out vec4 awesomecam_out;
+layout(location = 0) out vec4 canawesome_out;
 layout(std140, binding = 0) uniform FilterParams {
     vec4 info;
     vec4 size;
@@ -58,9 +58,9 @@ layout(std140, binding = 0) uniform FilterParams {
     vec4 p[6];
     vec4 moreFaces[12];
 } u;
-layout(binding = 1) uniform sampler2D awesomecam_src;
-layout(binding = 2) uniform sampler2D awesomecam_aux;
-layout(binding = 3) uniform sampler2D awesomecam_img;
+layout(binding = 1) uniform sampler2D canawesome_src;
+layout(binding = 2) uniform sampler2D canawesome_aux;
+layout(binding = 3) uniform sampler2D canawesome_img;
 #define iTime u.info.y
 #define iResolution vec3(u.frame.zw * u.size.xy, 1.0)
 #define iParams u.p[0]
@@ -72,19 +72,19 @@ layout(binding = 3) uniform sampler2D awesomecam_img;
 vec4 faceEyes(int i) { return i == 0 ? u.p[2] : i == 1 ? u.p[4] : i < FACES ? u.moreFaces[clamp(i - 2, 0, 5) * 2] : vec4(0.0); }
 vec4 faceMouth(int i) { return i == 0 ? u.p[3] : i == 1 ? u.p[5] : i < FACES ? u.moreFaces[clamp(i - 2, 0, 5) * 2 + 1] : vec4(0.0); }
 bool hasFace(int i) { vec4 e = faceEyes(i); return distance(e.xy, e.zw) > 1e-5; }
-vec2 awesomecam_tex(vec2 c) { return u.flags.y > 0.5 ? vec2(c.x, 1.0 - c.y) : c; }
-vec2 awesomecam_frameUV(vec2 st) { vec2 q = clamp(vec2(st.x, 1.0 - st.y), 0.0, 1.0); return u.frame.xy + q * u.frame.zw; }
-vec4 awesomecam_straight(vec4 c) { return c.a > 1e-5 ? vec4(c.rgb / c.a, c.a) : vec4(0.0); }
-vec4 awesomecam_picture(vec2 st) { return awesomecam_straight(texture(awesomecam_src, awesomecam_tex(awesomecam_frameUV(st)))); }
-vec4 awesomecam_input(vec2 st) { return texture(awesomecam_aux, awesomecam_tex(awesomecam_frameUV(st))); }
-vec4 awesomecam_image(vec2 st) { return texture(awesomecam_img, vec2(st.x, 1.0 - st.y)); }
+vec2 canawesome_tex(vec2 c) { return u.flags.y > 0.5 ? vec2(c.x, 1.0 - c.y) : c; }
+vec2 canawesome_frameUV(vec2 st) { vec2 q = clamp(vec2(st.x, 1.0 - st.y), 0.0, 1.0); return u.frame.xy + q * u.frame.zw; }
+vec4 canawesome_straight(vec4 c) { return c.a > 1e-5 ? vec4(c.rgb / c.a, c.a) : vec4(0.0); }
+vec4 canawesome_picture(vec2 st) { return canawesome_straight(texture(canawesome_src, canawesome_tex(canawesome_frameUV(st)))); }
+vec4 canawesome_input(vec2 st) { return texture(canawesome_aux, canawesome_tex(canawesome_frameUV(st))); }
+vec4 canawesome_image(vec2 st) { return texture(canawesome_img, vec2(st.x, 1.0 - st.y)); }
 )";
 const char* const kUserSuffix = R"(
 void main()
 {
     vec2 q = (uv - u.frame.xy) / max(u.frame.zw, vec2(1e-6));
     if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) {
-        awesomecam_out = texture(awesomecam_aux, awesomecam_tex(uv));
+        canawesome_out = texture(canawesome_aux, canawesome_tex(uv));
         return;
     }
     vec2 st = vec2(q.x, 1.0 - q.y);
@@ -92,7 +92,7 @@ void main()
     mainImage(c, st * iResolution.xy);
     c = clamp(c, 0.0, 1.0);
     vec4 result = vec4(c.rgb * c.a, c.a);
-    awesomecam_out = u.info.z < 1.0 ? mix(awesomecam_input(st), result, u.info.z) : result;
+    canawesome_out = u.info.z < 1.0 ? mix(canawesome_input(st), result, u.info.z) : result;
 }
 )";
 
@@ -103,8 +103,8 @@ QByteArray wrapUserShader(const std::string& code)
     QString body = QString::fromStdString(code);
     static const QRegularExpression ch0(QStringLiteral(R"(\btexture\s*\(\s*iChannel0\s*,)"));
     static const QRegularExpression ch1(QStringLiteral(R"(\btexture\s*\(\s*iChannel1\s*,)"));
-    body.replace(ch0, QStringLiteral("awesomecam_picture("));
-    body.replace(ch1, QStringLiteral("awesomecam_image("));
+    body.replace(ch0, QStringLiteral("canawesome_picture("));
+    body.replace(ch1, QStringLiteral("canawesome_image("));
     return QByteArray(kUserPrefix) + "#line 1\n" + body.toUtf8() + kUserSuffix;
 }
 
@@ -811,9 +811,9 @@ Effects::Effects(QRhi* rhi) : res_(std::make_unique<Resources>())
 {
     Resources& r = *res_;
     r.rhi = rhi;
-    r.vs = loadShader(":/awesomecam/render/shaders/filter.vert.qsb");
-    r.fs = loadShader(":/awesomecam/render/shaders/filter.frag.qsb");
-    r.particles = loadShader(":/awesomecam/render/shaders/particles.frag.qsb");
+    r.vs = loadShader(":/canawesome/render/shaders/filter.vert.qsb");
+    r.fs = loadShader(":/canawesome/render/shaders/filter.frag.qsb");
+    r.particles = loadShader(":/canawesome/render/shaders/particles.frag.qsb");
     r.sampler.reset(rhi->newSampler(QRhiSampler::Linear, QRhiSampler::Linear, QRhiSampler::None, QRhiSampler::ClampToEdge, QRhiSampler::ClampToEdge));
     r.sampler->create();
     r.dummy.reset(rhi->newTexture(QRhiTexture::RGBA8, QSize(1, 1)));
@@ -1031,4 +1031,4 @@ void Effects::render(QRhiCommandBuffer* cb, QRhiResourceUpdateBatch* updates, co
     if (pending != nullptr) pending->release();
 }
 
-} // namespace awesomecam::render
+} // namespace canawesome::render

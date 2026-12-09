@@ -5,10 +5,10 @@
 #include "PortableMode.hpp"
 #include "TaskbarProgress.hpp"
 
-#include "awesomecam/core/Captions.hpp"
-#include "awesomecam/core/Filters.hpp"
-#include "awesomecam/core/Crop.hpp"
-#include "awesomecam/plugins/Plugin.hpp"
+#include "canawesome/core/Captions.hpp"
+#include "canawesome/core/Filters.hpp"
+#include "canawesome/core/Crop.hpp"
+#include "canawesome/plugins/Plugin.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -23,7 +23,7 @@
 
 #include <stdexcept>
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 namespace {
 
@@ -661,4 +661,4 @@ int ExportController::queueShapes(const QVariantList& shapes)
     return added;
 }
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

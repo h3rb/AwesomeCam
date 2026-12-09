@@ -1,21 +1,21 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/vision/Faces.hpp"
+#include "canawesome/vision/Faces.hpp"
 
 #include "Frames.hpp"
-#include "awesomecam/media/VideoDecoder.hpp"
+#include "canawesome/media/VideoDecoder.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
-#ifdef AWESOMECAM_HAVE_ONNX
+#ifdef CANAWESOME_HAVE_ONNX
 #include <onnxruntime_cxx_api.h>
 #endif
 
-namespace awesomecam::vision {
+namespace canawesome::vision {
 
-#ifdef AWESOMECAM_HAVE_ONNX
+#ifdef CANAWESOME_HAVE_ONNX
 namespace {
 
 float iou(const Face& a, const Face& b)
@@ -58,7 +58,7 @@ bool facesAvailable() { return true; }
 std::string facesUnavailableReason() { return {}; }
 
 struct FaceFinder::Impl {
-    Ort::Env env{ORT_LOGGING_LEVEL_ERROR, "awesomecam-faces"};
+    Ort::Env env{ORT_LOGGING_LEVEL_ERROR, "canawesome-faces"};
     Ort::Session session{nullptr};
     std::string inputName;
     std::vector<std::string> outputNames;
@@ -173,7 +173,7 @@ std::vector<Face> FaceFinder::find(const std::uint8_t* bgr, int width, int heigh
 #else
 
 bool facesAvailable() { return false; }
-std::string facesUnavailableReason() { return "this build of AwesomeCam cannot find faces (built without ONNX Runtime)"; }
+std::string facesUnavailableReason() { return "this build of CanAwesome cannot find faces (built without ONNX Runtime)"; }
 
 struct FaceFinder::Impl {};
 
@@ -216,4 +216,4 @@ std::vector<FaceSample> findFacesInVideo(const std::string& modelPath, const std
     return out;
 }
 
-} // namespace awesomecam::vision
+} // namespace canawesome::vision

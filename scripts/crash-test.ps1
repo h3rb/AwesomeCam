@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Entergalactic LC
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Crash test for recordings: starts awesomecam-cli capture, kills it without warning part-way through, and
+# Crash test for recordings: starts canawesome-cli capture, kills it without warning part-way through, and
 # reports how much of the recording the file on disk still holds, per track, before and after
-# `awesomecam-cli repair`. Needs ffprobe (third_party/ffmpeg/bin on Windows). Silent: no sound is played.
+# `canawesome-cli repair`. Needs ffprobe (third_party/ffmpeg/bin on Windows). Silent: no sound is played.
 #
 #   scripts/crash-test.ps1 [-Seconds 10] [-Format mkv] [-Mic] [-SystemAudio] [-Build build/windows-msvc-release]
 param(
@@ -11,11 +11,11 @@ param(
     [switch]$Mic,
     [switch]$SystemAudio,
     [string]$Build = 'build/windows-msvc-release',
-    [string]$OutDir = "$env:TEMP/awesomecam-crash-test"
+    [string]$OutDir = "$env:TEMP/canawesome-crash-test"
 )
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$cli = Join-Path $root "$Build/src/cli/awesomecam-cli.exe"
+$cli = Join-Path $root "$Build/src/cli/canawesome-cli.exe"
 $ffbin = Join-Path $root 'third_party/ffmpeg/bin'
 $env:PATH = "$ffbin;$env:PATH"
 $ffprobe = Join-Path $ffbin 'ffprobe.exe'

@@ -1,17 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/core/Timeline.hpp"
-#include "awesomecam/core/Formats.hpp"
-#include "awesomecam/core/Look.hpp"
+#include "canawesome/core/Timeline.hpp"
+#include "canawesome/core/Formats.hpp"
+#include "canawesome/core/Look.hpp"
 
-#include "awesomecam/core/Captions.hpp"
-#include "awesomecam/core/Crop.hpp"
-#include "awesomecam/core/Cursor.hpp"
-#include "awesomecam/core/Faces.hpp"
-#include "awesomecam/core/Filters.hpp"
-#include "awesomecam/core/Keyframes.hpp"
-#include "awesomecam/core/Transitions.hpp"
-#include "awesomecam/core/Zoom.hpp"
+#include "canawesome/core/Captions.hpp"
+#include "canawesome/core/Crop.hpp"
+#include "canawesome/core/Cursor.hpp"
+#include "canawesome/core/Faces.hpp"
+#include "canawesome/core/Filters.hpp"
+#include "canawesome/core/Keyframes.hpp"
+#include "canawesome/core/Transitions.hpp"
+#include "canawesome/core/Zoom.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -19,7 +19,7 @@
 #include <cstdlib>
 #include <stdexcept>
 
-namespace awesomecam::core {
+namespace canawesome::core {
 
 namespace {
 
@@ -404,7 +404,7 @@ Json markerJson(const Marker& k)
 
 Json Project::toJson() const
 {
-    Json j = {{"format", "awesomecam-project/0"}, {"nextId", nextId}, {"media", Json::array()}, {"tracks", Json::array()}};
+    Json j = {{"format", "canawesome-project/0"}, {"nextId", nextId}, {"media", Json::array()}, {"tracks", Json::array()}};
     for (const auto& m : media) {
         Json mj = {{"id", m.id}, {"path", m.path}, {"duration", toSeconds(m.duration)}, {"video", m.video}, {"audio", m.audio}};
         if (!m.kind.empty()) mj["kind"] = m.kind;
@@ -434,7 +434,7 @@ Project Project::fromJson(const Json& j)
 {
     try {
         if (!j.at("format").is_string() || !isProjectFormat(j.at("format").get<std::string>()))
-            throw std::invalid_argument("not an awesomecam-project/0 document");
+            throw std::invalid_argument("not an canawesome-project/0 document");
         Project p;
         p.nextId = j.at("nextId").get<int>();
         if (j.contains("look") && j["look"].is_object()) p.look = j["look"];
@@ -1960,4 +1960,4 @@ void addTimelineCommands(CommandBus& bus, Project& p)
             });
 }
 
-} // namespace awesomecam::core
+} // namespace canawesome::core

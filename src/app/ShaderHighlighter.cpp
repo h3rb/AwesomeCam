@@ -9,7 +9,7 @@
 
 #include <vector>
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 namespace {
 
@@ -100,4 +100,4 @@ void ShaderHighlighter::setDocument(QQuickTextDocument* document)
     emit documentChanged();
 }
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

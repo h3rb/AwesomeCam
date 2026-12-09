@@ -13,12 +13,12 @@ FetchContent_Declare(quickjs
     EXCLUDE_FROM_ALL)
 FetchContent_MakeAvailable(quickjs)
 
-add_library(awesomecam_plugins STATIC src/Plugin.cpp)
-add_library(AwesomeCam::plugins ALIAS awesomecam_plugins)
-target_include_directories(awesomecam_plugins PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(awesomecam_plugins PRIVATE qjs)
-awesomecam_set_warnings(awesomecam_plugins)
+add_library(canawesome_plugins STATIC src/Plugin.cpp)
+add_library(CanAwesome::plugins ALIAS canawesome_plugins)
+target_include_directories(canawesome_plugins PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_link_libraries(canawesome_plugins PRIVATE qjs)
+canawesome_set_warnings(canawesome_plugins)
 
 # First-party plugins ship next to the executables in plugins/<name>/.
-set(AWESOMECAM_BUILTIN_PLUGINS "${CMAKE_CURRENT_SOURCE_DIR}/builtin" CACHE INTERNAL "")
+set(CANAWESOME_BUILTIN_PLUGINS "${CMAKE_CURRENT_SOURCE_DIR}/builtin" CACHE INTERNAL "")
 install(DIRECTORY builtin/ DESTINATION ${CMAKE_INSTALL_BINDIR}/plugins)

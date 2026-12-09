@@ -15,8 +15,8 @@
 #include "SidebarTest.hpp"
 #include "StripTest.hpp"
 #include "WindowPlacement.hpp"
-#include "awesomecam/core/BuildInfo.hpp"
-#include "awesomecam/core/Filters.hpp"
+#include "canawesome/core/BuildInfo.hpp"
+#include "canawesome/core/Filters.hpp"
 
 #include <QCommandLineParser>
 #include <QDir>
@@ -49,28 +49,28 @@ int main(int argc, char* argv[])
 {
     // QApplication (not QGuiApplication) for the tray icon's menu, which is a widget.
     QApplication app(argc, argv);
-    const auto& info = awesomecam::core::buildInfo();
-    QGuiApplication::setApplicationName(QStringLiteral("AwesomeCam"));
-    // No organization name: Qt puts it in the data path (%APPDATA%\<organization>\AwesomeCam), and the app's
-    // folder should be %APPDATA%\AwesomeCam. QSettings falls back to the domain when the name is empty, so the
-    // settings live under AwesomeCam too (HKCU\Software\AwesomeCam\AwesomeCam).
-    QGuiApplication::setOrganizationDomain(QStringLiteral("AwesomeCam"));
+    const auto& info = canawesome::core::buildInfo();
+    QGuiApplication::setApplicationName(QStringLiteral("CanAwesome"));
+    // No organization name: Qt puts it in the data path (%APPDATA%\<organization>\CanAwesome), and the app's
+    // folder should be %APPDATA%\CanAwesome. QSettings falls back to the domain when the name is empty, so the
+    // settings live under CanAwesome too (HKCU\Software\CanAwesome\CanAwesome).
+    QGuiApplication::setOrganizationDomain(QStringLiteral("CanAwesome"));
     QGuiApplication::setApplicationVersion(
         QString::fromUtf8(info.version.data(), static_cast<qsizetype>(info.version.size())));
     // Before any QSettings or QML engine exists: both read the locations it sets.
-    const bool portable = !awesomecam::app::enablePortableMode().isEmpty();
+    const bool portable = !canawesome::app::enablePortableMode().isEmpty();
     // Then, before anything reads settings or the data folder (crash reports, autosaves, the QML engine).
-    if (const QString moved = awesomecam::app::moveOldAppData(); !moved.isEmpty())
+    if (const QString moved = canawesome::app::moveOldAppData(); !moved.isEmpty())
         std::fprintf(stderr, "moved from an older version's folder: %s\n", qPrintable(moved));
     // After the name and portable mode, which choose the folder; before anything that could crash.
-    awesomecam::app::CrashReports::install();
+    canawesome::app::CrashReports::install();
 
     // Fusion follows the palette set in Main.qml on every platform; the native styles ignore parts of it.
     QQuickStyle::setStyle(QStringLiteral("Fusion"));
-    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/icon/awesomecam-256.png")));
+    QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/icon/canawesome-256.png")));
 
     QCommandLineParser parser;
-    parser.setApplicationDescription(QStringLiteral("AwesomeCam. Pass up to four video files to preview them as timeline tracks."));
+    parser.setApplicationDescription(QStringLiteral("CanAwesome. Pass up to four video files to preview them as timeline tracks."));
     parser.addHelpOption();
     parser.addVersionOption();
     const QCommandLineOption hwOption(QStringLiteral("hw"),
@@ -115,11 +115,11 @@ int main(int argc, char* argv[])
                        regionTestOption, hotkeyTestOption, countdownTestOption, editTestOption});
     const QCommandLineOption agentOption(QStringLiteral("agent"),
                                          QStringLiteral("Turn on the agent socket for this run (JSON-RPC on the local socket "
-                                                        "awesomecam-agent; see awesomecam-cli call)."));
+                                                        "canawesome-agent; see canawesome-cli call)."));
     parser.addOption(agentOption);
     const QCommandLineOption exportOption(QStringLiteral("export"),
                                           QStringLiteral("Render the timeline to <file> (.mp4 or .mkv, .gif, or .png for one frame) without opening a window, "
-                                                         "then exit. The timeline is the project (.awesomecam) or the video "
+                                                         "then exit. The timeline is the project (.canawesome) or the video "
                                                          "files given, one per track."),
                                           QStringLiteral("file"));
     const QCommandLineOption exportSizeOption(QStringLiteral("export-size"), QStringLiteral("Export size (default 1920x1080)."),
@@ -160,13 +160,14 @@ int main(int argc, char* argv[])
                                              QStringLiteral("Smoke test: crash at once, so a crash report is written to the crashes folder."));
     parser.addOption(crashTestOption);
     parser.process(app);
-    if (parser.isSet(crashTestOption)) awesomecam::app::CrashReports::crashForTest();
+    if (parser.isSet(crashTestOption)) canawesome::app::CrashReports::crashForTest();
 
     if (parser.isSet(exportOption)) {
         // Headless: build the timeline, render it on this thread, print progress, exit.
-        awesomecam::app::ProjectController project;
+        canawesome::app::ProjectController project;
         const QStringList inputs = parser.positionalArguments();
-        const bool ok = inputs.size() == 1 && (inputs.front().endsWith(QStringLiteral(".awesomecam"), Qt::CaseInsensitive)
+        const bool ok = inputs.size() == 1 && (inputs.front().endsWith(QStringLiteral(".canawesome"), Qt::CaseInsensitive)
+                                                  || inputs.front().endsWith(QStringLiteral(".awesomecam"), Qt::CaseInsensitive)
                                                   || inputs.front().endsWith(QStringLiteral(".camawesome"), Qt::CaseInsensitive))
                             ? project.load(inputs.front())
                             : !inputs.isEmpty() && project.addFiles(inputs);
@@ -175,30 +176,30 @@ int main(int argc, char* argv[])
                          inputs.isEmpty() ? "give a project or video files" : project.error().toUtf8().constData());
             return 2;
         }
-        awesomecam::render::ExportOptions o;
+        canawesome::render::ExportOptions o;
         o.path = QFileInfo(parser.value(exportOption)).absoluteFilePath().toStdString();
         const QStringList wh = parser.value(exportSizeOption).split(QLatin1Char('x'));
         o.width = wh.value(0).toInt();
         o.height = wh.value(1).toInt();
         o.fps = parser.value(exportFpsOption).toInt();
-        o.pluginsDir = awesomecam::app::ExportController::pluginsDir().toStdString();
-        o.zooms = awesomecam::core::zoomRegions(project.project());
-        o.trackKinds = awesomecam::core::trackKinds(project.project());
-        o.look = awesomecam::core::lookOf(project.project().look);
+        o.pluginsDir = canawesome::app::ExportController::pluginsDir().toStdString();
+        o.zooms = canawesome::core::zoomRegions(project.project());
+        o.trackKinds = canawesome::core::trackKinds(project.project());
+        o.look = canawesome::core::lookOf(project.project().look);
         o.markers = project.project().markers;
-        const auto clips = awesomecam::app::ExportController::clipsOf(project.project());
+        const auto clips = canawesome::app::ExportController::clipsOf(project.project());
         if (parser.isSet(exportMaxOption)) {
             std::int64_t end = 0;
             for (const auto& c : clips) end = (std::max)(end, c.startNs + c.durationNs);
-            o.bitrate = awesomecam::app::ExportController::bitrateForSize(
+            o.bitrate = canawesome::app::ExportController::bitrateForSize(
                 parser.value(exportMaxOption).toDouble(), static_cast<double>(end) / 1e9, o.audio,
-                awesomecam::app::ExportController::bitrateFor("high", o.codec, o.width, o.height, o.fps));
+                canawesome::app::ExportController::bitrateFor("high", o.codec, o.width, o.height, o.fps));
         }
         try {
             int lastPercent = -1;
-            const auto r = awesomecam::render::exportTimeline(
+            const auto r = canawesome::render::exportTimeline(
                 clips, o,
-                [&lastPercent](const awesomecam::render::ExportProgress& p) {
+                [&lastPercent](const canawesome::render::ExportProgress& p) {
                     const int percent = static_cast<int>(100 * p.frames / (std::max<std::int64_t>)(p.totalFrames, 1));
                     if (percent / 10 == lastPercent / 10) return;
                     lastPercent = percent;
@@ -217,9 +218,9 @@ int main(int argc, char* argv[])
     }
 
     const QStringList size = parser.value(sizeOption).split(QLatin1Char('x'));
-    awesomecam::app::CrashReports crashReports; // outlives the engine that refers to it
+    canawesome::app::CrashReports crashReports; // outlives the engine that refers to it
     QQmlApplicationEngine engine;
-    engine.addImageProvider(QStringLiteral("thumbnails"), new awesomecam::app::Thumbnails); // the engine owns it
+    engine.addImageProvider(QStringLiteral("thumbnails"), new canawesome::app::Thumbnails); // the engine owns it
     engine.rootContext()->setContextProperty(QStringLiteral("appVersion"), QGuiApplication::applicationVersion());
     engine.rootContext()->setContextProperty(QStringLiteral("portableMode"), portable);
     engine.rootContext()->setContextProperty(QStringLiteral("crashReports"), &crashReports);
@@ -240,7 +241,7 @@ int main(int argc, char* argv[])
     modes.removeAll(QStringLiteral("hw"));
     modes.removeAll(QStringLiteral("agent"));
     const bool rememberWindow = modes.isEmpty();
-    const QRect savedPlace = rememberWindow ? awesomecam::app::savedWindowGeometry() : QRect();
+    const QRect savedPlace = rememberWindow ? canawesome::app::savedWindowGeometry() : QRect();
     QVariantMap initial{
         {QStringLiteral("initialFiles"), parser.positionalArguments()},
         {QStringLiteral("hardware"), parser.value(hwOption)},
@@ -257,28 +258,28 @@ int main(int argc, char* argv[])
     engine.setInitialProperties(initial);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
-    engine.loadFromModule(QStringLiteral("AwesomeCam"), QStringLiteral("Main"));
+    engine.loadFromModule(QStringLiteral("CanAwesome"), QStringLiteral("Main"));
     if (rememberWindow && !engine.rootObjects().isEmpty()) {
         if (auto* main = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
-            if (awesomecam::app::savedWindowMaximized()) main->setWindowStates(Qt::WindowMaximized);
-            awesomecam::app::trackWindowPlacement(main);
+            if (canawesome::app::savedWindowMaximized()) main->setWindowStates(Qt::WindowMaximized);
+            canawesome::app::trackWindowPlacement(main);
         }
     }
 
     auto* preview = engine.rootObjects().isEmpty()
                         ? nullptr
-                        : engine.rootObjects().constFirst()->findChild<awesomecam::app::PreviewItem*>(QStringLiteral("preview"));
+                        : engine.rootObjects().constFirst()->findChild<canawesome::app::PreviewItem*>(QStringLiteral("preview"));
     if (preview != nullptr) preview->setCallouts(parser.value(calloutsOption).toInt());
     if (parser.isSet(agentOption) && !engine.rootObjects().isEmpty()) {
         // Say where the socket is (or why it is not), for scripts that start the app and then connect.
-        if (auto* agent = engine.rootObjects().constFirst()->findChild<awesomecam::app::AgentServer*>(QStringLiteral("agent"))) {
+        if (auto* agent = engine.rootObjects().constFirst()->findChild<canawesome::app::AgentServer*>(QStringLiteral("agent"))) {
             const auto report = [agent] { std::fprintf(stderr, "agent: %s\n", agent->status().toUtf8().constData()); };
             report();
-            QObject::connect(agent, &awesomecam::app::AgentServer::statusChanged, agent, report);
+            QObject::connect(agent, &canawesome::app::AgentServer::statusChanged, agent, report);
         }
     }
     if ((parser.isSet(journalCrashOption) || parser.isSet(journalRecoverOption)) && !engine.rootObjects().isEmpty()) {
-        auto* project = engine.rootObjects().constFirst()->findChild<awesomecam::app::ProjectController*>(QStringLiteral("project"));
+        auto* project = engine.rootObjects().constFirst()->findChild<canawesome::app::ProjectController*>(QStringLiteral("project"));
         if (project == nullptr) return 1;
         const bool crash = parser.isSet(journalCrashOption);
         const QString file = parser.value(crash ? journalCrashOption : journalRecoverOption);
@@ -310,7 +311,7 @@ int main(int argc, char* argv[])
             const bool ok = project->recover(newest.value(QStringLiteral("path")).toString());
             QFile in(file);
             const bool same = ok && in.open(QIODevice::ReadOnly) &&
-                              awesomecam::core::Json::parse(in.readAll().toStdString()) == project->project().toJson();
+                              canawesome::core::Json::parse(in.readAll().toStdString()) == project->project().toJson();
             std::printf("recovered: %s, same project: %s, modified: %s, undo \"%s\", still offered: %lld\n", ok ? "yes" : "no",
                         same ? "yes" : "no", project->modified() ? "yes" : "no", project->undoText().toUtf8().constData(),
                         static_cast<long long>(project->recoverable().size()));
@@ -325,20 +326,20 @@ int main(int argc, char* argv[])
     if (parser.isSet(stripTestOption) && !engine.rootObjects().isEmpty()) {
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
         if (window == nullptr) return 1;
-        awesomecam::app::startStripTest(window, parser.value(stripTestOption));
+        canawesome::app::startStripTest(window, parser.value(stripTestOption));
     }
     if (parser.isSet(marksTestOption) && !engine.rootObjects().isEmpty()) {
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
         if (window == nullptr) return 1;
-        awesomecam::app::startMarksTest(window);
+        canawesome::app::startMarksTest(window);
     }
     if (parser.isSet(sidebarTestOption) && !engine.rootObjects().isEmpty()) {
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
         if (window == nullptr) return 1;
-        awesomecam::app::startSidebarTest(window, parser.value(sidebarTestOption));
+        canawesome::app::startSidebarTest(window, parser.value(sidebarTestOption));
     }
     if (parser.isSet(editTestOption) && !engine.rootObjects().isEmpty()) {
-        auto* project = engine.rootObjects().constFirst()->findChild<awesomecam::app::ProjectController*>(QStringLiteral("project"));
+        auto* project = engine.rootObjects().constFirst()->findChild<canawesome::app::ProjectController*>(QStringLiteral("project"));
         if (project == nullptr) return 1;
         const QString file = parser.value(editTestOption);
         const bool exitAfter = !parser.isSet(grabOption);
@@ -374,11 +375,11 @@ int main(int argc, char* argv[])
     }
     if (parser.isSet(benchOption) && !engine.rootObjects().isEmpty()) {
         if (preview == nullptr) return 1;
-        awesomecam::app::PreviewBench::Options opts;
+        canawesome::app::PreviewBench::Options opts;
         opts.playSeconds = parser.value(benchOption).toDouble();
         opts.reportPath = parser.value(reportOption);
-        auto* bench = new awesomecam::app::PreviewBench(preview, opts, &app);
-        QObject::connect(bench, &awesomecam::app::PreviewBench::finished, &app, [](int code) { QCoreApplication::exit(code); });
+        auto* bench = new canawesome::app::PreviewBench(preview, opts, &app);
+        QObject::connect(bench, &canawesome::app::PreviewBench::finished, &app, [](int code) { QCoreApplication::exit(code); });
         bench->start();
     }
     if (parser.isSet(countdownTestOption) && !engine.rootObjects().isEmpty()) {
@@ -400,18 +401,18 @@ int main(int argc, char* argv[])
         QTimer::singleShot(1300, countdown, [countdown, file] { countdown->grabWindow().save(file); });
         QTimer::singleShot(6000, &app, [] { QCoreApplication::exit(1); });
     } else if (parser.isSet(hotkeyTestOption) && !engine.rootObjects().isEmpty()) {
-        auto* record = engine.rootObjects().constFirst()->findChild<awesomecam::app::GlobalShortcut*>(QStringLiteral("recordHotkey"));
+        auto* record = engine.rootObjects().constFirst()->findChild<canawesome::app::GlobalShortcut*>(QStringLiteral("recordHotkey"));
         if (record == nullptr) return 1;
         // Linux binds through the portal asynchronously, so the state is printed when the test ends.
         auto printRecord = [record] {
             std::printf("record hotkey %s: %s\n", record->sequence().toUtf8().constData(), record->registered() ? "registered" : "not registered");
         };
-        auto* tray = engine.rootObjects().constFirst()->findChild<awesomecam::app::RecordTray*>(QStringLiteral("tray"));
+        auto* tray = engine.rootObjects().constFirst()->findChild<canawesome::app::RecordTray*>(QStringLiteral("tray"));
         std::printf("tray icon: %s\n", tray == nullptr ? "missing" : !tray->available() ? "no tray on this desktop" : tray->visible() ? "shown" : "hidden");
-        auto* spare = new awesomecam::app::GlobalShortcut(&app);
+        auto* spare = new canawesome::app::GlobalShortcut(&app);
         spare->setDescription(QStringLiteral("Hotkey test"));
         spare->setSequence(QStringLiteral("Ctrl+Shift+F24"));
-        QObject::connect(spare, &awesomecam::app::GlobalShortcut::activated, &app, [printRecord] {
+        QObject::connect(spare, &canawesome::app::GlobalShortcut::activated, &app, [printRecord] {
             printRecord();
             std::printf("Ctrl+Shift+F24 arrived\n");
             std::fflush(stdout);
@@ -462,8 +463,8 @@ int main(int argc, char* argv[])
             QCoreApplication::exit(r.size() == 4 ? 0 : 1);
         });
     } else if (parser.isSet(recordOption) && !engine.rootObjects().isEmpty()) {
-        auto* rec = engine.rootObjects().constFirst()->findChild<awesomecam::app::RecorderController*>(QStringLiteral("recorder"));
-        auto* project = engine.rootObjects().constFirst()->findChild<awesomecam::app::ProjectController*>(QStringLiteral("project"));
+        auto* rec = engine.rootObjects().constFirst()->findChild<canawesome::app::RecorderController*>(QStringLiteral("recorder"));
+        auto* project = engine.rootObjects().constFirst()->findChild<canawesome::app::ProjectController*>(QStringLiteral("project"));
         if (rec == nullptr || project == nullptr) return 1;
         const int ms = static_cast<int>(parser.value(recordOption).toDouble() * 1000);
         const QString grab = parser.value(grabOption);
@@ -497,7 +498,7 @@ int main(int argc, char* argv[])
                     }
                 });
             }
-            QObject::connect(rec, &awesomecam::app::RecorderController::recordingChanged, rec, [rec, project] {
+            QObject::connect(rec, &canawesome::app::RecorderController::recordingChanged, rec, [rec, project] {
                 if (rec->recording()) return;
                 std::printf("%s\n", rec->message().toUtf8().constData());
                 for (const QVariant& t : rec->tracks()) {

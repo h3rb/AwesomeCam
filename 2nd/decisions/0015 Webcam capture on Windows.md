@@ -12,7 +12,7 @@ The recorder 0.1 (M2 in the [dev plan](https://claude.ai/artifact/3Fio2kpAxDZQFU
 - **Media Foundation source reader** (`capture::CameraCapture`, `src/capture/src/win/MfCamera.cpp`). With advanced video processing on, the reader decodes MJPG and converts YUY2 or NV12 to 32-bit RGB, so one code path handles every camera, including virtual ones. The closest mode to the wanted size, then rate, is picked (default 1920×1080 at 30 fps).
 - **Frames are copied into a BGRA texture on the camera's own D3D11 device**, and a second hardware encoder (the same `D3D11FfmpegEncoder` as the screen) writes them to **their own video track**, titled with the camera's name. Its own device keeps the camera and screen threads off each other's immediate context. The copy is about 250 MB/s at 1080p30, small next to the screen path. Zero-copy (the reader's D3D11 mode) can come later if a profile shows the need.
 - **Frame times:** the driver's capture time (`MFSampleExtension_DeviceReferenceSystemTime`) when present, else the reader's sample time, else arrival time. Both of the first two are QPC in 100 ns, the capture clock. A value is used only if it falls within a second before the frame's arrival.
-- `awesomecam-cli capture --webcam NAME [--webcam-size WxH] [--webcam-fps N]`; `--list` lists cameras. Linux has no camera backend yet (V4L2 or the camera portal, with M3).
+- `canawesome-cli capture --webcam NAME [--webcam-size WxH] [--webcam-fps N]`; `--list` lists cameras. Linux has no camera backend yet (V4L2 or the camera portal, with M3).
 
 ## Measurements (REMORSE, `capture --no-video --webcam X --seconds 3`, NVENC)
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A picture file opens as a long video that shows that picture: what lets PNG and JPEG files sit on the
 // timeline like any clip. FFmpeg builds only.
-#include "awesomecam/media/VideoDecoder.hpp"
+#include "canawesome/media/VideoDecoder.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -12,7 +12,7 @@
 #include <fstream>
 #include <vector>
 
-using namespace awesomecam::media;
+using namespace canawesome::media;
 namespace fs = std::filesystem;
 
 namespace {
@@ -112,7 +112,7 @@ TEST_CASE("picture files are known by their extension", "[media][still]")
 
 TEST_CASE("a picture decodes as a day-long video of itself, from wherever it is sought", "[media][still]")
 {
-    const fs::path path = fs::temp_directory_path() / "awesomecam-still-test.bmp";
+    const fs::path path = fs::temp_directory_path() / "canawesome-still-test.bmp";
     writeBmp(path, 64, 48);
     {
         auto decoder = VideoDecoder::open(path.string());
@@ -155,7 +155,7 @@ TEST_CASE("an animated GIF plays its frames over and over, see-through where it 
 {
     CHECK(isAnimatedPicture("C:/clips/Spinner.GIF"));
     CHECK_FALSE(isAnimatedPicture("logo.png"));
-    const fs::path path = fs::temp_directory_path() / "awesomecam-animated-test.gif";
+    const fs::path path = fs::temp_directory_path() / "canawesome-animated-test.gif";
     writeGif(path, 16, 8);
     {
         auto decoder = VideoDecoder::open(path.string());

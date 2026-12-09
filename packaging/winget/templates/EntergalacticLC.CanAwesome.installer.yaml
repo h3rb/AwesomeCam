@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+PackageIdentifier: EntergalacticLC.CanAwesome
+PackageVersion: {{VERSION}}
+MinimumOSVersion: 10.0.19045.0
+# CPack NSIS installer: silent switch /S is implied for nullsoft. It requests admin rights itself.
+InstallerType: nullsoft
+Scope: machine
+ElevationRequirement: elevatesSelf
+UpgradeBehavior: install
+# CPACK_PACKAGE_INSTALL_REGISTRY_KEY: the uninstall registry key name. Never changes.
+ProductCode: CanAwesome
+ReleaseDate: {{RELEASE_DATE}}
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/h3rb/CanAwesome/releases/download/v{{VERSION}}/CanAwesome-{{VERSION}}-windows-x64-setup.exe
+    InstallerSha256: {{INSTALLER_SHA256}}
+ManifestType: installer
+ManifestVersion: 1.10.0

@@ -8,7 +8,7 @@
 #include <QSettings>
 #include <QWindow>
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 // Where the main window was, kept in the settings ("window/geometry", "window/maximized") so the next start opens
 // it in the same place and size. The geometry is the window's normal (not maximized) frame.
@@ -54,4 +54,4 @@ inline void trackWindowPlacement(QWindow* w)
     QObject::connect(w, &QWindow::windowStateChanged, w, save);
 }
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

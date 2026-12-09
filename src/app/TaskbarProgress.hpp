@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 // The app's taskbar button as a progress bar (Windows; nothing elsewhere): an export fills it, so it can be
 // followed from another app, and the button flashes when a long export ends while the app is in the back.
@@ -16,4 +16,4 @@ void clear();
 void flashIfInBack();
 
 } // namespace taskbar
-} // namespace awesomecam::app
+} // namespace canawesome::app

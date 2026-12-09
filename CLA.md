@@ -1,10 +1,10 @@
-# AwesomeCam Contributor License Agreement
+# CanAwesome Contributor License Agreement
 
 Version 1.0, 2026-12-02
 
 > Draft. Must be reviewed by a lawyer before Entergalactic LC launches paid editions. Changes to this text get a new version number; contributors who signed an earlier version are asked to sign again.
 
-This agreement is between you ("You") and **Entergalactic LC, a Wyoming limited liability company** ("the Company"), the owner and maintainer of AwesomeCam ("the Project"). You accept it by signing through CLA Assistant on GitHub. It applies to every Contribution You submit to the Project, before or after signing.
+This agreement is between you ("You") and **Entergalactic LC, a Wyoming limited liability company** ("the Company"), the owner and maintainer of CanAwesome ("the Project"). You accept it by signing through CLA Assistant on GitHub. It applies to every Contribution You submit to the Project, before or after signing.
 
 ## 1. Definitions
 

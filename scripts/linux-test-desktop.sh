@@ -15,7 +15,7 @@
 # Usage: scripts/linux-test-desktop.sh gnome|sway [--size 1920x1080] [--refresh 60] -- command [args...]
 # Example:
 #   scripts/linux-test-desktop.sh sway --refresh 120 -- \
-#       build/linux-gcc-release/src/cli/awesomecam-cli capture --gate --fps 120 --seconds 30 --out /tmp/a.mkv
+#       build/linux-gcc-release/src/cli/canawesome-cli capture --gate --fps 120 --seconds 30 --out /tmp/a.mkv
 set -euo pipefail
 
 if [ "${1:-}" != "--inner" ]; then
@@ -64,7 +64,7 @@ fi
 case "$desktop" in
 gnome)
     export XDG_CURRENT_DESKTOP=GNOME
-    display_name=awesomecam-gnome
+    display_name=canawesome-gnome
     # Mutter's virtual monitors take WxH (refresh 60) up to GNOME 46; later versions also take WxH@R.
     monitor="$size"
     if gnome-shell --help 2>&1 | grep -q "WxH@R"; then monitor="${size}@${refresh}"; fi
@@ -120,14 +120,14 @@ export WAYLAND_DISPLAY="$display_name"
 dbus-update-activation-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE ${XDG_CONFIG_HOME:+XDG_CONFIG_HOME}
 
 if [ "$desktop" = sway ]; then
-    /usr/libexec/xdg-desktop-portal-wlr -c "$work/xdpw.conf" -l "${AWESOMECAM_XDPW_LOG:-WARN}" >"$work/xdpw.log" 2>&1 & pids+=($!)
+    /usr/libexec/xdg-desktop-portal-wlr -c "$work/xdpw.conf" -l "${CANAWESOME_XDPW_LOG:-WARN}" >"$work/xdpw.log" 2>&1 & pids+=($!)
 fi
 sleep 2 # let the shell finish starting (GNOME registers its D-Bus services late)
 
 echo "test desktop: $desktop on $WAYLAND_DISPLAY, $size at ${refresh} Hz requested; logs in $work" >&2
 status=0
 DISPLAY="$outer_display" "$@" || status=$?
-if [ "${AWESOMECAM_KEEP_LOGS:-}" = 1 ]; then
-    mkdir -p /tmp/awesomecam-test-desktop && cp "$work"/*.log /tmp/awesomecam-test-desktop/ 2>/dev/null || true
+if [ "${CANAWESOME_KEEP_LOGS:-}" = 1 ]; then
+    mkdir -p /tmp/canawesome-test-desktop && cp "$work"/*.log /tmp/canawesome-test-desktop/ 2>/dev/null || true
 fi
 exit "$status"

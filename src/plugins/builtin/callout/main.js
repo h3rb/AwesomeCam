@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Callout: a rounded box with text and an arrow towards a target. Written against the plugin API the
-// app's own effects use (src/plugins/include/awesomecam/plugins/Plugin.hpp).
+// app's own effects use (src/plugins/include/canawesome/plugins/Plugin.hpp).
 
 function easeOutBack(t) {
     const c1 = 1.70158, c3 = c1 + 1;

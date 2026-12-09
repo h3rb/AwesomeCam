@@ -1,7 +1,7 @@
 "AppBuild"
 {
 	"AppID" "{{STEAM_APP_ID}}"
-	"Desc" "AwesomeCam {{VERSION}}"
+	"Desc" "CanAwesome {{VERSION}}"
 	"ContentRoot" "{{CONTENT_ROOT}}"
 	"BuildOutput" "{{BUILD_OUTPUT}}"
 	"SetLive" ""

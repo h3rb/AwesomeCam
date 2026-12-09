@@ -6,7 +6,7 @@
 
 #include <QString>
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 // Folder that holds portable.txt, or empty for an installed copy.
 QString portableRoot();
@@ -16,7 +16,8 @@ QString portableRoot();
 // runs installed (no marker, or the folder cannot be written, e.g. read-only media).
 QString enablePortableMode();
 
-// Where older versions kept their settings and data folder, newest first. The app was called CamAwesome:
+// Where older versions kept their settings and data folder, newest first. The app was called AwesomeCam:
+// %APPDATA%\AwesomeCam (settings HKCU\Software\AwesomeCam\AwesomeCam). Before that it was CamAwesome:
 // %APPDATA%\CamAwesome (settings HKCU\Software\CamAwesome\CamAwesome), and before 0.0.2 under the company's
 // name, %APPDATA%\Entergalactic LC\CamAwesome (HKCU\Software\Entergalactic LC\CamAwesome).
 struct OldPlace {
@@ -25,6 +26,7 @@ struct OldPlace {
     const char* folder; // data: relative to the folder that holds this version's data folder
 };
 inline constexpr OldPlace kOldPlaces[] = {
+    {"AwesomeCam", "AwesomeCam", "AwesomeCam"},
     {"CamAwesome", "CamAwesome", "CamAwesome"},
     {"Entergalactic LC", "CamAwesome", "Entergalactic LC/CamAwesome"},
 };
@@ -35,4 +37,4 @@ inline constexpr OldPlace kOldPlaces[] = {
 // the log.
 QString moveOldAppData();
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

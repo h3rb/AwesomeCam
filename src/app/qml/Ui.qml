@@ -6,7 +6,7 @@ import QtQuick.Controls
 import QtCore
 
 // Look-and-feel preferences shared by every page: whether buttons that suit it show an icon with its label or
-// the icon alone (Preferences), and where the icons are (src/app/icons, drawn for AwesomeCam).
+// the icon alone (Preferences), and where the icons are (src/app/icons, drawn for CanAwesome).
 QtObject {
     id: ui
     property Settings settings: Settings {

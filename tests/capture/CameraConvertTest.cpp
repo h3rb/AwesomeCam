@@ -11,7 +11,7 @@
 
 #include <jpeglib.h>
 
-using namespace awesomecam::capture::linux_detail;
+using namespace canawesome::capture::linux_detail;
 
 namespace {
 

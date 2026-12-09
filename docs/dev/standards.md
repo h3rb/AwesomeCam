@@ -1,10 +1,10 @@
 # Development standards
 
-How AwesomeCam is documented, versioned, signed, released and updated. Applies to every contributor, human or agent. Where this conflicts with the dev plan, this file wins; the conflicts are listed at the end.
+How CanAwesome is documented, versioned, signed, released and updated. Applies to every contributor, human or agent. Where this conflicts with the dev plan, this file wins; the conflicts are listed at the end.
 
 ## Ownership and licensing
 
-- Copyright holder: **Entergalactic LC, a Wyoming limited liability company**. Team name: **AwesomeCam Team**. The team name is a credit, not a legal entity; it never appears alone in a copyright line.
+- Copyright holder: **Entergalactic LC, a Wyoming limited liability company**. Team name: **CanAwesome Team**. The team name is a credit, not a legal entity; it never appears alone in a copyright line.
 - License: **GPL-3.0-or-later** (`LICENSE`). Store editions are sold under the same license; buyers pay for convenience and support, and may receive the source.
 - Every source file starts with:
 
@@ -51,7 +51,7 @@ Rules:
 - [SemVer 2.0](https://semver.org/). The version lives in one place: `project(VERSION …)` in the root `CMakeLists.txt`. Everything else (binary metadata, installer, manifests, release tag) derives from it.
 - Before 1.0: the monthly release bumps MINOR (`0.3.0`); fixes between bump PATCH (`0.3.1`). MINOR may break project files only with a migration.
 - From 1.0: MAJOR for breaking project-file or plugin-API changes.
-- Pre-releases: `-beta.N` (feature complete, testing) and `-rc.N` (release candidate). Set with `AWESOMECAM_VERSION_SUFFIX`.
+- Pre-releases: `-beta.N` (feature complete, testing) and `-rc.N` (release candidate). Set with `CANAWESOME_VERSION_SUFFIX`.
 - Tags: annotated, `vX.Y.Z[-pre]`, on a `main` commit. The release workflow refuses a tag that does not match `CMakeLists.txt` or has no `CHANGELOG.md` section.
 - Bump the version in `CMakeLists.txt` in the release PR, not on tag push.
 - Venue mappings: Windows file version `X.Y.Z.0`; MSIX `X.Y.Z.0` (Store requires the fourth part to be 0); Steam and itch take the full string as a label.
@@ -82,11 +82,11 @@ Process (the step-by-step checklist with commands: [release.md](release.md)):
 1. **Release PR**: bump the version in `CMakeLists.txt`, finalize `CHANGELOG.md`, bump `THIRD_PARTY_NOTICES.md` if dependencies moved. CI green on both platforms.
 2. **Hardware check** on REMORSE: install the CI-built package (not a local build), record, edit, export. Capture is not testable in CI or WSL2.
 3. **Tag** `vX.Y.Z` on the merged commit and push the tag. `release.yml` builds, tests, packages, writes `SHA256SUMS-*.txt` and drafts the GitHub Release.
-4. **Sign** (once a certificate exists): the workflow signs `awesomecam.exe`, `awesomecam-cli.exe`, the NSIS uninstaller and the setup `.exe` before checksums are computed. Signing the uninstaller embedded in an NSIS installer needs a custom CPack NSIS template; set that up with the certificate.
+4. **Sign** (once a certificate exists): the workflow signs `canawesome.exe`, `canawesome-cli.exe`, the NSIS uninstaller and the setup `.exe` before checksums are computed. Signing the uninstaller embedded in an NSIS installer needs a custom CPack NSIS template; set that up with the certificate.
 5. **Publish** the draft. A person does this; automation never publishes.
 6. **Update feed**: publish the signed appcast entry for the release (see Auto-updates).
 7. **winget**: render, validate, install-test and submit manifests (`distribution/venues/winget/README.md`). Stable only.
-8. **Stores**: build each store edition with its `AWESOMECAM_CHANNEL` from the same tag and upload per venue README. Same version string everywhere.
+8. **Stores**: build each store edition with its `CANAWESOME_CHANNEL` from the same tag and upload per venue README. Same version string everywhere.
 9. **Vault**: History line for the release, dev log entry.
 
 Hotfixes: fix on `main` and release `X.Y.Z+1` from `main`. Branch `release/X.Y` from the tag only if `main` holds unreleasable work; merge the fix to `main` first, then cherry-pick.
@@ -111,7 +111,7 @@ Keys: never in the repo. Locally in `distribution/secrets/`, in CI as repository
 
 ## Auto-updates
 
-The distribution channel is fixed at build time (`AWESOMECAM_CHANNEL`). Only `github` and `winget` builds contain an updater; store builds have it compiled out, because Steam, Microsoft Store, Epic and itch policies require their own client to update the app.
+The distribution channel is fixed at build time (`CANAWESOME_CHANNEL`). Only `github` and `winget` builds contain an updater; store builds have it compiled out, because Steam, Microsoft Store, Epic and itch policies require their own client to update the app.
 
 | Build | Update path |
 |---|---|
@@ -124,7 +124,7 @@ The distribution channel is fixed at build time (`AWESOMECAM_CHANNEL`). Only `gi
 Mechanism:
 
 - **WinSparkle** on Windows. Mature C library, works with any toolkit, reads a Sparkle appcast, verifies EdDSA (Ed25519) signatures on the download, and runs our signed NSIS installer silently (`/S`). Not Qt Installer Framework: its maintenance tool is a second app with its own UI, it does not fit winget, and it would replace the installer we already need. Not a hand-rolled updater: download, verify, elevate and replace-while-running is where updaters get security bugs.
-- **Feeds** on GitHub Pages, one per channel: `https://h3rb.github.io/AwesomeCam/appcast/stable.xml` and `beta.xml`. Not the Releases "latest" URL, which cannot serve a beta feed. Each entry carries the version, the installer URL on GitHub Releases, its EdDSA signature, minimum OS and the release-notes URL.
+- **Feeds** on GitHub Pages, one per channel: `https://h3rb.github.io/CanAwesome/appcast/stable.xml` and `beta.xml`. Not the Releases "latest" URL, which cannot serve a beta feed. Each entry carries the version, the installer URL on GitHub Releases, its EdDSA signature, minimum OS and the release-notes URL.
 - **Linux notify-only** reads the same feed for the version number and opens the release page. An apt repository can replace this later; Flathub is the long-term answer.
 
 Behaviour:

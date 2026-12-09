@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "awesomecam/core/CommandBus.hpp"
+#include "canawesome/core/CommandBus.hpp"
 
 #include <QByteArray>
 #include <QObject>
@@ -15,7 +15,7 @@
 class QNetworkAccessManager;
 class QNetworkReply;
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 // The plugins.* commands: list the plugins, look at one before adding it, add one from a folder, a .zip
 // file or a GitHub link, and remove one the user added. Every way in ends the same: the plugin is loaded
@@ -55,4 +55,4 @@ private:
     bool cancelled_ = false;
 };
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

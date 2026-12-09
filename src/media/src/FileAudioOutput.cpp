@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/media/AudioOutput.hpp"
+#include "canawesome/media/AudioOutput.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -10,7 +10,7 @@
 #include <thread>
 #include <vector>
 
-namespace awesomecam::media {
+namespace canawesome::media {
 
 namespace {
 
@@ -96,4 +96,4 @@ std::unique_ptr<AudioOutput> AudioOutput::openFile(const std::string& wavPath, i
     return std::make_unique<FileAudioOutput>(wavPath, sampleRate, channels, std::move(pull));
 }
 
-} // namespace awesomecam::media
+} // namespace canawesome::media

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/media/Recording.hpp"
+#include "canawesome/media/Recording.hpp"
 
 #include "AudioTrack.hpp"
 #include "Muxer.hpp"
@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace awesomecam::media {
+namespace canawesome::media {
 
 namespace {
 
@@ -71,4 +71,4 @@ std::unique_ptr<Recording> createRecording(const std::string& path, const Record
     return std::make_unique<FfmpegRecording>(path, options);
 }
 
-} // namespace awesomecam::media
+} // namespace canawesome::media

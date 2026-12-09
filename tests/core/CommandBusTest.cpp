@@ -1,17 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/core/CommandBus.hpp"
+#include "canawesome/core/CommandBus.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <string>
 #include <vector>
 
-using awesomecam::core::CommandBus;
-using awesomecam::core::CommandError;
-using awesomecam::core::CommandResult;
-using awesomecam::core::CommandSpec;
-using awesomecam::core::Json;
+using canawesome::core::CommandBus;
+using canawesome::core::CommandError;
+using canawesome::core::CommandResult;
+using canawesome::core::CommandSpec;
+using canawesome::core::Json;
 
 namespace {
 

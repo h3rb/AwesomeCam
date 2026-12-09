@@ -4,20 +4,20 @@ Build-side packaging: how binaries become installable artifacts. Venue-specific 
 
 | Source | Produces | Built by |
 |---|---|---|
-| CPack NSIS (`cmake/Packaging.cmake`) | `AwesomeCam-<ver>-windows-x64-setup.exe` | `scripts/package-windows.ps1` |
-| CPack ZIP | `AwesomeCam-<ver>-windows-x64-portable.zip`: no install, `AwesomeCam.exe` at the top, portable mode on | same |
-| CPack TGZ and DEB | `AwesomeCam-<ver>-linux-x86_64.tar.gz`, `AwesomeCam-<ver>-linux-amd64.deb` | `cpack` in the Linux build dir |
-| `linux/awesomecam.desktop` | Desktop entry (install rule pending an icon) | – |
-| `winget/templates/` | winget manifests (`EntergalacticLC.AwesomeCam`) | `scripts/winget-manifest.ps1` |
+| CPack NSIS (`cmake/Packaging.cmake`) | `CanAwesome-<ver>-windows-x64-setup.exe` | `scripts/package-windows.ps1` |
+| CPack ZIP | `CanAwesome-<ver>-windows-x64-portable.zip`: no install, `CanAwesome.exe` at the top, portable mode on | same |
+| CPack TGZ and DEB | `CanAwesome-<ver>-linux-x86_64.tar.gz`, `CanAwesome-<ver>-linux-amd64.deb` | `cpack` in the Linux build dir |
+| `linux/canawesome.desktop` | Desktop entry (install rule pending an icon) | – |
+| `winget/templates/` | winget manifests (`EntergalacticLC.CanAwesome`) | `scripts/winget-manifest.ps1` |
 
 File names per generator: `cmake/CPackProjectConfig.cmake.in`.
 
 ## Portable ZIP
 
-Unzip anywhere, including a USB stick, and run `AwesomeCam.exe`. Nothing is installed and nothing is written to the registry.
+Unzip anywhere, including a USB stick, and run `CanAwesome.exe`. Nothing is installed and nothing is written to the registry.
 
-- `AwesomeCam.exe` at the top is a small launcher (`src/launcher/`) that starts `bin\awesomecam.exe` with the same arguments. Only the ZIP carries it; `cmake/PortableZip.cmake` adds it while CPack stages the ZIP.
-- `portable.txt` beside it turns on portable mode (`src/app/PortableMode.cpp`): settings go to `data\settings\` and the QML cache to `data\cache\`. The app also honours a `portable.txt` next to `awesomecam.exe`. Delete the file to use the user profile instead. If the folder is read-only, the app falls back to the user profile and says so on stderr.
+- `CanAwesome.exe` at the top is a small launcher (`src/launcher/`) that starts `bin\canawesome.exe` with the same arguments. Only the ZIP carries it; `cmake/PortableZip.cmake` adds it while CPack stages the ZIP.
+- `portable.txt` beside it turns on portable mode (`src/app/PortableMode.cpp`): settings go to `data\settings\` and the QML cache to `data\cache\`. The app also honours a `portable.txt` next to `canawesome.exe`. Delete the file to use the user profile instead. If the folder is read-only, the app falls back to the user profile and says so on stderr.
 - Recordings go to the folder chosen on the Record tab (default: Videos), not into `data\`.
 - The window title ends in "(portable)" while portable mode is on.
 - `scripts/package-windows.ps1` also copies the ZIP to `build\portable-latest\` and unzips it into `build\portable-test-latest\` for review, keeping that folder's `data\` across rebuilds (`-NoTestCopy` skips both).
@@ -25,7 +25,7 @@ Unzip anywhere, including a USB stick, and run `AwesomeCam.exe`. Nothing is inst
 
 Rules:
 
-- The NSIS uninstall registry key (`CPACK_PACKAGE_INSTALL_REGISTRY_KEY = AwesomeCam`, the winget `ProductCode`) and the winget `PackageIdentifier` never change.
+- The NSIS uninstall registry key (`CPACK_PACKAGE_INSTALL_REGISTRY_KEY = CanAwesome`, the winget `ProductCode`) and the winget `PackageIdentifier` never change.
 - The installer is per-machine and asks for admin rights (CPack's NSIS template). It uninstalls the previous version before installing, silently under `/S`.
 - Every artifact name carries the full version. Every release ships `SHA256SUMS-*.txt`.
 - Qt stays dynamically linked (LGPLv3). The `.deb` bundles Qt under its install prefix because distro Qt is too old.

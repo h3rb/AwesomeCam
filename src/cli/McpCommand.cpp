@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-// awesomecam-cli mcp: a Model Context Protocol server on stdin/stdout that turns every command of a
+// canawesome-cli mcp: a Model Context Protocol server on stdin/stdout that turns every command of a
 // running app (through its agent socket) into an MCP tool.
 #include "McpCommand.hpp"
 
-#include "awesomecam/core/BuildInfo.hpp"
-#include "awesomecam/core/CommandBus.hpp"
+#include "canawesome/core/BuildInfo.hpp"
+#include "canawesome/core/CommandBus.hpp"
 
 #include "AgentConnection.hpp"
 
@@ -17,7 +17,7 @@
 #include <string>
 #include <string_view>
 
-namespace awesomecam::cli {
+namespace canawesome::cli {
 
 namespace {
 
@@ -31,24 +31,24 @@ std::optional<Json> callApp(const std::string& socket, const std::string& method
 {
     Connection c(socket);
     if (!c.ok()) {
-        why = "AwesomeCam is not running with agents allowed. Start it with --agent, or switch \"Agents\" on in "
+        why = "CanAwesome is not running with agents allowed. Start it with --agent, or switch \"Agents\" on in "
               "the Preview toolbar, then try again.";
         return std::nullopt;
     }
     const Json request = {{"jsonrpc", "2.0"}, {"id", 1}, {"method", method}, {"params", params}};
     if (!c.send(request.dump() + "\n")) {
-        why = "could not send the request to AwesomeCam";
+        why = "could not send the request to CanAwesome";
         return std::nullopt;
     }
     const auto line = c.readLine();
     if (!line) {
-        why = "AwesomeCam closed the connection without answering";
+        why = "CanAwesome closed the connection without answering";
         return std::nullopt;
     }
     try {
         return Json::parse(*line);
     } catch (const Json::exception&) {
-        why = "AwesomeCam sent something that is not JSON";
+        why = "CanAwesome sent something that is not JSON";
         return std::nullopt;
     }
 }
@@ -112,9 +112,9 @@ private:
         if (version != "2024-11-05" && version != "2025-03-26" && version != "2025-06-18") version = kLatestProtocol;
         return {{"protocolVersion", version},
                 {"capabilities", {{"tools", {{"listChanged", false}}}}},
-                {"serverInfo", {{"name", "awesomecam"}, {"title", "AwesomeCam"}, {"version", std::string(core::buildInfo().version)}}},
+                {"serverInfo", {{"name", "canawesome"}, {"title", "CanAwesome"}, {"version", std::string(core::buildInfo().version)}}},
                 {"instructions",
-                 "Tools that edit and record in the AwesomeCam project open on this computer. Times are in seconds. "
+                 "Tools that edit and record in the CanAwesome project open on this computer. Times are in seconds. "
                  "Call project_get first to see the tracks and clip ids. Every edit is one undo step: call undo to "
                  "take back a mistake. The person sees every change live."}};
     }
@@ -188,18 +188,18 @@ private:
 
 int runMcpCommand(int argc, char** argv)
 {
-    std::string socket = "awesomecam-agent";
+    std::string socket = "canawesome-agent";
     for (int i = 2; i < argc; ++i) {
         const std::string_view a = argv[i];
         if (a == "--socket" && i + 1 < argc) {
             socket = argv[++i];
         } else if (a == "--help" || a == "-h") {
-            std::cout << "Usage: awesomecam-cli mcp [--socket NAME]\n"
+            std::cout << "Usage: canawesome-cli mcp [--socket NAME]\n"
                          "\n"
-                         "A Model Context Protocol server on stdin/stdout. Each command of a running AwesomeCam\n"
+                         "A Model Context Protocol server on stdin/stdout. Each command of a running CanAwesome\n"
                          "(started with --agent, or with \"Agents\" on) becomes a tool: clip_split, record_start,\n"
                          "export_start, ... Add it to an MCP client, e.g. for Claude Code:\n"
-                         "  claude mcp add awesomecam -- awesomecam-cli mcp\n";
+                         "  claude mcp add canawesome -- canawesome-cli mcp\n";
             return 0;
         } else {
             std::cerr << "unexpected argument: " << a << '\n';
@@ -234,4 +234,4 @@ int runMcpCommand(int argc, char** argv)
     return 0;
 }
 
-} // namespace awesomecam::cli
+} // namespace canawesome::cli

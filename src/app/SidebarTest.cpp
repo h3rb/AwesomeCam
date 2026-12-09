@@ -21,7 +21,7 @@
 #include <memory>
 #include <vector>
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 namespace {
 
@@ -314,4 +314,4 @@ void startSidebarTest(QQuickWindow* window, const QString& grabFolder)
     QTimer::singleShot(1500, window, [next] { (*next)(0); });
 }
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

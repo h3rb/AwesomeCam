@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/render/Compositor.hpp"
+#include "canawesome/render/Compositor.hpp"
 
 #include <QFile>
 #include <QMatrix4x4>
@@ -12,7 +12,7 @@
 #include <cstring>
 #include <stdexcept>
 
-namespace awesomecam::render {
+namespace canawesome::render {
 
 namespace {
 
@@ -112,8 +112,8 @@ struct Compositor::Slot {
 
 Compositor::Compositor(QRhi* rhi) : rhi_(rhi), res_(std::make_unique<Resources>())
 {
-    res_->vs = loadShader(":/awesomecam/render/shaders/layer.vert.qsb");
-    res_->fs = loadShader(":/awesomecam/render/shaders/layer.frag.qsb");
+    res_->vs = loadShader(":/canawesome/render/shaders/layer.vert.qsb");
+    res_->fs = loadShader(":/canawesome/render/shaders/layer.frag.qsb");
 
     res_->quad.reset(rhi_->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, sizeof(kQuad)));
     res_->quad->create();
@@ -313,4 +313,4 @@ void Compositor::draw(QRhiCommandBuffer* cb, QSize outputPixels, std::size_t fir
     }
 }
 
-} // namespace awesomecam::render
+} // namespace canawesome::render

@@ -3,13 +3,13 @@
 // Internal pieces of the Linux backend shared between its files.
 #pragma once
 
-#include "awesomecam/capture/Capture.hpp"
+#include "canawesome/capture/Capture.hpp"
 
 #include <cstdint>
 #include <memory>
 #include <string>
 
-namespace awesomecam::capture::linux_detail {
+namespace canawesome::capture::linux_detail {
 
 // A screen-cast session opened over D-Bus: the PipeWire node to read and how to reach it.
 struct ScreenCastStream {
@@ -36,4 +36,4 @@ void ensurePipeWire();
 // Cursor positions from the screen-cast stream's metadata, for the InputRecorder. Desktop coordinates.
 void publishCursor(std::int64_t timestampNs, int x, int y);
 
-} // namespace awesomecam::capture::linux_detail
+} // namespace canawesome::capture::linux_detail

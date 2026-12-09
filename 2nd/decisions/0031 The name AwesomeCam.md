@@ -1,6 +1,6 @@
 # 0031 The name AwesomeCam
 
-Date: 2026-12-07. Status: accepted.
+Date: 2026-12-07. Status: superseded by [[decisions/0033 The name CanAwesome|0033]].
 
 ## Context
 
