@@ -6,7 +6,7 @@ The steps for cutting a release, in order, with the command for each check. The 
 
 - [ ] Every PR meant for the release is merged and `main` is green on Windows and Linux.
 - [ ] Gap list for the release is reviewed (vault: the latest `2nd/log/` entry). Anything unfinished is cut or behind a flag.
-- [ ] **Release 1 only: 120 fps capture works on real hardware** (the release-blocking feature). On a 120 Hz or faster display, record 60 s at 120 fps and check the report. First find that display's number (the line ends in "120 Hz" or more):
+- [ ] **From 0.2: 120 fps capture works on real hardware** (moved out of 0.1 on 2026-12-09, with the laptop CPU-load check). On a 120 Hz or faster display, record 60 s at 120 fps and check the report. First find that display's number (the line ends in "120 Hz" or more):
 
   ```powershell
   build\windows-msvc-release\src\cli\canawesome-cli.exe capture --list
@@ -23,7 +23,7 @@ The steps for cutting a release, in order, with the command for each check. The 
 ## 2. Release PR
 
 - [ ] Version bumped in the top-level `CMakeLists.txt` (`project(... VERSION X.Y.Z)`), and `CANAWESOME_VERSION_SUFFIX` set for a pre-release (`-beta.1`, `-rc.1`) or left empty for stable.
-- [ ] `CHANGELOG.md`: the Unreleased section becomes `X.Y.Z – date`.
+- [ ] `CHANGELOG.md`: the Unreleased section becomes `## [X.Y.Z] - YYYY-MM-DD` (the release workflow looks for `## [X.Y.Z]` and drafts the notes from that section, Known issues included), with the date the tag is pushed.
 - [ ] `THIRD_PARTY_NOTICES.md` matches the dependencies that ship (Qt, FFmpeg, whisper.cpp, QuickJS and anything added since the last release).
 - [ ] Plugin API: if `kPluginApi` changed, [plugins.md](plugins.md) says what changed and old plugins still load or get a clear message.
 - [ ] CI green on both platforms.
@@ -38,7 +38,12 @@ gh run list --workflow release.yml --limit 1
 gh run download <run id> -n windows -D $env:TEMP\canawesome-dry-run
 ```
 
-Each check below prints its steps and exits non-zero on failure.
+Each check below prints its steps and exits non-zero on failure. `a.mp4` and `b.mp4` are videos with sound, each at least 30 seconds long: the timeline test clicks and drags at fixed times up to 25 s, so shorter clips fail it. Without x264 in the LGPL FFmpeg, the NVIDIA encoder makes them:
+
+```powershell
+third_party\ffmpeg\bin\ffmpeg.exe -f lavfi -i testsrc2=size=1920x1080:rate=30 -f lavfi -i sine=frequency=440 -t 30 -c:v h264_nvenc -c:a aac a.mp4
+third_party\ffmpeg\bin\ffmpeg.exe -f lavfi -i smptebars=size=1280x720:rate=60 -f lavfi -i sine=frequency=660 -t 30 -c:v h264_nvenc -c:a aac b.mp4
+```
 
 | Check | Command | Pass |
 |---|---|---|
@@ -47,8 +52,8 @@ Each check below prints its steps and exits non-zero on failure.
 | Project save and load | `bin\canawesome.exe --edit-test edit.canawesome a.mp4` | Split, move, save and reopen all print ok |
 | Record marks | `bin\canawesome.exe --marks-test` | The region picker and dimmer land on each display, the window outline round the window, and it ends "marks test passed" |
 | Sidebar and modifiers | `bin\canawesome.exe --sidebar-test shots a.mp4 b.mp4 model.obj` (an empty `shots` folder) | Every step prints ok and it ends "sidebar test passed"; the PNGs show the new-track line, the "no" ring and the template. Delete the folder. |
-| Crash recovery | `--journal-crash j.canawesome a.mp4 b.mp4`, then `--journal-recover j.canawesome` | The recovered project matches |
-| Crash reports (after PR 69 merges) | `bin\canawesome.exe --crash-test` | A `.dmp` appears in `data\crashes\`; the next start shows the crash banner. Delete the dump. |
+| Crash recovery | `--journal-crash j.canawesome a.mp4 b.mp4`, then `--journal-recover j.canawesome` | The recovered project matches ("same project: yes"; the history list is rebuilt by the replay and is not compared) |
+| Crash reports | `bin\canawesome.exe --crash-test` | A `.dmp` appears in `data\crashes\`; the next start shows the crash banner. Delete the dump. |
 | Recording survives a kill | `scripts\crash-test.ps1` | The repaired file holds the recording up to the kill |
 | Export | `bin\canawesome.exe --export out.mp4 a.mp4` | `out.mp4` plays; length matches |
 | Installer | Run the setup `.exe` on a clean VM, start the app from the Start menu, uninstall | Installs, runs and uninstalls cleanly |

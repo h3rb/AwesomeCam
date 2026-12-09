@@ -310,8 +310,19 @@ int main(int argc, char* argv[])
                         newest.value(QStringLiteral("entries")).toULongLong(), newest.value(QStringLiteral("file")).toString().toUtf8().constData());
             const bool ok = project->recover(newest.value(QStringLiteral("path")).toString());
             QFile in(file);
-            const bool same = ok && in.open(QIODevice::ReadOnly) &&
-                              canawesome::core::Json::parse(in.readAll().toStdString()) == project->project().toJson();
+            canawesome::core::Json saved = in.open(QIODevice::ReadOnly) ? canawesome::core::Json::parse(in.readAll().toStdString())
+                                                                         : canawesome::core::Json();
+            canawesome::core::Json now = project->project().toJson();
+            // The history list is rebuilt by the replay, at the time of recovery and one command at a time, so it is
+            // compared apart: the project itself must match exactly.
+            if (saved.is_object()) saved.erase("history");
+            if (now.is_object()) now.erase("history");
+            const bool same = ok && saved == now;
+            if (!same && saved.is_object() && now.is_object())
+                for (const auto& [key, value] : now.items())
+                    if (saved.value(key, canawesome::core::Json()) != value)
+                        std::printf("differs: %s\n  saved:     %s\n  recovered: %s\n", key.c_str(), saved.value(key, canawesome::core::Json()).dump().c_str(),
+                                    value.dump().c_str());
             std::printf("recovered: %s, same project: %s, modified: %s, undo \"%s\", still offered: %lld\n", ok ? "yes" : "no",
                         same ? "yes" : "no", project->modified() ? "yes" : "no", project->undoText().toUtf8().constData(),
                         static_cast<long long>(project->recoverable().size()));

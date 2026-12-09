@@ -8,7 +8,7 @@ This guide covers Windows 10 and 11.
 
 Pick one:
 
-- **Installer**: run `CanAwesome-<version>-windows-x64.exe` and start CanAwesome from the Start menu. Settings, autosaves, plugins and speech models are kept in `%APPDATA%\CanAwesome`.
+- **Installer**: run `CanAwesome-<version>-windows-x64-setup.exe` and start CanAwesome from the Start menu. Settings, autosaves, plugins and speech models are kept in `%APPDATA%\CanAwesome`.
 - **Portable**: unzip `CanAwesome-<version>-windows-x64-portable.zip` anywhere (a USB stick works) and run `CanAwesome.exe`. Nothing is installed, and everything the app keeps is in the `data` folder next to it. The window title ends in "(portable)".
 
 Until releases are signed, Windows SmartScreen may warn that the app is unrecognised. Choose **More info › Run anyway** if you got the file from the project's releases page.

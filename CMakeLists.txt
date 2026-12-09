@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.28)
 
 # The version here is the single source of truth. Release tags must match it (vX.Y.Z[-pre]).
 project(CanAwesome
-    VERSION 0.0.1
+    VERSION 0.1.0
     DESCRIPTION "Screen recorder and linear video editor"
     HOMEPAGE_URL "https://github.com/h3rb/CanAwesome"
     LANGUAGES CXX)
