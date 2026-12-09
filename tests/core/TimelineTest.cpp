@@ -1297,10 +1297,14 @@ TEST_CASE("filter clips run a list of filters over a scope, on their own tracks"
     REQUIRE(!c["params"]["filters"].empty());
     for (const auto& f : c["params"]["filters"]) CHECK(f.contains("mix"));
     const std::string id = c["id"].get<std::string>();
-    const auto filterTrack = std::find_if(p.tracks.begin(), p.tracks.end(), [](const Track& t) { return t.kind == "filter"; });
-    REQUIRE(filterTrack != p.tracks.end());
-    REQUIRE(filterTrack->clips.size() == 1);
-    CHECK(filterTrack->clips[0].id == id);
+    // Found again each time: undo puts back a copy of the tracks, so an iterator kept from before goes stale.
+    const auto filterTrack = [&p]() -> const Track* {
+        const auto it = std::find_if(p.tracks.begin(), p.tracks.end(), [](const Track& t) { return t.kind == "filter"; });
+        return it == p.tracks.end() ? nullptr : &*it;
+    };
+    REQUIRE(filterTrack() != nullptr);
+    REQUIRE(filterTrack()->clips.size() == 1);
+    CHECK(filterTrack()->clips[0].id == id);
 
     // Changing it replaces the list and keeps the scope unless given.
     const std::string scope = c["params"]["scope"].get<std::string>();
@@ -1310,7 +1314,9 @@ TEST_CASE("filter clips run a list of filters over a scope, on their own tracks"
     CHECK(set["params"]["scope"] == scope);
     CHECK(set["params"]["fade"] == Catch::Approx(1.5));
     bus.undo();
-    CHECK(filterTrack->clips[0].params["filters"].size() == c["params"]["filters"].size());
+    REQUIRE(filterTrack() != nullptr);
+    REQUIRE(filterTrack()->clips.size() == 1);
+    CHECK(filterTrack()->clips[0].params.at("filters").size() == c["params"]["filters"].size());
 
     // Particles are filters too, with their own params.
     const Json snow = bus.execute("filter.add", {{"start", 0.0}, {"filters", Json::array({{{"type", "snowfall"}, {"amount", 0.9}}})}});
