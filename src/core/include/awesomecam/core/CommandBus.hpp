@@ -81,6 +81,7 @@ public:
     [[nodiscard]] bool canUndo() const;
     [[nodiscard]] bool canRedo() const;
     [[nodiscard]] std::string undoLabel() const; // empty when there is nothing to undo
+    [[nodiscard]] std::size_t undoCount() const;  // the undo steps recorded (a trial change can tell if it made one)
     [[nodiscard]] std::string redoLabel() const;
     void undo(); // throws CommandError NothingToUndo
     void redo(); // throws CommandError NothingToRedo

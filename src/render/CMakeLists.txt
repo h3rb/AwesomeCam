@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # render: the GPU compositor (Qt RHI: Direct3D 11/12 on Windows, Vulkan or OpenGL on Linux). Shared by the
 # editor's preview and, later, the headless render worker.
-qt_add_library(awesomecam_render STATIC src/Accumulator.cpp src/Compositor.cpp src/Effects.cpp src/ShapeRenderer.cpp)
+qt_add_library(awesomecam_render STATIC src/Accumulator.cpp src/Compositor.cpp src/Effects.cpp src/Models.cpp src/ShapeRenderer.cpp)
 add_library(AwesomeCam::render ALIAS awesomecam_render)
 
 target_include_directories(awesomecam_render PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")

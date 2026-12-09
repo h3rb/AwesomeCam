@@ -22,6 +22,7 @@
 #include "awesomecam/vision/Depth.hpp"
 #include "awesomecam/vision/Faces.hpp"
 #include "awesomecam/render/Layout.hpp"
+#include "awesomecam/render/Models.hpp"
 
 #include <QClipboard>
 #include <QCryptographicHash>
@@ -1486,6 +1487,8 @@ QVariantList ProjectController::tracksNow() const
                                                                   : c.plugin == "blur" ? tr("Blur")
                                                                   : c.plugin == "filter" ? QString::fromStdString(core::filterClipName(c.params))
                                                                   : c.plugin == "keys" ? QString::fromStdString(c.params.value("keys", std::string()))
+                                                                  : c.plugin == "model" ? tr("3D model: %1").arg(QFileInfo(QString::fromStdString(c.params.value("model", std::string()))).fileName())
+                                                                  : c.plugin == "template" ? tr("Template: %1").arg(QString::fromStdString(c.params.value("layout", std::string())))
                                                                   : !c.plugin.empty()
                                                                   ? QStringLiteral("\u201c%1\u201d").arg(QString::fromStdString(c.params.value("text", std::string())))
                                                                   : m != nullptr ? QFileInfo(QString::fromStdString(m->path)).fileName() : QString()},
@@ -1592,8 +1595,13 @@ QVariantList ProjectController::mediaFiles() const
     for (const auto& m : project_.media) {
         int uses = 0;
         for (const auto& t : project_.tracks)
-            for (const auto& c : t.clips)
+            for (const auto& c : t.clips) {
                 if (c.media == m.id) ++uses;
+                // A font or a model is used by the clips that name its file.
+                if (!m.kind.empty() && c.params.is_object() &&
+                    (c.params.value("font", std::string()) == m.path || c.params.value("model", std::string()) == m.path))
+                    ++uses;
+            }
         const QString path = QString::fromStdString(m.path);
         out.append(QVariantMap{{QStringLiteral("id"), QString::fromStdString(m.id)},
                                {QStringLiteral("path"), path},
@@ -1601,6 +1609,7 @@ QVariantList ProjectController::mediaFiles() const
                                {QStringLiteral("duration"), seconds(m.duration)},
                                {QStringLiteral("video"), m.video},
                                {QStringLiteral("audio"), m.audio},
+                               {QStringLiteral("kind"), QString::fromStdString(m.kind)},
                                {QStringLiteral("uses"), uses},
                                {QStringLiteral("missing"), !QFileInfo::exists(path)}});
     }
@@ -1642,6 +1651,161 @@ QString ProjectController::placeMedia(const QString& mediaId, double at)
     }
     bus_.endGroup();
     return clipId;
+}
+
+QStringList ProjectController::stageUrls(const QList<QUrl>& urls)
+{
+    QStringList paths;
+    for (const QUrl& u : urls) paths << (u.isLocalFile() ? u.toLocalFile() : u.toString());
+    return stageFiles(paths);
+}
+
+QStringList ProjectController::stageFiles(const QStringList& paths)
+{
+    QStringList ids, failures;
+    bus_.beginGroup(paths.size() == 1 ? "Add " + QFileInfo(paths.front()).fileName().toStdString() + " to the media"
+                                      : "Add " + std::to_string(paths.size()) + " files to the media");
+    for (const QString& given : paths) {
+        const QString path = QFileInfo(given).absoluteFilePath();
+        bool found = false;
+        for (const auto& m : project_.media) {
+            if (QString::fromStdString(m.path) == path) {
+                ids << QString::fromStdString(m.id);
+                found = true;
+                break;
+            }
+        }
+        if (found) continue;
+        const std::string kind = core::mediaKindForPath(path.toStdString());
+        QVariantMap params{{QStringLiteral("path"), path}};
+        if (!kind.empty()) {
+            if (!QFileInfo(path).isFile()) {
+                failures << tr("%1: not a file").arg(QFileInfo(path).fileName());
+                continue;
+            }
+            if (kind == "model") {
+                std::string why;
+                if (render::cachedMesh(path.toStdString(), &why) == nullptr) {
+                    failures << QStringLiteral("%1: %2").arg(QFileInfo(path).fileName(), QString::fromStdString(why));
+                    continue;
+                }
+            }
+            params.insert(QStringLiteral("kind"), QString::fromStdString(kind));
+        } else {
+            Probe probe;
+            try {
+                probe = prober_(path);
+            } catch (const std::exception& e) {
+                failures << QStringLiteral("%1: %2").arg(QFileInfo(path).fileName(), QString::fromUtf8(e.what()));
+                continue;
+            }
+            params.insert(QStringLiteral("duration"), probe.seconds);
+            params.insert(QStringLiteral("video"), probe.video);
+            params.insert(QStringLiteral("audio"), probe.audio);
+        }
+        const QVariant r = run(QStringLiteral("media.add"), params);
+        if (r.isValid()) ids << r.toMap().value(QStringLiteral("id")).toString();
+        else failures << QStringLiteral("%1: %2").arg(QFileInfo(path).fileName(), error_);
+    }
+    bus_.endGroup();
+    setError(failures.join(QLatin1Char('\n')));
+    return ids;
+}
+
+QString ProjectController::dropMedia(const QString& mediaId, const QVariantMap& where)
+{
+    const core::Media* m = project_.findMedia(mediaId.toStdString());
+    if (m == nullptr) {
+        setError(tr("No media %1").arg(mediaId));
+        return {};
+    }
+    const QString path = QString::fromStdString(m->path);
+    const std::string kind = m->kind;
+    const double at = std::max(0.0, where.value(QStringLiteral("at")).toDouble());
+    const int trackIndex = where.contains(QStringLiteral("track")) ? where.value(QStringLiteral("track")).toInt() : -1;
+    const int newTrackAt = where.contains(QStringLiteral("newTrackAt")) ? where.value(QStringLiteral("newTrackAt")).toInt() : -1;
+    const bool placed = where.contains(QStringLiteral("x")) && where.contains(QStringLiteral("y"));
+    const QString name = QFileInfo(path).completeBaseName();
+
+    // The track it goes on: a new one where asked, else the one under the drop.
+    const auto trackFor = [&](const QString& trackKind) -> QString {
+        if (newTrackAt >= 0) {
+            return run(QStringLiteral("track.add"), {{QStringLiteral("kind"), trackKind}, {QStringLiteral("name"), name}, {QStringLiteral("at"), newTrackAt}})
+                .toMap()
+                .value(QStringLiteral("id"))
+                .toString();
+        }
+        if (trackIndex >= 0 && trackIndex < static_cast<int>(project_.tracks.size())) {
+            const auto& t = project_.tracks[static_cast<std::size_t>(trackIndex)];
+            if (QString::fromStdString(t.kind) != trackKind) {
+                setError(tr("%1 goes on a %2 track, not on %3").arg(QFileInfo(path).fileName(), trackKind, QString::fromStdString(t.name)));
+                return {};
+            }
+            return QString::fromStdString(t.id);
+        }
+        setError(tr("Drop %1 on a track, or between two for a new one").arg(QFileInfo(path).fileName()));
+        return {};
+    };
+
+    if (kind == "font") {
+        const QString clip = where.value(QStringLiteral("clip")).toString();
+        if (clip.isEmpty()) {
+            setError(tr("Drop a font on a title, lower third, callout or step number to use it there"));
+            return {};
+        }
+        const QVariant r = run(QStringLiteral("annotation.set"), {{QStringLiteral("clip"), clip},
+                                                                   {QStringLiteral("params"), QVariantMap{{QStringLiteral("font"), path}}}});
+        return r.isValid() ? clip : QString();
+    }
+    bus_.beginGroup("Add " + QFileInfo(path).fileName().toStdString());
+    QString out;
+    if (kind == "captions") {
+        const QVariant r = run(QStringLiteral("captions.open"), {{QStringLiteral("path"), path}, {QStringLiteral("offset"), at}});
+        if (r.isValid()) out = mediaId;
+    } else if (kind == "model") {
+        const QString track = (newTrackAt >= 0 || trackIndex >= 0) ? trackFor(QStringLiteral("overlay")) : QString();
+        if (track.isEmpty() && (newTrackAt >= 0 || trackIndex >= 0)) {
+            bus_.endGroup();
+            return {};
+        }
+        QVariantMap params{{QStringLiteral("model"), path}};
+        if (placed) {
+            params.insert(QStringLiteral("x"), where.value(QStringLiteral("x")));
+            params.insert(QStringLiteral("y"), where.value(QStringLiteral("y")));
+        }
+        QVariantMap args{{QStringLiteral("kind"), QStringLiteral("model")}, {QStringLiteral("start"), at}, {QStringLiteral("duration"), 5.0},
+                         {QStringLiteral("params"), params}};
+        if (!track.isEmpty()) args.insert(QStringLiteral("track"), track);
+        out = run(QStringLiteral("annotation.add"), args).toMap().value(QStringLiteral("id")).toString();
+    } else {
+        const QString track = trackFor(m->video ? QStringLiteral("video") : QStringLiteral("audio"));
+        if (!track.isEmpty()) {
+            out = run(QStringLiteral("clip.add"), clipParams(path, {{QStringLiteral("track"), track},
+                                                                    {QStringLiteral("media"), mediaId},
+                                                                    {QStringLiteral("start"), at}}))
+                      .toMap()
+                      .value(QStringLiteral("id"))
+                      .toString();
+            if (!out.isEmpty() && placed && m->video) {
+                // `where` is in canvas pixels and its scale a share of the frame's width; motion moves and sizes
+                // the picture from where its track puts it (the first track fills the frame, others are tiles).
+                std::size_t index = 0;
+                for (std::size_t i = 0; i < project_.tracks.size(); ++i)
+                    if (QString::fromStdString(project_.tracks[i].id) == track) index = i;
+                const QRectF base = render::placeTrack(index, QSizeF(core::kCanvasWidth, core::kCanvasHeight)).rect;
+                const double share = where.value(QStringLiteral("scale"), 1.0).toDouble();
+                run(QStringLiteral("clip.set-keyframe"), {{QStringLiteral("clip"), out},
+                                                          {QStringLiteral("at"), at},
+                                                          {QStringLiteral("mode"), QStringLiteral("clip")},
+                                                          {QStringLiteral("x"), where.value(QStringLiteral("x")).toDouble() - base.center().x()},
+                                                          {QStringLiteral("y"), where.value(QStringLiteral("y")).toDouble() - base.center().y()},
+                                                          {QStringLiteral("scale"), std::clamp(share * core::kCanvasWidth / base.width(), 0.05, 10.0)}});
+            }
+        }
+    }
+    bus_.endGroup();
+    if (!out.isEmpty()) setError({});
+    return out;
 }
 
 int ProjectController::removeUnusedMedia()
@@ -1694,13 +1858,21 @@ bool ProjectController::relink(const QString& mediaId, const QString& given)
     return ok;
 }
 
-bool ProjectController::addFiles(const QStringList& paths)
+bool ProjectController::addFiles(const QStringList& given)
 {
+    // Captions, fonts and 3D models have no place of their own on the timeline: they go to the media to be
+    // dragged where they are used.
+    QStringList paths, staged;
+    for (const QString& p : given) (core::mediaKindForPath(p.toStdString()).empty() ? paths : staged) << p;
+    if (!staged.isEmpty()) {
+        stageFiles(staged);
+        if (paths.isEmpty()) return error_.isEmpty();
+    }
     QStringList failures;
     bus_.beginGroup(paths.size() == 1 ? "Add " + QFileInfo(paths.front()).fileName().toStdString()
                                       : "Add " + std::to_string(paths.size()) + " files");
-    for (const QString& given : paths) {
-        const QString path = QFileInfo(given).absoluteFilePath(); // projects keep absolute paths
+    for (const QString& file : paths) {
+        const QString path = QFileInfo(file).absoluteFilePath(); // projects keep absolute paths
         Probe probe;
         try {
             probe = prober_(path);

@@ -5,6 +5,8 @@
 #include "awesomecam/core/Timeline.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -21,9 +23,35 @@ namespace awesomecam::core {
 // played backwards (and leftwards), to what is below it. That is how the last clip fades to black. A touching
 // next clip's transition in takes the place of this one.
 
+// The wipes: the incoming clip shows through a shape that grows over the outgoing one, drawn by layer.frag
+// (its wipe uniform, the pattern's number being its place in this list, counted from 1).
+inline const std::vector<std::string>& wipePatterns()
+{
+    static const std::vector<std::string> patterns = {
+        "wipe-right", "wipe-left", "wipe-down", "wipe-up", "wipe-diagonal", "iris", "iris-box", "diamond", "clock",
+        "barn-vertical", "barn-horizontal", "blinds", "blinds-vertical", "checker", "star", "heart", "mosaic", "panels",
+        "cross", "spiral", "fan", "zigzag", "ink", "dither", "peel", "iris-close", "radial-out", "triangle", "split-diagonal"};
+    return patterns;
+}
+
+// Its wipe pattern's number (1 on), or 0 when `type` is not a wipe.
+inline int wipePattern(const std::string& type)
+{
+    const auto& w = wipePatterns();
+    const auto it = std::find(w.begin(), w.end(), type);
+    return it == w.end() ? 0 : static_cast<int>(it - w.begin()) + 1;
+}
+
 inline const std::vector<std::string>& transitionTypes()
 {
-    static const std::vector<std::string> types = {"dissolve", "fade", "slide", "push", "zoom"};
+    static const std::vector<std::string> types = [] {
+        std::vector<std::string> t = {"dissolve", "fade", "slide", "push", "zoom", "cut", "slide-left", "slide-up", "slide-down",
+                                      "push-right", "push-up", "push-down", "spin", "stretch", "flip", "cube", "whip", "swing",
+                                      // Entrances and exits: best at a clip's start or end with nothing touching it.
+                                      "drop-in", "drop-out", "slide-through", "drift", "paper-fall", "paper-pile", "roll", "fold"};
+        t.insert(t.end(), wipePatterns().begin(), wipePatterns().end());
+        return t;
+    }();
     return types;
 }
 
@@ -53,6 +81,12 @@ struct TransitionLook {
     double dx = 0;
     double dy = 0;
     double scale = 1;
+    double rotation = 0; // degrees
+    double sx = 1;       // squeezed across (1: as it is)
+    double sy = 1;       // and down
+    std::array<double, 8> warp{}; // corners pulled off their places, as Layer::warp
+    int wipe = 0;        // wipePattern(); the clip shows where the pattern has reached `wipeAt`
+    double wipeAt = 0;
 };
 
 // The incoming clip's look (or the outgoing one's) `progress` (0 to 1) of the way through a transition.
@@ -76,6 +110,113 @@ inline TransitionLook transitionLook(const std::string& type, double progress, b
         } else {
             l.scale = 0.6 + 0.4 * e;
             l.opacity = e;
+        }
+    } else if (type == "cut") {       // a straight cut halfway: for a transition that is all effect
+        if (!outgoing) l.opacity = p >= 0.5 ? 1 : 0;
+    } else if (type == "slide-left") {
+        if (!outgoing) l.dx = -(1 - e);
+    } else if (type == "slide-up") {
+        if (!outgoing) l.dy = 1 - e;
+    } else if (type == "slide-down") {
+        if (!outgoing) l.dy = -(1 - e);
+    } else if (type == "push-right") {
+        l.dx = outgoing ? e : -(1 - e);
+    } else if (type == "push-up") {
+        l.dy = outgoing ? -e : 1 - e;
+    } else if (type == "push-down") {
+        l.dy = outgoing ? e : -(1 - e);
+    } else if (type == "whip") {      // a fast push, sharply eased: pair it with a motion blur
+        const double w = p < 0.5 ? 4 * p * p * p : 1 - std::pow(-2 * p + 2, 3) / 2;
+        l.dx = outgoing ? -w : 1 - w;
+    } else if (type == "spin") {      // the incoming clip spins in from small, over the outgoing one
+        if (!outgoing) {
+            l.rotation = -360 * (1 - e);
+            l.scale = 0.05 + 0.95 * e;
+            l.opacity = std::min(1.0, 3 * p);
+        }
+    } else if (type == "stretch") {   // the incoming clip stretches open from a line down the middle
+        if (!outgoing) l.sx = std::max(0.001, e);
+    } else if (type == "flip") {      // a card turning over: the outgoing clip narrows to an edge, the incoming one opens
+        if (outgoing) l.sx = p < 0.5 ? std::max(0.001, std::cos(p * 3.14159265358979)) : 0.001;
+        else l.sx = p < 0.5 ? 0.001 : std::max(0.001, -std::cos(p * 3.14159265358979));
+        if (!outgoing && p < 0.5) l.opacity = 0;
+    } else if (type == "cube") {      // the two clips on the faces of a turning cube
+        const double a = e * 3.14159265358979 / 2;
+        const double k = 0.12; // how far the far edge shrinks
+        if (outgoing) {
+            l.sx = std::max(0.001, std::cos(a));
+            l.dx = -(1 - std::cos(a)) / 2;
+            l.warp = {0, k * std::sin(a), 0, 0, 0, 0, 0, -k * std::sin(a)};
+        } else {
+            l.sx = std::max(0.001, std::sin(a));
+            l.dx = (1 - std::sin(a)) / 2;
+            l.warp = {0, 0, 0, k * std::cos(a), 0, -k * std::cos(a), 0, 0};
+        }
+    } else if (type == "swing") {     // the incoming clip swings in like a door hinged on its left edge
+        if (!outgoing) {
+            const double c = 1 - e;
+            l.sx = std::max(0.001, e);
+            l.dx = -(1 - e) / 2;
+            l.warp = {0, 0, 0, -0.15 * c, 0, 0.15 * c, 0, 0};
+        }
+    } else if (type == "drop-in") {   // falls in from above and bounces to rest
+        if (!outgoing) {
+            double b = 1 - p, k = 7.5625;
+            // easeOutBounce
+            double x = p, y;
+            if (x < 1 / 2.75) y = k * x * x;
+            else if (x < 2 / 2.75) { x -= 1.5 / 2.75; y = k * x * x + 0.75; }
+            else if (x < 2.5 / 2.75) { x -= 2.25 / 2.75; y = k * x * x + 0.9375; }
+            else { x -= 2.625 / 2.75; y = k * x * x + 0.984375; }
+            (void)b;
+            l.dy = -(1 - y);
+        }
+    } else if (type == "drop-out") {  // rises in from below; as an exit, it drops away
+        if (!outgoing) l.dy = 1 - e;
+    } else if (type == "slide-through") { // in from the left; as an exit, on out to the right
+        if (!outgoing) l.dx = -(1 - e);
+    } else if (type == "drift") {     // drifts a little way in as it fades up
+        if (!outgoing) {
+            l.dx = 0.12 * (1 - e);
+            l.scale = 0.96 + 0.04 * e;
+            l.opacity = e;
+        }
+    } else if (type == "paper-fall") { // a sheet of paper falling into place, swaying as it comes
+        if (!outgoing) {
+            const double left = 1 - e;
+            l.dy = -1.1 * left;
+            l.dx = 0.12 * std::sin(p * 3.14159265358979 * 2.5) * left;
+            l.rotation = 22 * std::sin(p * 3.14159265358979 * 3) * left;
+            const double tilt = 0.12 * std::sin(p * 3.14159265358979 * 3) * left;
+            l.warp = {tilt, 0, -tilt, 0, 0, 0, 0, 0};
+        }
+    } else if (type == "paper-pile") { // tossed onto a pile: comes down from above the camera, turned, and lands flat
+        if (!outgoing) {
+            const double land = p < 0.8 ? e / (0.8 * 0.8 * (3 - 1.6)) : 1.0;
+            const double settle = p < 0.8 ? 0 : std::sin((p - 0.8) / 0.2 * 3.14159265358979) * 0.025;
+            l.scale = 1.6 - 0.6 * std::min(1.0, land) + settle;
+            l.rotation = -18 * (1 - std::min(1.0, land));
+            l.opacity = std::min(1.0, p * 4);
+        }
+    } else if (type == "roll") {      // a scroll unrolling downward from its top edge; as an exit, it rolls back up
+        if (!outgoing) {
+            l.sy = std::max(0.001, e);
+            l.dy = -(1 - e) / 2;
+            const double curl = 0.06 * (1 - e) * (e > 0 ? 1 : 0);
+            l.warp = {0, 0, 0, 0, -curl, 0, curl, 0};
+        }
+    } else if (type == "fold") {      // unfolds toward the viewer from a crease along its top; as an exit, folds away
+        if (!outgoing) {
+            l.sy = std::max(0.001, e);
+            l.dy = -(1 - e) / 2;
+            const double far = 0.18 * (1 - e);
+            l.warp = {far, 0, -far, 0, 0, 0, 0, 0};
+            l.opacity = std::min(1.0, 0.3 + e);
+        }
+    } else if (const int w = wipePattern(type); w > 0) {
+        if (!outgoing) {
+            l.wipe = w;
+            l.wipeAt = p;
         }
     }
     return l;

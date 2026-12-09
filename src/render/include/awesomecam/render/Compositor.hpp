@@ -48,6 +48,9 @@ struct Layer {
     // Each corner pulled off its place (top-left, top-right, bottom-right, bottom-left; x then y) as fractions
     // of rect's size before the rotation: drawn as that four-sided shape, in perspective. All 0: the rect.
     std::array<float, 8> warp{};
+    // A wipe (core::wipePatterns): its pattern (from 1; 0: none), how far it has gone (0..1) and the softness
+    // of its edge: the layer shows only where the pattern has reached.
+    std::array<float, 4> wipe{0, 0, 0, 0};
 };
 
 // Draws decoded frames as layers with the GPU: uploads each new frame's planes once, converts YUV to RGB

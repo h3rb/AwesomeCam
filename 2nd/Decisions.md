@@ -35,3 +35,4 @@ Numbered, never renumbered. Superseded decisions stay, marked as such.
 | [[decisions/0029 Plugin API 1\|0029]] | Plugin API 1 | Accepted |
 | [[decisions/0030 Keyframes\|0030]] | Keyframes | Accepted |
 | [[decisions/0031 The name AwesomeCam\|0031]] | The name AwesomeCam | Accepted |
+| [[decisions/0032 Sidebar and modifiers\|0032]] | Sidebar and modifiers | Accepted |

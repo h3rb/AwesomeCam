@@ -1,0 +1,16 @@
+{
+  "name": "Template",
+  "version": "0.1.0",
+  "api": 1,
+  "description": "A layout for several pictures: the background and the style's touches. The app fits each slot's clips into their place.",
+  "permissions": [],
+  "params": {
+    "layout": { "type": "string", "default": "split", "description": "Which layout it started from" },
+    "slots": { "type": "string", "default": "[]", "description": "The places pictures go: x, y, w, h in canvas pixels, and the track shown there" },
+    "background": { "type": "color", "default": "#101418", "description": "Behind the pictures" },
+    "image": { "type": "string", "default": "", "description": "A picture behind them instead (a file)" },
+    "gap": { "type": "number", "default": 16, "description": "Space between the pictures, canvas pixels" },
+    "style": { "type": "string", "default": "plain", "description": "plain, comic (halftone paper and inked panels) or film (sprocket holes)" },
+    "accent": { "type": "color", "default": "#e23b2e", "description": "The style's colour: the comic's halftone dots" }
+  }
+}

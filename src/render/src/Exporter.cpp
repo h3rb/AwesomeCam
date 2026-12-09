@@ -327,7 +327,11 @@ ExportResult exportTimeline(const std::vector<ExportClip>& clips, const ExportOp
                     folder = std::filesystem::path(std::u8string(options.userPluginsDir.begin(), options.userPluginsDir.end())) / c.plugin;
                 plugin = plugins::Plugin::loadFolder(folder);
             }
-            overlays.push_back({i, plugin.get(), plugin->addInstance(c.paramsJson)});
+            // Plugins are told how long their clip is (clipDuration, seconds), as in the preview.
+            core::Json withLength = core::Json::parse(c.paramsJson, nullptr, false);
+            if (!withLength.is_object()) withLength = core::Json::object();
+            withLength["clipDuration"] = static_cast<double>(c.durationNs) / 1e9;
+            overlays.push_back({i, plugin.get(), plugin->addInstance(withLength.dump())});
             continue;
         }
         if (c.video) videoClips.push_back(i);

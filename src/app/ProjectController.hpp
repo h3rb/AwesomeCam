@@ -51,6 +51,10 @@ class ProjectController : public QObject {
     Q_PROPERTY(QVariantList filterTypes READ filterTypes CONSTANT)
     // Ready-made filter stacks: [{name, tip, scope, filters}].
     Q_PROPERTY(QVariantList filterPresets READ filterPresets CONSTANT)
+    // The Modifiers palette: transitions (core/TransitionCatalog.hpp, and the user's own from their
+    // transitions folder) and templates (layouts for several pictures).
+    Q_PROPERTY(QVariantList transitionCatalog READ transitionCatalog CONSTANT)
+    Q_PROPERTY(QVariantList templateLayouts READ templateLayouts CONSTANT)
     // For PreviewItem.zooms: the zoom track, [{id, start, duration, scale, x, y, ease}].
     Q_PROPERTY(QVariantList zooms READ zooms NOTIFY changed)
     // For PreviewItem.cursors: video clips whose recording saved its cursor,
@@ -125,6 +129,20 @@ public:
     QVariantList filters() const;
     static QVariantList filterTypes();
     static QVariantList filterPresets();
+    QVariantList transitionCatalog() const;
+    static QVariantList templateLayouts();
+    // Where the user's own transitions are kept: one .json file each, {name, group, tip, type, duration, code}.
+    Q_INVOKABLE QString userTransitionsFolder() const;
+    // A transition from the catalog (`entry`) on a video clip's start ("start") or end ("end"), `seconds` long
+    // (0: the entry's own length): the clip transition, and the effect over the cut as a filter clip on the
+    // finished frame. One undo step. Returns false (and sets error) when it is refused.
+    Q_INVOKABLE bool applyTransition(const QString& clipId, const QString& at, const QVariantMap& entry, double seconds = 0);
+    // A template (templateLayouts' `layout`) from `at` for `seconds`, on a track of its own at the back: its
+    // slots take the video tracks with a clip at `at`, in order, and their clips are fitted into them.
+    // One undo step. Returns the template clip's id, or "".
+    Q_INVOKABLE QString addTemplate(const QString& layout, double at, double seconds);
+    // Changes a template clip's params (slots, background, image, gap, style ...) and fits its clips again.
+    Q_INVOKABLE bool setTemplate(const QString& clipId, const QVariantMap& params);
     QVariantList zooms() const;
     QVariantList cursors() const;
     QVariantList captions() const;
@@ -166,6 +184,11 @@ public:
 
     // Runs a command by name; returns its result, or an invalid QVariant (and sets error) when refused.
     Q_INVOKABLE QVariant run(const QString& name, const QVariantMap& params = {});
+    // Several run()s as one undo step (a drop from the sidebar). undoCount says whether one was recorded,
+    // so a trial drop (the live preview while dragging over the picture) can be taken back exactly.
+    Q_INVOKABLE void beginUndoGroup(const QString& label) { bus_.beginGroup(label.toStdString()); }
+    Q_INVOKABLE void endUndoGroup() { bus_.endGroup(); }
+    Q_INVOKABLE int undoCount() const { return static_cast<int>(bus_.undoCount()); }
     Q_INVOKABLE void undo();
     // User shaders (the "shader" filter): "" when `code` compiles, else the compiler's messages.
     Q_INVOKABLE QString checkShader(const QString& code) const;
@@ -194,6 +217,18 @@ public:
     // Puts a whole media file on the timeline at `at` seconds: on the first video track (audio, for a
     // sound-only file), made if there is none. One undo step. Returns the new clip's id, or "".
     Q_INVOKABLE QString placeMedia(const QString& mediaId, double at);
+    // The Media palette: brings files into the project's media without putting them on the timeline (pictures,
+    // video and sound are probed; .srt captions, .ttf/.otf fonts and .obj/.stl models are kept as they are).
+    // One undo step. Returns the media ids, in order (a file already there gives its id); sets error for the
+    // files that could not be read.
+    Q_INVOKABLE QStringList stageFiles(const QStringList& paths);
+    Q_INVOKABLE QStringList stageUrls(const QList<QUrl>& urls);
+    // A media file dragged from the palette and dropped, as one undo step: `where` has at (seconds); track (an
+    // existing track's index) or newTrackAt (where a new track goes in); x, y and scale (canvas units: where
+    // the picture's middle goes, and its size) when dropped on the picture; clip (a text clip a font was dropped
+    // on). Pictures, video and sound become a clip; captions are added from `at`; a model becomes a model clip;
+    // a font goes to the clip. Returns the new clip's id (or the clip changed), or "" and sets error.
+    Q_INVOKABLE QString dropMedia(const QString& mediaId, const QVariantMap& where);
     // Takes every media file no clip uses out of the project, as one undo step. Returns how many.
     Q_INVOKABLE int removeUnusedMedia();
     // Where a recording's cursor and clicks are saved (recorder::Session): next to the video.

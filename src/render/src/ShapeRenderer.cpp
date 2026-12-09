@@ -2,8 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "awesomecam/render/ShapeRenderer.hpp"
 
+#include "awesomecam/render/Models.hpp"
+
 #include <QFile>
 #include <QFont>
+#include <QFontDatabase>
 #include <QFontMetricsF>
 #include <QImage>
 #include <QMatrix4x4>
@@ -14,6 +17,8 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <map>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -79,6 +84,30 @@ float sizeStep(float px)
     return std::pow(1.25f, step);
 }
 
+// A text shape's font: a family name as it is, or a .ttf / .otf file loaded once and named by its family.
+// Empty when the file cannot be loaded (the default font is used).
+QString fontFamily(const std::string& font)
+{
+    const QString name = QString::fromStdString(font);
+    const QString low = name.toLower();
+    if (!low.endsWith(QLatin1String(".ttf")) && !low.endsWith(QLatin1String(".otf"))) return name;
+    static std::mutex lock;
+    static std::map<std::string, QString> loaded;
+    const std::lock_guard g(lock);
+    if (const auto it = loaded.find(font); it != loaded.end()) return it->second;
+    QString family;
+    const int id = QFontDatabase::addApplicationFont(name);
+    if (id >= 0) {
+        const QStringList families = QFontDatabase::applicationFontFamilies(id);
+        if (!families.isEmpty()) family = families.front();
+    }
+    loaded.emplace(font, family);
+    return family;
+}
+
+// A model is drawn at most this many pixels across; it is scaled up past that.
+constexpr int kMaxModelPixels = 1024;
+
 } // namespace
 
 struct ShapeRenderer::Impl {
@@ -101,6 +130,7 @@ struct ShapeRenderer::Impl {
         float ascent = 0;
         float width = 0;
         std::uint64_t lastUsed = 0;
+        bool model = false; // a model's picture, not text
     };
     std::unordered_map<std::string, TextEntry> textCache;
 
@@ -212,7 +242,7 @@ struct ShapeRenderer::Impl {
         const auto& c = s.fill;
         std::string key = s.text;
         key += '\x1f';
-        key += std::to_string(static_cast<int>(raster * 100)) + (s.bold ? "b" : "r");
+        key += std::to_string(static_cast<int>(raster * 100)) + (s.bold ? "b" : "r") + s.font;
         key += std::to_string(static_cast<int>(c.r * 255)) + "," + std::to_string(static_cast<int>(c.g * 255)) + "," +
                std::to_string(static_cast<int>(c.b * 255)) + "," + std::to_string(static_cast<int>(c.a * 255));
         auto [it, inserted] = textCache.try_emplace(key);
@@ -221,6 +251,9 @@ struct ShapeRenderer::Impl {
         if (!inserted) return e;
 
         QFont font;
+        if (!s.font.empty()) {
+            if (const QString family = fontFamily(s.font); !family.isEmpty()) font.setFamily(family);
+        }
         font.setPixelSize(std::max(1, static_cast<int>(std::lround(raster))));
         font.setBold(s.bold);
         const QFontMetricsF fm(font);
@@ -244,6 +277,58 @@ struct ShapeRenderer::Impl {
         updates->uploadTexture(e.texture.get(), img);
         ++rasterized;
         return e;
+    }
+
+    // An image shape's picture, read once at about the size it is drawn; null when it cannot be read.
+    TextEntry* image(QRhiResourceUpdateBatch* updates, const Shape& s, float outputW, float outputH, std::uint64_t& rasterized)
+    {
+        const int w = std::clamp(static_cast<int>(std::lround(outputW)), 1, 4096), h = std::clamp(static_cast<int>(std::lround(outputH)), 1, 4096);
+        // On a ladder of sizes, so a growing picture is not read again every frame.
+        const float step = sizeStep(static_cast<float>(std::max(w, h)));
+        const std::string key = "image" + s.model + '' + std::to_string(std::lround(step));
+        auto [it, inserted] = textCache.try_emplace(key);
+        TextEntry& e = it->second;
+        e.lastUsed = frame;
+        if (!inserted) return e.texture ? &e : nullptr;
+        QImage img(QString::fromStdString(s.model));
+        if (img.isNull()) return nullptr;
+        const float k = step / static_cast<float>(std::max(img.width(), img.height()));
+        if (k < 1) img = img.scaled(std::max(1, static_cast<int>(static_cast<float>(img.width()) * k)), std::max(1, static_cast<int>(static_cast<float>(img.height()) * k)),
+                                    Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        img = img.convertToFormat(QImage::Format_RGBA8888_Premultiplied);
+        e.pixels = img.size();
+        e.rasterPx = step;
+        e.texture.reset(rhi->newTexture(QRhiTexture::RGBA8, e.pixels));
+        if (!e.texture->create()) throw std::runtime_error("cannot create an image texture");
+        updates->uploadTexture(e.texture.get(), img);
+        ++rasterized;
+        return &e;
+    }
+
+    // A model shape's picture: drawn for this frame (models turn, so a picture is rarely drawn twice), or null
+    // when the file cannot be read. Kept in textCache under a key of its own; one not drawn this frame goes.
+    TextEntry* model(QRhiResourceUpdateBatch* updates, const Shape& s, float outputPx, std::uint64_t& rasterized)
+    {
+        const int px = std::clamp(static_cast<int>(std::lround(outputPx)), 8, kMaxModelPixels);
+        const auto& c = s.fill;
+        const std::string key = "\x1emodel\x1f" + s.model + '\x1f' + std::to_string(px) + ',' + std::to_string(std::lround(s.rotation * 4)) + ',' +
+                                std::to_string(std::lround(s.tilt * 4)) + ',' + std::to_string(static_cast<int>(c.r * 255)) + ',' +
+                                std::to_string(static_cast<int>(c.g * 255)) + ',' + std::to_string(static_cast<int>(c.b * 255));
+        auto [it, inserted] = textCache.try_emplace(key);
+        TextEntry& e = it->second;
+        e.lastUsed = frame;
+        e.model = true;
+        if (!inserted) return e.texture ? &e : nullptr;
+        const std::shared_ptr<const Mesh> mesh = cachedMesh(s.model);
+        if (mesh == nullptr) return nullptr;
+        const QImage img = drawMesh(*mesh, px, s.rotation, s.tilt, QColor::fromRgbF(c.r, c.g, c.b));
+        e.pixels = img.size();
+        e.rasterPx = static_cast<float>(px);
+        e.texture.reset(rhi->newTexture(QRhiTexture::RGBA8, e.pixels));
+        if (!e.texture->create()) throw std::runtime_error("cannot create a model texture");
+        updates->uploadTexture(e.texture.get(), img);
+        ++rasterized;
+        return &e;
     }
 };
 
@@ -279,9 +364,16 @@ void ShapeRenderer::prepare(QRhiResourceUpdateBatch* updates, QRhiRenderTarget* 
     int textCount = 0;
     for (const Shape& s : shapes) {
         if (s.opacity <= 0) continue;
-        if (s.kind == ShapeKind::Text) {
-            if (s.text.empty() || s.fill.a <= 0) continue;
-            Impl::TextEntry& e = d.text(updates, s, s.size * k, textRasterized_);
+        if (s.kind == ShapeKind::Text || s.kind == ShapeKind::Model || s.kind == ShapeKind::Image) {
+            const bool model = s.kind == ShapeKind::Model;
+            const bool picture = s.kind == ShapeKind::Image;
+            if (model || picture ? s.model.empty() : (s.text.empty() || s.fill.a <= 0)) continue;
+            if (picture && (s.w <= 0 || s.h <= 0)) continue;
+            Impl::TextEntry* entry = picture ? d.image(updates, s, s.w * k, s.h * k, textRasterized_)
+                                   : model   ? d.model(updates, s, s.size * k, textRasterized_)
+                                             : &d.text(updates, s, s.size * k, textRasterized_);
+            if (entry == nullptr) continue;
+            Impl::TextEntry& e = *entry;
             if (static_cast<std::size_t>(textCount) >= d.textSlots.size()) {
                 auto slot = std::make_unique<Impl::TextSlot>();
                 slot->ubuf.reset(d.rhi->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, sizeof(Uniforms)));
@@ -302,11 +394,12 @@ void ShapeRenderer::prepare(QRhiResourceUpdateBatch* updates, QRhiRenderTarget* 
             }
             // Canvas units per texture pixel: the texture was laid out at rasterPx output pixels.
             const float f = (k > 0 ? s.size * k / e.rasterPx : 1.0f) / (k > 0 ? k : 1.0f);
-            const float w = static_cast<float>(e.pixels.width()) * f;
-            const float h = static_cast<float>(e.pixels.height()) * f;
+            const float w = picture ? s.w : static_cast<float>(e.pixels.width()) * f;
+            const float h = picture ? s.h : static_cast<float>(e.pixels.height()) * f;
             const float textW = e.width * f;
-            const float left = s.x - (s.align < 0 ? 0.0f : s.align == 0 ? textW / 2 : textW) - kTextPad * f;
-            const float top = s.y - (kTextPad + e.ascent) * f;
+            // A model is centred on x, y and fills size across.
+            const float left = picture ? s.x : model ? s.x - s.size / 2 : s.x - (s.align < 0 ? 0.0f : s.align == 0 ? textW / 2 : textW) - kTextPad * f;
+            const float top = picture ? s.y : model ? s.y - s.size / 2 : s.y - (kTextPad + e.ascent) * f;
             QMatrix4x4 m = toCanvas;
             m.translate(left, top);
             m.scale(w, h);
@@ -394,7 +487,7 @@ void ShapeRenderer::prepare(QRhiResourceUpdateBatch* updates, QRhiRenderTarget* 
 
     // Drop text nobody has drawn for a while (an animation's in-between sizes, edited captions).
     for (auto it = d.textCache.begin(); it != d.textCache.end();) {
-        if (d.frame - it->second.lastUsed > kEvictAfterFrames) {
+        if (d.frame - it->second.lastUsed > (it->second.model ? 1u : static_cast<unsigned>(kEvictAfterFrames))) {
             for (auto& slot : d.textSlots) {
                 if (slot->bound == it->second.texture.get()) slot->bound = nullptr; // rebinds next time
             }

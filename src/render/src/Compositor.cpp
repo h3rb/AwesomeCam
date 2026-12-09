@@ -78,8 +78,9 @@ struct LayerUniforms {
     float border[4]; // a line inside the edge: red, green, blue, width in output pixels (0: none)
     float key[4];    // a colour taken out: its Cb, Cr, tolerance, softness (tolerance 0: none)
     float adjust[4]; // colour adjustment: brightness shift, contrast, saturation, 1 when on
+    float wipe[4];   // a wipe: pattern (0: none), progress, softness
 };
-static_assert(sizeof(LayerUniforms) == 176);
+static_assert(sizeof(LayerUniforms) == 192);
 
 constexpr std::array<float, 8> kQuad = {0, 0, 1, 0, 0, 1, 1, 1}; // triangle strip, top-left origin
 
@@ -284,6 +285,7 @@ void Compositor::prepare(QRhiResourceUpdateBatch* updates, QRhiRenderTarget* tar
         slot.uniforms.source[3] = static_cast<float>(layer.source.height());
         std::memcpy(slot.uniforms.border, layer.border.data(), sizeof(slot.uniforms.border));
         std::memcpy(slot.uniforms.key, layer.chromaKey.data(), sizeof(slot.uniforms.key));
+        std::memcpy(slot.uniforms.wipe, layer.wipe.data(), sizeof(slot.uniforms.wipe));
         std::memcpy(slot.uniforms.adjust, layer.adjust.data(), sizeof(slot.uniforms.adjust));
         updates->updateDynamicBuffer(slot.ubuf.get(), 0, sizeof(LayerUniforms), &slot.uniforms);
     }

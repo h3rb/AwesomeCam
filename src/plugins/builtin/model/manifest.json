@@ -1,0 +1,22 @@
+{
+  "name": "3D model",
+  "version": "0.1.0",
+  "api": 1,
+  "description": "A 3D model (.obj or .stl) from the project's media, lit and turning in place, moving across the picture if asked.",
+  "permissions": [],
+  "params": {
+    "model": { "type": "string", "default": "", "description": "The model file (.obj or .stl)" },
+    "x": { "type": "number", "default": 960, "description": "Centre at the start, canvas pixels" },
+    "y": { "type": "number", "default": 540 },
+    "size": { "type": "number", "default": 480, "description": "Across at the start, canvas pixels" },
+    "endX": { "type": "number", "default": -1, "description": "Centre at the end (-1: where it starts)" },
+    "endY": { "type": "number", "default": -1 },
+    "endSize": { "type": "number", "default": -1, "description": "Across at the end (-1: as at the start)" },
+    "move": { "type": "string", "default": "ease", "description": "How it travels: none, ease, arc or bounce" },
+    "spin": { "type": "number", "default": 30, "description": "Degrees it turns each second (0: still)" },
+    "turn": { "type": "number", "default": 0, "description": "Degrees it is turned at the start" },
+    "tilt": { "type": "number", "default": 15, "description": "Degrees its top leans toward you" },
+    "wobble": { "type": "number", "default": 0, "description": "Degrees it rocks back and forth as it turns" },
+    "color": { "type": "color", "default": "#d8dde6" }
+  }
+}

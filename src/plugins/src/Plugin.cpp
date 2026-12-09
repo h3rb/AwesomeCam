@@ -195,6 +195,10 @@ struct Plugin::Impl {
             s.kind = ShapeKind::Triangle;
         } else if (type == "text") {
             s.kind = ShapeKind::Text;
+        } else if (type == "model") {
+            s.kind = ShapeKind::Model;
+        } else if (type == "image") {
+            s.kind = ShapeKind::Image;
         } else {
             throw std::runtime_error("unknown shape type \"" + type + "\"");
         }
@@ -219,6 +223,18 @@ struct Plugin::Impl {
             const std::string align = str(obj, "align", "center");
             s.align = align == "left" ? -1 : align == "right" ? 1 : 0;
             s.bold = flag(obj, "bold");
+            s.font = str(obj, "font");
+            if (s.font.size() > 1024) s.font.clear();
+        }
+        if (s.kind == ShapeKind::Image) {
+            s.model = str(obj, "image");
+            if (s.model.size() > 1024) s.model.clear();
+        }
+        if (s.kind == ShapeKind::Model) {
+            s.model = str(obj, "model");
+            if (s.model.size() > 1024) s.model.clear();
+            s.size = std::clamp(num(obj, "size", 400.0f), 1.0f, 4000.0f);
+            s.tilt = std::clamp(num(obj, "tilt", 0.0f), -90.0f, 90.0f);
         }
         return s;
     }

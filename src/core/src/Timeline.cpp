@@ -10,9 +10,11 @@
 #include "awesomecam/core/Faces.hpp"
 #include "awesomecam/core/Filters.hpp"
 #include "awesomecam/core/Keyframes.hpp"
+#include "awesomecam/core/Transitions.hpp"
 #include "awesomecam/core/Zoom.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <stdexcept>
@@ -81,6 +83,7 @@ void place(Track& t, Clip c)
     if (!caption && t.kind == "caption") refuse(t.id + " is the caption track: only captions go there");
     if (plugin && t.kind != "overlay") refuse("a " + c.plugin + " goes on an overlay track, not " + t.id);
     if (!plugin && !zoom && !caption && !filter && t.kind == "overlay") refuse(t.id + " is an overlay track: only callouts go there");
+    if (t.kind == "composite") refuse(t.id + " is the composite divider: it holds no clips");
     for (const auto& other : t.clips) {
         if (other.id != c.id && c.start < other.end() && other.start < c.end()) {
             refuse("clip would overlap " + other.id + " on " + t.id + " (" + std::to_string(toSeconds(other.start)) + " s to " +
@@ -113,6 +116,23 @@ Json clipJson(const Clip& c)
     return j;
 }
 
+// Puts a new track on top of the tracks that make the picture: before the composite divider, if there is one.
+Track& insertBeforeDivider(Project& p, Track t)
+{
+    const auto at = p.tracks.begin() + static_cast<std::ptrdiff_t>(p.compositeIndex());
+    return *p.tracks.insert(at, std::move(t));
+}
+
+// Refuses a track order that puts anything but filter tracks after the composite divider.
+void checkDivider(const Project& p)
+{
+    const std::size_t d = p.compositeIndex();
+    for (std::size_t i = d + 1; i < p.tracks.size(); ++i) {
+        if (p.tracks[i].kind != "filter")
+            refuse("only filter tracks go after the composite divider: " + p.tracks[i].id + " is a " + p.tracks[i].kind + " track");
+    }
+}
+
 // The overlay track a callout from `start` to `end` goes on when none is named: the lowest overlay track
 // with room, or a new one on top (callouts that overlap in time stack on separate tracks).
 Track& overlayTrack(Project& p, Micros start, Micros end)
@@ -128,8 +148,7 @@ Track& overlayTrack(Project& p, Micros start, Micros end)
     t.id = newId(p, 't');
     t.kind = "overlay";
     t.name = overlays == 0 ? "Callouts" : "Callouts " + std::to_string(overlays + 1);
-    p.tracks.push_back(std::move(t));
-    return p.tracks.back();
+    return insertBeforeDivider(p, std::move(t));
 }
 
 // The project's zoom track: zooms never overlap, so there is one, on top of every other track.
@@ -141,15 +160,15 @@ Track& zoomTrack(Project& p)
     t.id = newId(p, 't');
     t.kind = "zoom";
     t.name = "Zoom";
-    p.tracks.push_back(std::move(t));
-    return p.tracks.back();
+    return insertBeforeDivider(p, std::move(t));
 }
 
 // The filter track a filter from `start` to `end` goes on when none is named: the top filter track with room
 // (on top of the tracks, so "below" covers everything), or a new one on top.
 Track& filterTrack(Project& p, Micros start, Micros end)
 {
-    for (auto it = p.tracks.rbegin(); it != p.tracks.rend(); ++it) {
+    const auto divider = static_cast<std::ptrdiff_t>(p.compositeIndex());
+    for (auto it = std::make_reverse_iterator(p.tracks.begin() + divider); it != p.tracks.rend(); ++it) {
         if (it->kind == "caption" || it->kind == "zoom") continue; // drawn over everything anyway
         if (it->kind != "filter") break;
         const bool free = std::none_of(it->clips.begin(), it->clips.end(), [&](const Clip& c) { return start < c.end() && c.start < end; });
@@ -160,8 +179,8 @@ Track& filterTrack(Project& p, Micros start, Micros end)
     t.id = newId(p, 't');
     t.kind = "filter";
     t.name = filters == 0 ? "Filters" : "Filters " + std::to_string(filters + 1);
-    // Under any caption or zoom track at the top, which are not pictures.
-    auto at = p.tracks.end();
+    // Under any caption or zoom track at the top, which are not pictures, and before the divider.
+    auto at = p.tracks.begin() + divider;
     while (at != p.tracks.begin() && ((at - 1)->kind == "caption" || (at - 1)->kind == "zoom")) --at;
     return *p.tracks.insert(at, std::move(t));
 }
@@ -173,7 +192,14 @@ Json filterClipParams(const Json& given, const Json& base)
     if (!out.contains("scope")) out["scope"] = "below";
     if (!out.contains("filters")) out["filters"] = Json::array();
     if (given.contains("scope")) out["scope"] = given["scope"];
-    if (given.contains("fade")) out["fade"] = std::clamp(given["fade"].get<double>(), 0.0, 10.0);
+    if (given.contains("fade")) {
+        out["fade"] = std::clamp(given["fade"].get<double>(), 0.0, 10.0);
+        out.erase("fadeIn");
+        out.erase("fadeOut");
+    }
+    // One end only: fadeIn 0 with a fadeOut as long as the clip goes from all to nothing (a fade in from black).
+    for (const char* k : {"fadeIn", "fadeOut"})
+        if (given.contains(k)) out[k] = std::clamp(given[k].get<double>(), 0.0, 3600.0);
     if (given.contains("filters")) {
         Json list = Json::array();
         try {
@@ -196,8 +222,7 @@ Track& captionTrack(Project& p)
     t.id = newId(p, 't');
     t.kind = "caption";
     t.name = "Captions";
-    p.tracks.push_back(std::move(t));
-    return p.tracks.back();
+    return insertBeforeDivider(p, std::move(t));
 }
 
 // Zoom params: how far in (`scale`, 1 is the whole canvas), the point to zoom on (`x`, `y`, canvas units on
@@ -236,16 +261,27 @@ const std::vector<AnnotationKind>& annotationKinds()
 {
     static const std::vector<AnnotationKind> kinds = {
         {"callout", {{"text", "string"}, {"x", "number"}, {"y", "number"}, {"targetX", "number"}, {"targetY", "number"},
-                     {"color", "string"}, {"textColor", "string"}, {"size", "number"}}},
-        {"step", {{"number", "string"}, {"x", "number"}, {"y", "number"}, {"size", "number"}, {"color", "string"}, {"textColor", "string"}}},
+                     {"color", "string"}, {"textColor", "string"}, {"size", "number"}, {"font", "string"}}},
+        {"step", {{"number", "string"}, {"x", "number"}, {"y", "number"}, {"size", "number"}, {"color", "string"}, {"textColor", "string"},
+                  {"font", "string"}}},
         {"highlight", {{"x", "number"}, {"y", "number"}, {"w", "number"}, {"h", "number"}, {"dim", "number"}, {"color", "string"}}},
         {"arrow", {{"x", "number"}, {"y", "number"}, {"targetX", "number"}, {"targetY", "number"}, {"width", "number"}, {"color", "string"}}},
         // Not a script: the editor pixelates the picture under it (render/Blur.hpp).
         {"blur", {{"x", "number"}, {"y", "number"}, {"w", "number"}, {"h", "number"}, {"block", "number"}}},
         {"title", {{"text", "string"}, {"subtitle", "string"}, {"x", "number"}, {"y", "number"}, {"size", "number"},
-                   {"color", "string"}, {"background", "string"}}},
+                   {"color", "string"}, {"background", "string"}, {"font", "string"}}},
         {"lower-third", {{"text", "string"}, {"subtitle", "string"}, {"x", "number"}, {"y", "number"}, {"size", "number"},
-                         {"color", "string"}, {"textColor", "string"}, {"background", "string"}}},
+                         {"color", "string"}, {"textColor", "string"}, {"background", "string"}, {"font", "string"}}},
+        // A 3D model (.obj or .stl) turning in place; `model` is its file, kept in the project's media.
+        // endX, endY and endSize: where it moves to over the clip (move: none, ease, arc or bounce).
+        {"model", {{"model", "string"}, {"x", "number"}, {"y", "number"}, {"size", "number"}, {"spin", "number"},
+                   {"tilt", "number"}, {"turn", "number"}, {"color", "string"}, {"endX", "number"}, {"endY", "number"},
+                   {"endSize", "number"}, {"move", "string"}, {"wobble", "number"}}},
+        // A layout for several pictures (the Templates in the Modifiers palette): its background, and slots
+        // [{x, y, w, h (canvas units), track (the video track shown there), shape}]. The app fits each slot's
+        // clips into it (crop and place); this plugin draws the background and the style's touches.
+        {"template", {{"layout", "string"}, {"slots", "array"}, {"background", "string"}, {"image", "string"},
+                      {"gap", "number"}, {"style", "string"}, {"accent", "string"}}},
     };
     return kinds;
 }
@@ -268,6 +304,11 @@ Json annotationParams(const AnnotationKind& kind, const Json& given)
             if (name == n) type = t;
         if (type == nullptr) refuse(std::string("a ") + kind.plugin + " has no \"" + name + "\"");
         const bool number = std::string(type) == "number";
+        if (std::string(type) == "array") {
+            if (!value.is_array() || value.size() > 16 || value.dump().size() > 8192) refuse(name + " must be a list of at most 16");
+            out[name] = value;
+            continue;
+        }
         if (number ? !value.is_number() : !value.is_string()) refuse(name + " must be a " + type);
         if (number && (value.get<double>() < -100000 || value.get<double>() > 100000)) refuse(name + " is out of range");
         if (name == "dim" && (value.get<double>() < 0 || value.get<double>() > 1)) refuse("dim goes from 0 to 1");
@@ -321,6 +362,25 @@ const Media* Project::findMedia(const std::string& id) const
     return nullptr;
 }
 
+std::size_t Project::compositeIndex() const
+{
+    for (std::size_t i = 0; i < tracks.size(); ++i)
+        if (tracks[i].kind == "composite") return i;
+    return tracks.size();
+}
+
+std::string mediaKindForPath(const std::string& path)
+{
+    const auto dot = path.find_last_of('.');
+    if (dot == std::string::npos) return {};
+    std::string ext = path.substr(dot + 1);
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    if (ext == "srt") return "captions";
+    if (ext == "ttf" || ext == "otf") return "font";
+    if (ext == "obj" || ext == "stl") return "model";
+    return {};
+}
+
 namespace {
 
 void sortMarkers(Project& p)
@@ -346,7 +406,9 @@ Json Project::toJson() const
 {
     Json j = {{"format", "awesomecam-project/0"}, {"nextId", nextId}, {"media", Json::array()}, {"tracks", Json::array()}};
     for (const auto& m : media) {
-        j["media"].push_back({{"id", m.id}, {"path", m.path}, {"duration", toSeconds(m.duration)}, {"video", m.video}, {"audio", m.audio}});
+        Json mj = {{"id", m.id}, {"path", m.path}, {"duration", toSeconds(m.duration)}, {"video", m.video}, {"audio", m.audio}};
+        if (!m.kind.empty()) mj["kind"] = m.kind;
+        j["media"].push_back(std::move(mj));
     }
     for (const auto& t : tracks) {
         Json clips = Json::array();
@@ -393,7 +455,7 @@ Project Project::fromJson(const Json& j)
         sortMarkers(p);
         for (const auto& m : j.at("media")) {
             p.media.push_back({m.at("id").get<std::string>(), m.at("path").get<std::string>(), toMicros(m.at("duration")),
-                               m.value("video", true), m.value("audio", false)});
+                               m.value("video", true), m.value("audio", false), m.value("kind", std::string())});
         }
         for (const auto& tj : j.at("tracks")) {
             Track t;
@@ -518,13 +580,19 @@ std::string insertTime(Project& p, Micros at, Micros d, bool holdPictures, const
 
 void addTimelineCommands(CommandBus& bus, Project& p)
 {
-    bus.add({"media.add", "Add media",
+    bus.add({"media.add", "Add media: a file with pictures or sound (give its duration), or with kind captions (.srt), font "
+                          "(.ttf, .otf) or model (.obj, .stl), a file kept to use another way. Adding media puts nothing on the "
+                          "timeline: it waits in the project's media until a clip uses it",
              schema(R"({"type":"object","properties":{"path":{"type":"string","minLength":1},
                         "duration":{"type":"number","minimum":0.001},"video":{"type":"boolean","default":true},
-                        "audio":{"type":"boolean","default":false}},"required":["path","duration"],"additionalProperties":false})")},
+                        "audio":{"type":"boolean","default":false},"kind":{"enum":["","captions","font","model"],"default":""}},
+                        "required":["path"],"additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {
-                    Media m{newId(p, 'm'), a["path"].get<std::string>(), toMicros(a["duration"]), a["video"].get<bool>(), a["audio"].get<bool>()};
+                    const std::string kind = a["kind"].get<std::string>();
+                    if (kind.empty() && !a.contains("duration")) refuse("a file with pictures or sound needs its duration");
+                    Media m{newId(p, 'm'), a["path"].get<std::string>(), kind.empty() ? toMicros(a["duration"]) : 0,
+                            kind.empty() && a["video"].get<bool>(), kind.empty() && a["audio"].get<bool>(), kind};
                     p.media.push_back(m);
                     return Json{{"id", m.id}};
                 });
@@ -578,7 +646,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
             });
 
     bus.add({"track.add", "Add track",
-             schema(R"({"type":"object","properties":{"kind":{"enum":["video","audio","overlay","zoom","caption","filter"],"default":"video"},
+             schema(R"({"type":"object","properties":{"kind":{"enum":["video","audio","overlay","zoom","caption","filter","composite"],"default":"video"},
                         "name":{"type":"string","default":""},"at":{"type":"integer","minimum":0}},"additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {
@@ -586,9 +654,15 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     t.id = newId(p, 't');
                     t.kind = a["kind"].get<std::string>();
                     t.name = a["name"].get<std::string>();
-                    const auto at = a.contains("at") ? std::min(a["at"].get<std::size_t>(), p.tracks.size()) : p.tracks.size();
+                    const bool divider = t.kind == "composite";
+                    if (divider && p.compositeIndex() < p.tracks.size()) refuse("the project already has a composite divider");
+                    if (divider && t.name.empty()) t.name = "Composite";
+                    // Without `at`: on top of the tracks that make the picture; the divider itself goes on top of all.
+                    const auto at = a.contains("at") ? std::min(a["at"].get<std::size_t>(), p.tracks.size())
+                                                     : (divider ? p.tracks.size() : p.compositeIndex());
                     const std::string id = t.id;
                     p.tracks.insert(p.tracks.begin() + static_cast<std::ptrdiff_t>(at), std::move(t));
+                    checkDivider(p);
                     return Json{{"id", id}, {"index", at}};
                 });
             });
@@ -667,6 +741,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     Track moving = std::move(p.tracks[from]);
                     p.tracks.erase(p.tracks.begin() + static_cast<std::ptrdiff_t>(from));
                     p.tracks.insert(p.tracks.begin() + static_cast<std::ptrdiff_t>(to), std::move(moving));
+                    checkDivider(p);
                     return Json{{"id", p.tracks[static_cast<std::size_t>(to)].id}, {"index", to}};
                 });
                 r.label = "Move track";
@@ -979,7 +1054,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
     bus.add({"annotation.add",
              "Add an annotation on an overlay track: a step number (a numbered circle), a highlight (dims all but a rectangle), "
              "an arrow, a blur, a callout, a title card or a lower third (a name and a line under it). params are in 1920x1080 canvas pixels; leave any out for the plugin's default",
-             schema(R"({"type":"object","properties":{"kind":{"type":"string","enum":["step","highlight","arrow","blur","callout","title","lower-third"]},
+             schema(R"({"type":"object","properties":{"kind":{"type":"string","enum":["step","highlight","arrow","blur","callout","title","lower-third","model","template"]},
                         "start":{"type":"number","minimum":0},"duration":{"type":"number","minimum":0.001,"default":3},
                         "track":{"type":"string"},"params":{"type":"object"}},"required":["kind","start"],"additionalProperties":false})")},
             [&p](const Json& a) {
@@ -1170,8 +1245,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                         t.id = newId(p, 't');
                         t.kind = "audio";
                         t.name = trackName.empty() ? "Sound" : trackName + " sound";
-                        p.tracks.push_back(std::move(t));
-                        target = &p.tracks.back();
+                        target = &insertBeforeDivider(p, std::move(t));
                     }
                     const Json out = {{"clip", sound.id}, {"track", target->id}};
                     place(*target, std::move(sound));
@@ -1549,9 +1623,13 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                 });
             });
 
-    bus.add({"clip.set-transition", "Set the transition at a video clip's start: from the clip before it when they touch, else from what is below (none removes it)",
+    bus.add({"clip.set-transition", "Set the transition at a video clip's start: from the clip before it when they touch, else from what is below (none removes it). "
+                                    "type is none, dissolve, fade, slide, push, zoom, cut (a straight cut halfway, for effect transitions), "
+                                    "slide-left/up/down, push-right/up/down, whip, spin, stretch, flip, cube, swing, or a wipe: wipe-right/left/down/up, "
+                                    "wipe-diagonal, iris, iris-box, iris-close, diamond, clock, barn-vertical, barn-horizontal, blinds, blinds-vertical, "
+                                    "checker, star, heart, mosaic, panels, cross, spiral, fan, zigzag, ink, dither, peel, radial-out, triangle, split-diagonal",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},
-                        "type":{"enum":["none","dissolve","fade","slide","push","zoom"]},
+                        "type":{"type":"string"},
                         "duration":{"type":"number","minimum":0.1,"maximum":5,"default":0.5},
                         "at":{"enum":["start","end"],"default":"start"}},
                         "required":["clip","type"],"additionalProperties":false})")},
@@ -1562,6 +1640,8 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                     if (ref.track->kind != "video" || !c.plugin.empty()) refuse(c.id + " is not a video clip: only video clips have transitions");
                     if (!c.params.is_object()) c.params = Json::object();
                     const std::string type = a["type"].get<std::string>();
+                    if (type != "none" && std::find(transitionTypes().begin(), transitionTypes().end(), type) == transitionTypes().end())
+                        refuse("no transition called \"" + type + "\"");
                     const char* key = a.value("at", std::string("start")) == "end" ? "transitionOut" : "transition";
                     if (type == "none") {
                         c.params.erase(key);
@@ -1626,7 +1706,8 @@ void addTimelineCommands(CommandBus& bus, Project& p)
              "one of filter.types' presets by name (scope, filters and name from it unless given)",
              schema(R"({"type":"object","properties":{"start":{"type":"number","minimum":0},"duration":{"type":"number","minimum":0.05,"default":5},
                         "scope":{"enum":["below","above","layer","frame"]},"filters":{"type":"array","items":{"type":"object"}},
-                        "fade":{"type":"number","minimum":0,"maximum":10},"track":{"type":"string"},"name":{"type":"string","maxLength":80},
+                        "fade":{"type":"number","minimum":0,"maximum":10},"fadeIn":{"type":"number","minimum":0},"fadeOut":{"type":"number","minimum":0},
+                        "track":{"type":"string"},"name":{"type":"string","maxLength":80},
                         "preset":{"type":"string"}},
                         "required":["start"],"additionalProperties":false})")},
             [&p](const Json& a) {
@@ -1640,6 +1721,8 @@ void addTimelineCommands(CommandBus& bus, Project& p)
                         if (!given.contains("scope")) given["scope"] = (*preset)["scope"];
                         if (!given.contains("filters")) given["filters"] = (*preset)["filters"];
                         if (!given.contains("name")) given["name"] = (*preset)["name"];
+                        for (const char* k : {"fade", "fadeIn", "fadeOut"})
+                            if (!given.contains(k) && preset->contains(k)) given[k] = (*preset)[k];
                     }
                     c.params = filterClipParams(given, Json::object());
                     if (given.contains("name")) c.params["name"] = given["name"];
@@ -1657,6 +1740,7 @@ void addTimelineCommands(CommandBus& bus, Project& p)
     bus.add({"filter.set", "Change a filter clip: its scope, its whole list of filters (in order), its fade or its name",
              schema(R"({"type":"object","properties":{"clip":{"type":"string"},"scope":{"enum":["below","above","layer","frame"]},
                         "filters":{"type":"array","items":{"type":"object"}},"fade":{"type":"number","minimum":0,"maximum":10},
+                        "fadeIn":{"type":"number","minimum":0},"fadeOut":{"type":"number","minimum":0},
                         "name":{"type":"string","maxLength":80}},"required":["clip"],"additionalProperties":false})")},
             [&p](const Json& a) {
                 return changing(p, [&] {

@@ -6,6 +6,13 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Added
 
+- A sidebar with Media (recordings and staged files: video, pictures, sound, .srt, fonts, 3D models) and Modifiers, folding to icons. Drag from it to the timeline (a line shows where a new track goes) or the picture (tried live while held); back over the sidebar, letting go does nothing.
+- A composite divider on the timeline: filters and fades under it act on the whole finished picture.
+- Over 80 transitions, from dissolves, wipes and irises to cult classics, and your own as .json files with shader code.
+- Entrances and exits for a clip's picture, flat or in 3D: drop in and out, slide through, drift in, paper fall, paper pile, roll in and out, fold and unfold.
+- Decolor filter, with a VHS setting.
+- Templates: webcam overlays, several webcams, split screens, picture in picture, 1960s and 1970s comic panels and a quad film split, with places you drag on the picture, a background colour or picture, and a gap.
+- Spinning 3D models (.obj) on the picture, with tilt, size, colour and a move from one spot to another.
 - Pictures, callouts and other objects on the canvas can be clicked, moved, stretched, warped, cropped (Alt) and rotated with handles, for one keyframe or the whole clip.
 - The undo history is saved with the project, and Ctrl+H shows it.
 - Transcribe only the selected clip or the marked part, and mark a clip to be ignored by transcription.
@@ -17,7 +24,7 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 - A filter's picture can be a video (MP4, MOV, MKV, WebM, AVI), which plays along with the filter clip.
 - Key callouts: the keyboard shortcuts pressed while recording (Ctrl, Alt or Windows with a key, F-keys, Esc; never typing) shown as key caps.
 - Voice clarity on any sound clip: rumble out, boominess down, consonants forward.
-- Media list (Media…): every file in the project, how many clips use it, add one at the playhead again, remove the unused ones.
+- Media list (Mediaâ€¦): every file in the project, how many clips use it, add one at the playhead again, remove the unused ones.
 - Bring an export's sound to a loudness target (-14 LUFS for YouTube and the like).
 - Cut filler words ("um", "uh" and others you choose) found in the captions, in one step.
 - Sped-up and slowed-down sound keeps its pitch (it can still go up and down like a tape).
