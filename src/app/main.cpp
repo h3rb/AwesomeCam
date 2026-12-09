@@ -11,6 +11,7 @@
 #include "PreviewItem.hpp"
 #include "RecordTray.hpp"
 #include "RecorderController.hpp"
+#include "MarksTest.hpp"
 #include "SidebarTest.hpp"
 #include "StripTest.hpp"
 #include "WindowPlacement.hpp"
@@ -135,6 +136,10 @@ int main(int argc, char* argv[])
                                                             "move, delete, undo), print each step, save the window to <file> and exit."),
                                              QStringLiteral("file"));
     parser.addOption(stripTestOption);
+    const QCommandLineOption marksTestOption(QStringLiteral("marks-test"),
+                                             QStringLiteral("Smoke test: open the region picker on each display and check the "
+                                                            "dimmer and the window outline land where they should, then exit."));
+    parser.addOption(marksTestOption);
     const QCommandLineOption sidebarTestOption(QStringLiteral("sidebar-test"),
                                                QStringLiteral("Smoke test: drag media and modifiers from the sidebar to the timeline and "
                                                               "the picture, print each step, save pictures of the window in <folder> and exit."),
@@ -321,6 +326,11 @@ int main(int argc, char* argv[])
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
         if (window == nullptr) return 1;
         awesomecam::app::startStripTest(window, parser.value(stripTestOption));
+    }
+    if (parser.isSet(marksTestOption) && !engine.rootObjects().isEmpty()) {
+        auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        if (window == nullptr) return 1;
+        awesomecam::app::startMarksTest(window);
     }
     if (parser.isSet(sidebarTestOption) && !engine.rootObjects().isEmpty()) {
         auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());

@@ -6,6 +6,7 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Added
 
+- While the Record tab is open, a chosen region shows with everything outside it dimmed, and a chosen window has a line round it, each with a toggle. Neither shows in recordings.
 - A sidebar with Media (recordings and staged files: video, pictures, sound, .srt, fonts, 3D models) and Modifiers, folding to icons. Drag from it to the timeline (a line shows where a new track goes) or the picture (tried live while held); back over the sidebar, letting go does nothing.
 - A composite divider on the timeline: filters and fades under it act on the whole finished picture.
 - Over 80 transitions, from dissolves, wipes and irises to cult classics, and your own as .json files with shader code.
@@ -130,6 +131,7 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ### Fixed
 
+- Choose region opens on the display picked, not always the first one.
 - The preview showed black from the ninth video clip on.
 - Playback no longer skips a frame when a filter you wrote first comes on screen.
 - Dragging just off the frame, or around a rotated picture, no longer catches presses meant for what is underneath.
