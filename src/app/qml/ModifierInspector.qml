@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
-import AwesomeCam
+import CanAwesome
 
 // Settings for the selected template (its style, background and gap; its places are dragged on the
 // picture) or 3D model clip (how it turns and moves). Each change is one undo step.

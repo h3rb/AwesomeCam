@@ -1,0 +1,32 @@
+// SPDX-FileCopyrightText: 2026 Entergalactic LC
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include <winver.h>
+
+// The app icon, for Explorer, the Start menu and the taskbar (scripts/make-icon.py draws it).
+IDI_ICON1 ICON "@PROJECT_SOURCE_DIR@/src/app/icon/canawesome.ico"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION     @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+ PRODUCTVERSION  @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+ FILEOS          VOS_NT_WINDOWS32
+ FILETYPE        VFT_APP
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName",      "@CANAWESOME_COMPANY@"
+      VALUE "FileDescription",  "CanAwesome"
+      VALUE "FileVersion",      "@CANAWESOME_VERSION_FULL@"
+      VALUE "InternalName",     "canawesome"
+      VALUE "LegalCopyright",   "@CANAWESOME_COPYRIGHT@"
+      VALUE "OriginalFilename", "canawesome.exe"
+      VALUE "ProductName",      "CanAwesome"
+      VALUE "ProductVersion",   "@CANAWESOME_VERSION_FULL@"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END

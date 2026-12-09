@@ -6,9 +6,9 @@
 
 #include "UserShaders.hpp"
 
-#include "awesomecam/core/TransitionCatalog.hpp"
-#include "awesomecam/core/Transitions.hpp"
-#include "awesomecam/render/Layout.hpp"
+#include "canawesome/core/TransitionCatalog.hpp"
+#include "canawesome/core/Transitions.hpp"
+#include "canawesome/render/Layout.hpp"
 
 #include <QDir>
 #include <QFile>
@@ -23,7 +23,7 @@
 #include <string>
 #include <vector>
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 namespace {
 
@@ -317,4 +317,4 @@ bool ProjectController::setTemplate(const QString& clipId, const QVariantMap& pa
     }
 }
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

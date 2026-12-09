@@ -1,6 +1,6 @@
 # Recorder
 
-The app's Record tab: what a person uses to make a recording, and the code behind it. The pipeline underneath is the one `awesomecam-cli capture` measures ([capture.md](capture.md), [audio.md](audio.md)). Why it is built this way: [decision 0016](../../2nd/decisions/0016%20Recorder%20session%20and%20window.md).
+The app's Record tab: what a person uses to make a recording, and the code behind it. The pipeline underneath is the one `canawesome-cli capture` measures ([capture.md](capture.md), [audio.md](audio.md)). Why it is built this way: [decision 0016](../../2nd/decisions/0016%20Recorder%20session%20and%20window.md).
 
 ## Using it
 
@@ -8,7 +8,7 @@ The app's Record tab: what a person uses to make a recording, and the code behin
 2. Tick the microphones to record. Each goes on its own track, named after the device. The default microphone starts ticked.
 3. Choose whether Record counts down 3, 2, 1 on the screen being recorded (on by default; the count closes before the first frame) and whether the window minimizes until you stop (it comes back once the file is saved). Both are remembered.
 4. Optionally record what the speakers play (its own track) and a webcam (its own video track).
-5. Record (or Ctrl+Shift+R, which works from any application on Windows), then Stop. The window stays responsive while the file is closed ("Saving…"). Files go to `Videos/AwesomeCam` by default, named `Recording <date> <time>.mkv`; the folder is remembered. MKV keeps track names and survives crashes best; MP4 is offered for players that need it.
+5. Record (or Ctrl+Shift+R, which works from any application on Windows), then Stop. The window stays responsive while the file is closed ("Saving…"). Files go to `Videos/CanAwesome` by default, named `Recording <date> <time>.mkv`; the folder is remembered. MKV keeps track names and survives crashes best; MP4 is offered for players that need it.
 6. "Open in preview" loads the recording in the Preview tab.
 
 The notification-area icon is a grey ring when idle and a red dot while recording, with the elapsed time in its tooltip. Clicking it shows the window, and its menu starts or stops a recording or quits. Quitting mid-recording still closes the file properly.
@@ -28,31 +28,31 @@ While recording, each track shows frames written and dropped, or how loud it has
 | `src/app/qml/RegionPicker.qml` | Full-screen overlay to drag a region; reports it in the display's physical pixels, sizes rounded down to even (4:2:0) and at least 16 px |
 
 - **Unfinished marker:** `Session::start()` writes `<file>.recording` before the first byte of the recording and `stop()` removes it. A marker left behind means the writer never closed the file. A marker whose file does not exist is removed when found.
-- **Cursor data:** `<file>.input.jsonl`, the same format as `awesomecam-cli capture --input`, written at stop (a crash loses it; the video is what matters).
-- `awesomecam-cli capture` runs every capture through `Session` too, adding its CPU and GPU meters, pass gates and logs around it (`SessionOptions` observers `onScreenFrame` and `onAudioPacket`, and `Session::report()` after stop). Without `--out` the session measures only (empty `path`: no file, no encoders); `--synthetic` swaps in its own frame source through `SessionOptions::screenSource`. There is one pipeline to change.
+- **Cursor data:** `<file>.input.jsonl`, the same format as `canawesome-cli capture --input`, written at stop (a crash loses it; the video is what matters).
+- `canawesome-cli capture` runs every capture through `Session` too, adding its CPU and GPU meters, pass gates and logs around it (`SessionOptions` observers `onScreenFrame` and `onAudioPacket`, and `Session::report()` after stop). Without `--out` the session measures only (empty `path`: no file, no encoders); `--synthetic` swaps in its own frame source through `SessionOptions::screenSource`. There is one pipeline to change.
 
 ## Smoke test
 
 ```powershell
-build\windows-msvc-release\awesomecam.exe --record 6 --grab rec.png
+build\windows-msvc-release\canawesome.exe --record 6 --grab rec.png
 ```
 
 Records the main display and the default microphone for 6 s through the Record tab, saves a screenshot of the window halfway, prints the file and each track's frames, and exits. It records the real screen: delete the file afterwards.
 
 ```powershell
-build\windows-msvc-release\awesomecam.exe --region-test picker.png
+build\windows-msvc-release\canawesome.exe --region-test picker.png
 ```
 
 Opens the region picker on the main display, selects 640 × 360 logical pixels at (200, 150), saves the overlay, prints the region in physical pixels (250,188,800,450 at 125 % scaling) and exits. Records nothing.
 
 ```powershell
-build\windows-msvc-release\awesomecam.exe --marks-test
+build\windows-msvc-release\canawesome.exe --marks-test
 ```
 
 For each display, opens the region picker and checks it covers that display, picks a region and checks the dimmer covers the same display, and turns **Dim outside** off; then picks a window and checks the outline sits just outside it. It reads window places only and records nothing, but the marks show on the desktop for a moment. Qt names screens by monitor model and capture by device (`\\.\DISPLAY1`), so `ScreenMarks::screenAt` matches them by position: on Windows a screen's origin is in physical pixels and its size in logical ones. The marks (`RecordMarks.qml`) are click-through windows kept out of capture with `SetWindowDisplayAffinity(WDA_EXCLUDEFROMCAPTURE)` and put just under the app's window; where Windows cannot keep them out (before 10 2004) they hide while recording.
 
 ```powershell
-build\windows-msvc-release\awesomecam.exe --hotkey-test
+build\windows-msvc-release\canawesome.exe --hotkey-test
 ```
 
 Checks the record hotkey registered and the tray icon is shown, presses Ctrl+Shift+F24 system-wide through `SendInput` and reports whether it arrived. Records nothing.
@@ -61,13 +61,13 @@ On Linux no application may press keys for another, so a stand-in for the deskto
 
 ```bash
 dbus-run-session -- bash -c 'python3 scripts/test-portal-shortcuts.py --activate Ctrl+Shift+F24 & sleep 1
-    QT_QPA_PLATFORM=offscreen build/linux-gcc-debug/src/app/awesomecam --hotkey-test'
+    QT_QPA_PLATFORM=offscreen build/linux-gcc-debug/src/app/canawesome --hotkey-test'
 ```
 
 The stand-in prints each shortcut the app binds and its trigger (`CTRL+SHIFT+r`). `--deny` answers as if the user refused the desktop's dialog: the hotkeys then stay unregistered and the window shortcuts work. On a real desktop the portal is KDE Plasma 6, GNOME 48 or later, or Hyprland; it may show a dialog the first time, and the user can give each shortcut other keys in the desktop's settings. Linux keeps a binding while the shortcut is disabled (the replay and marker keys) and drops its activations, because binding again can mean another dialog.
 
 ```powershell
-build\windows-msvc-release\awesomecam.exe --countdown-test count.png
+build\windows-msvc-release\canawesome.exe --countdown-test count.png
 ```
 
 Runs the countdown on the main display, saves it mid-count, and prints how long it took and whether it had closed (3.24 s, closed). Records nothing.

@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/capture/FrameStats.hpp"
+#include "canawesome/capture/FrameStats.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
-using awesomecam::capture::FrameStats;
+using canawesome::capture::FrameStats;
 
 namespace {
 constexpr std::int64_t kPeriod120 = 8'333'333; // ns

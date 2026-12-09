@@ -6,12 +6,12 @@
 
 class QQuickWindow;
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
-// Smoke test for the timeline strip (awesomecam --strip-test FILE a.mp4 b.mp4): drives it with synthetic
+// Smoke test for the timeline strip (canawesome --strip-test FILE a.mp4 b.mp4): drives it with synthetic
 // mouse input the way a person would (select, split, trim, move, a refused move, delete, undo), prints
 // the project after each step, saves the window to FILE and exits with 0 when every step did what it
 // should.
 void startStripTest(QQuickWindow* window, const QString& grabFile);
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

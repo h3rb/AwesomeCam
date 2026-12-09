@@ -1,4 +1,4 @@
-# AwesomeCam
+# CanAwesome
 
 Screen recording and video editing.
 

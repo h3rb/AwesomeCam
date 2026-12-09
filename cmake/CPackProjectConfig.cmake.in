@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Entergalactic LC
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Read by CPack once per generator. Gives each artifact a distinct, versioned name.
-set(_base "AwesomeCam-@AWESOMECAM_VERSION_FULL@")
+set(_base "CanAwesome-@CANAWESOME_VERSION_FULL@")
 
 if(CPACK_GENERATOR STREQUAL "NSIS")
     set(CPACK_PACKAGE_FILE_NAME "${_base}-windows-x64-setup")

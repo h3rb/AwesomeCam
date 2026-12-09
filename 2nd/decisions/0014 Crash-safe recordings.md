@@ -11,7 +11,7 @@ The recorder 0.1 (M2 in the [dev plan](https://claude.ai/artifact/3Fio2kpAxDZQFU
 
 - **Matroska stays the default.** The muxer closes a cluster every second (`cluster_time_limit=1000`) and flushes each packet's output to the file (`flush_packets`). A cut-off file plays everywhere; it lacks only its duration and cues.
 - **MP4 is written fragmented** (`movflags=frag_keyframe+empty_moov+default_base_moof`): one fragment per keyframe, so one per second. Before, a cut-off MP4 could not be opened at all. FFmpeg's fragmented MP4 does not keep track titles, which is one more reason to keep Matroska as the default.
-- **`media::repairRecording()` and `awesomecam-cli repair IN [OUT]`** rewrite a cut-off recording into a closed file by copying packets up to the last whole one, without re-encoding. The app will offer it for unfinished recordings it finds at startup (not built yet).
+- **`media::repairRecording()` and `canawesome-cli repair IN [OUT]`** rewrite a cut-off recording into a closed file by copying packets up to the last whole one, without re-encoding. The app will offer it for unfinished recordings it finds at startup (not built yet).
 - No sidecar "recording in progress" marker for now: a cut-off Matroska file is recognisable by its missing duration, which `repairRecording()` reports.
 
 ## Measurements (REMORSE, `scripts/crash-test.ps1`: `capture --synthetic --fps 60` with a microphone, killed with `Stop-Process -Force` after 8 s)

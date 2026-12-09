@@ -3,8 +3,8 @@
 // Crash safety of recordings: what is on disk while a recording is still being written (which is what a
 // killed app leaves) must play, and repairRecording() must turn it into a closed file. FFmpeg builds only.
 #include "../../src/media/src/ffmpeg/Muxer.hpp"
-#include "awesomecam/media/Repair.hpp"
-#include "awesomecam/recorder/Session.hpp"
+#include "canawesome/media/Repair.hpp"
+#include "canawesome/recorder/Session.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -16,7 +16,7 @@ extern "C" {
 #include <fstream>
 #include <string>
 
-using namespace awesomecam::media;
+using namespace canawesome::media;
 namespace fs = std::filesystem;
 
 namespace {
@@ -76,7 +76,7 @@ void writeAndSnapshot(const fs::path& path, const fs::path& snapshot, int second
 
 TEST_CASE("a recording cut off mid-write keeps all but its last second")
 {
-    const fs::path dir = fs::temp_directory_path() / "awesomecam-repair-test";
+    const fs::path dir = fs::temp_directory_path() / "canawesome-repair-test";
     fs::create_directories(dir);
     for (const char* ext : {".mkv", ".mp4"}) {
         DYNAMIC_SECTION("container " << ext)
@@ -110,7 +110,7 @@ TEST_CASE("a recording cut off mid-write keeps all but its last second")
 
 TEST_CASE("repair refuses a file that is not a recording")
 {
-    const fs::path dir = fs::temp_directory_path() / "awesomecam-repair-test";
+    const fs::path dir = fs::temp_directory_path() / "canawesome-repair-test";
     fs::create_directories(dir);
     const fs::path junk = dir / "junk.mkv";
     std::ofstream(junk, std::ios::binary) << "not a video";
@@ -119,7 +119,7 @@ TEST_CASE("repair refuses a file that is not a recording")
 
 TEST_CASE("the recorder finds a recording a crash left open and repairs it in place")
 {
-    const fs::path dir = fs::temp_directory_path() / "awesomecam-recover-test";
+    const fs::path dir = fs::temp_directory_path() / "canawesome-recover-test";
     fs::remove_all(dir);
     fs::create_directories(dir);
     const fs::path whole = dir / "whole.mkv";
@@ -128,13 +128,13 @@ TEST_CASE("the recorder finds a recording a crash left open and repairs it in pl
     std::ofstream(fs::path(rec.string() + ".recording")) << "recording started";
     std::ofstream(fs::path((dir / "gone.mkv").string() + ".recording")) << "recording started"; // no file
 
-    const auto found = awesomecam::recorder::findUnfinished(dir);
+    const auto found = canawesome::recorder::findUnfinished(dir);
     REQUIRE(found.size() == 1);
     CHECK(found[0] == rec);
     CHECK_FALSE(fs::exists(dir / "gone.mkv.recording")); // a marker without a file is cleared
 
-    awesomecam::recorder::recoverUnfinished(rec);
-    CHECK(awesomecam::recorder::findUnfinished(dir).empty());
+    canawesome::recorder::recoverUnfinished(rec);
+    CHECK(canawesome::recorder::findUnfinished(dir).empty());
     CHECK(fs::exists(dir / "Recording.cut-off.mkv"));
     const RepairReport r = repairRecording(rec.string(), (dir / "check.mkv").string());
     CHECK(r.wasFinished);

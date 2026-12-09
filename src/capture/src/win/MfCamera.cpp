@@ -4,7 +4,7 @@
 // to 32-bit RGB in system memory, and each frame is copied into a BGRA texture on the camera's own D3D11
 // device for the hardware encoder. A camera at 1080p30 is about 250 MB/s of copies, small next to the
 // screen path, and the reader's converters handle every camera format without code of ours.
-#include "awesomecam/capture/Camera.hpp"
+#include "canawesome/capture/Camera.hpp"
 
 #include <windows.h>
 #include <d3d11_4.h>
@@ -25,7 +25,7 @@
 #include <stdexcept>
 #include <thread>
 
-namespace awesomecam::capture {
+namespace canawesome::capture {
 
 namespace {
 
@@ -358,4 +358,4 @@ std::unique_ptr<CameraCapture> createCameraCapture()
     return std::make_unique<MfCamera>();
 }
 
-} // namespace awesomecam::capture
+} // namespace canawesome::capture

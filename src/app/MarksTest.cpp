@@ -19,7 +19,7 @@
 #include <memory>
 #include <vector>
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 namespace {
 
@@ -148,4 +148,4 @@ void startMarksTest(QQuickWindow* window)
     QTimer::singleShot(1000, qApp, [next] { (*next)(0); });
 }
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

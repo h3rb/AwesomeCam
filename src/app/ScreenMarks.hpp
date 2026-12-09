@@ -9,7 +9,7 @@
 
 #include <QWindow>
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 // Helpers for the marks the Record tab draws on the desktop: the dimmer round a chosen region and the outline
 // round a chosen window. Capture speaks physical pixels; Qt places windows in logical ones, with each screen's
@@ -33,4 +33,4 @@ public:
     Q_INVOKABLE bool place(QWindow* mark, QWindow* owner) const;
 };
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

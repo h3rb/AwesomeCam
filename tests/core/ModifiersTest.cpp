@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The Modifiers palette's model: the composite divider, staged media kinds, the transitions catalog,
 // the decolor and transition filters, and the model and template annotations.
-#include "awesomecam/core/Filters.hpp"
-#include "awesomecam/core/Timeline.hpp"
-#include "awesomecam/core/TransitionCatalog.hpp"
-#include "awesomecam/core/Transitions.hpp"
+#include "canawesome/core/Filters.hpp"
+#include "canawesome/core/Timeline.hpp"
+#include "canawesome/core/TransitionCatalog.hpp"
+#include "canawesome/core/Transitions.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -14,7 +14,7 @@
 #include <set>
 #include <string>
 
-using namespace awesomecam::core;
+using namespace canawesome::core;
 
 namespace {
 

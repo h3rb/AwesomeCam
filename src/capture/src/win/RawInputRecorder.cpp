@@ -6,7 +6,7 @@
 // Typing (letters, digits, Shift with them, AltGr characters) is never kept, so no text or password is saved.
 // Game controllers (XInput: Xbox and compatible pads) are polled on a timer for button presses, so a game
 // recording can show which buttons were pressed.
-#include "awesomecam/capture/Capture.hpp"
+#include "canawesome/capture/Capture.hpp"
 
 #include <windows.h>
 #include <Xinput.h>
@@ -17,7 +17,7 @@
 #include <mutex>
 #include <thread>
 
-namespace awesomecam::capture {
+namespace canawesome::capture {
 
 namespace {
 
@@ -70,7 +70,7 @@ private:
         WNDCLASSW wc{};
         wc.lpfnWndProc = &RawInputRecorder::windowProc;
         wc.hInstance = instance;
-        wc.lpszClassName = L"AwesomeCamRawInput";
+        wc.lpszClassName = L"CanAwesomeRawInput";
         RegisterClassW(&wc);
         const HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr,
                                           instance, nullptr);
@@ -278,4 +278,4 @@ std::unique_ptr<InputRecorder> createInputRecorder()
     return std::make_unique<RawInputRecorder>();
 }
 
-} // namespace awesomecam::capture
+} // namespace canawesome::capture

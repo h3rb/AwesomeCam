@@ -8,7 +8,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 // Moves everything in `from` into `to`, folder by folder: an entry `to` lacks is moved whole, a folder both
 // have is merged the same way, and a file both have stays where it is (the one in `to` wins). Folders left
@@ -37,4 +37,4 @@ inline bool mergeFolder(const QString& from, const QString& to, QStringList& mov
     return QDir(QFileInfo(from).absolutePath()).rmdir(QFileInfo(from).fileName());
 }
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

@@ -1,14 +1,14 @@
 # SPDX-FileCopyrightText: 2026 Entergalactic LC
 # SPDX-License-Identifier: GPL-3.0-or-later
 # transcribe: on-device speech to text (whisper.cpp, MIT), for captions. Qt-free. Without
-# AWESOMECAM_WITH_WHISPER it builds a stub that says so.
-add_library(awesomecam_transcribe STATIC src/Transcriber.cpp)
-add_library(AwesomeCam::transcribe ALIAS awesomecam_transcribe)
-target_include_directories(awesomecam_transcribe PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_link_libraries(awesomecam_transcribe PUBLIC AwesomeCam::core)
-awesomecam_set_warnings(awesomecam_transcribe)
+# CANAWESOME_WITH_WHISPER it builds a stub that says so.
+add_library(canawesome_transcribe STATIC src/Transcriber.cpp)
+add_library(CanAwesome::transcribe ALIAS canawesome_transcribe)
+target_include_directories(canawesome_transcribe PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_link_libraries(canawesome_transcribe PUBLIC CanAwesome::core)
+canawesome_set_warnings(canawesome_transcribe)
 
-if(AWESOMECAM_WITH_WHISPER)
+if(CANAWESOME_WITH_WHISPER)
     include(FetchContent)
     set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
     set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -20,14 +20,14 @@ if(AWESOMECAM_WITH_WHISPER)
     set(GGML_FMA ON CACHE BOOL "" FORCE)
     set(GGML_F16C ON CACHE BOOL "" FORCE)
     set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
-    set(_awesomecam_shared ${BUILD_SHARED_LIBS})
+    set(_canawesome_shared ${BUILD_SHARED_LIBS})
     set(BUILD_SHARED_LIBS OFF)
     FetchContent_Declare(whisper
         URL      https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v1.9.6.tar.gz
         SYSTEM
         EXCLUDE_FROM_ALL)
     FetchContent_MakeAvailable(whisper)
-    set(BUILD_SHARED_LIBS ${_awesomecam_shared})
-    target_link_libraries(awesomecam_transcribe PRIVATE whisper)
-    target_compile_definitions(awesomecam_transcribe PRIVATE AWESOMECAM_HAVE_WHISPER)
+    set(BUILD_SHARED_LIBS ${_canawesome_shared})
+    target_link_libraries(canawesome_transcribe PRIVATE whisper)
+    target_compile_definitions(canawesome_transcribe PRIVATE CANAWESOME_HAVE_WHISPER)
 endif()

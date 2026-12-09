@@ -16,7 +16,7 @@
 #include <dwmapi.h>
 #endif
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 namespace {
 
@@ -89,4 +89,4 @@ bool ScreenMarks::place(QWindow* mark, QWindow* owner) const
 #endif
 }
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

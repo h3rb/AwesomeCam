@@ -4,9 +4,9 @@
 #pragma once
 
 #include "Muxer.hpp"
-#include "awesomecam/media/Recording.hpp"
+#include "canawesome/media/Recording.hpp"
 
-namespace awesomecam::media {
+namespace canawesome::media {
 
 std::unique_ptr<AudioTrackEncoder> createAudioTrack(std::shared_ptr<Muxer> muxer, const Origin* origin,
                                                     const AudioTrackOptions& options,
@@ -14,4 +14,4 @@ std::unique_ptr<AudioTrackEncoder> createAudioTrack(std::shared_ptr<Muxer> muxer
 // After capture stopped: writes what is queued, pads the track to endNs and flushes the encoder.
 void finishAudioTrack(AudioTrackEncoder& track, std::int64_t endNs);
 
-} // namespace awesomecam::media
+} // namespace canawesome::media

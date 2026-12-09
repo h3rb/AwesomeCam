@@ -81,8 +81,8 @@ jobs:
         with: { version: "${{ env.QT_VERSION }}" }
       - name: Build and package
         run: |
-          cmake --preset linux-clang-release -DAWESOMECAM_CHANNEL=github \
-            -DAWESOMECAM_VERSION_SUFFIX="${{ needs.version.outputs.suffix }}" -DAWESOMECAM_WARNINGS_AS_ERRORS=ON
+          cmake --preset linux-clang-release -DCANAWESOME_CHANNEL=github \
+            -DCANAWESOME_VERSION_SUFFIX="${{ needs.version.outputs.suffix }}" -DCANAWESOME_WARNINGS_AS_ERRORS=ON
           cmake --build --preset linux-clang-release
           ctest --preset linux-clang-release
           (cd build/linux-clang-release && cpack -B dist)

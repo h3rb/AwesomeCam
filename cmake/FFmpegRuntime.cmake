@@ -4,8 +4,8 @@
 # FFmpeg is linked as shared libraries (LGPL). On Windows an executable only finds the DLLs next to it,
 # so every target that links FFmpeg copies them beside itself after each build. Call this before
 # anything else that adds a POST_BUILD step running the executable (catch_discover_tests does).
-function(awesomecam_copy_ffmpeg_dlls target)
-    if(NOT (WIN32 AND AWESOMECAM_WITH_FFMPEG AND FFMPEG_ROOT))
+function(canawesome_copy_ffmpeg_dlls target)
+    if(NOT (WIN32 AND CANAWESOME_WITH_FFMPEG AND FFMPEG_ROOT))
         return()
     endif()
     file(GLOB _dlls "${FFMPEG_ROOT}/bin/*.dll")

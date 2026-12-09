@@ -98,31 +98,31 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 - Callouts: add them on the timeline and drag them on the preview.
 - Timeline zoom, scrolling and a time ruler.
 - Export the timeline to MP4 on the GPU, with the sound mixed in.
-- AI agents can drive the editor: a local JSON-RPC socket, `awesomecam-cli call`, and `awesomecam-cli mcp` as an MCP server. Off until you turn it on.
+- AI agents can drive the editor: a local JSON-RPC socket, `canawesome-cli call`, and `canawesome-cli mcp` as an MCP server. Off until you turn it on.
 - Autosave: after a crash, the next start offers to recover unsaved changes.
 - New recordings land on the timeline.
 - Edit on a timeline: select, delete, trim, split, move clips between tracks, with snapping and undo. Save and open projects.
-- Portable Windows build: unzip `AwesomeCam-<version>-windows-x64-portable.zip` anywhere and run `AwesomeCam.exe`. Nothing is installed; settings stay in the folder's `data` subfolder, so it runs from a USB stick.
+- Portable Windows build: unzip `CanAwesome-<version>-windows-x64-portable.zip` anywhere and run `CanAwesome.exe`. Nothing is installed; settings stay in the folder's `data` subfolder, so it runs from a USB stick.
 - A notification-area icon that turns red while recording; its menu starts and stops recording.
 - Record counts down 3, 2, 1 first, and can minimize the window until you stop. Both are options on the Record tab.
 - Ctrl+Shift+R starts and stops recording from any application (Windows).
 - Record part of the screen: choose Region on the Record tab and drag a rectangle over the display.
 - A Record tab in the app: pick a display or window, frame rate, microphones, computer audio and a webcam, then Record and Stop. Each source gets its own track. If the app stops mid-recording, the next start offers to repair the file.
-- Webcam recording on Windows: `awesomecam-cli capture --webcam NAME` records a camera on its own video track beside the screen and microphones, in step with them. `--list` shows the cameras.
-- Recordings survive a crash: if the recorder is killed or the computer stops, the file keeps everything but the last second and plays. `awesomecam-cli repair FILE` restores its length and seek index. MP4 recordings no longer become unreadable when cut off.
-- JavaScript plugins that draw animated shapes and text over the video, run in a sandbox with no access to files or the network. The first is a Callout; `awesomecam --callouts 50` draws fifty over the preview.
-- Timeline preview in the app: open up to four video files (`awesomecam a.mkv b.mkv ...`) to play them as layered tracks at full frame rate, step frame by frame, and scrub. `awesomecam --bench` measures playback and scrubbing.
-- Project scaffold: CMake presets for Windows (MSVC) and Linux (GCC, Clang), empty Qt Quick window, `awesomecam-cli --version`.
-- `awesomecam-cli capture` on Linux (Wayland): screen through the desktop's screen-cast portal and PipeWire, microphones and system audio from PipeWire, encoded with VA-API, NVENC or a software fallback.
-- `awesomecam-cli capture` records microphones (`--mic`) and system audio (`--system-audio`) on separate tracks in the same file as the screen, kept in sync with the video over long recordings.
+- Webcam recording on Windows: `canawesome-cli capture --webcam NAME` records a camera on its own video track beside the screen and microphones, in step with them. `--list` shows the cameras.
+- Recordings survive a crash: if the recorder is killed or the computer stops, the file keeps everything but the last second and plays. `canawesome-cli repair FILE` restores its length and seek index. MP4 recordings no longer become unreadable when cut off.
+- JavaScript plugins that draw animated shapes and text over the video, run in a sandbox with no access to files or the network. The first is a Callout; `canawesome --callouts 50` draws fifty over the preview.
+- Timeline preview in the app: open up to four video files (`canawesome a.mkv b.mkv ...`) to play them as layered tracks at full frame rate, step frame by frame, and scrub. `canawesome --bench` measures playback and scrubbing.
+- Project scaffold: CMake presets for Windows (MSVC) and Linux (GCC, Clang), empty Qt Quick window, `canawesome-cli --version`.
+- `canawesome-cli capture` on Linux (Wayland): screen through the desktop's screen-cast portal and PipeWire, microphones and system audio from PipeWire, encoded with VA-API, NVENC or a software fallback.
+- `canawesome-cli capture` records microphones (`--mic`) and system audio (`--system-audio`) on separate tracks in the same file as the screen, kept in sync with the video over long recordings.
 
 ### Changed
 
-- The app is now called AwesomeCam (it was CamAwesome). Projects are saved as `.awesomecam`; `.camawesome` projects still open.
+- The app is now called CanAwesome (it was AwesomeCam, and CamAwesome before that). Projects are saved as `.canawesome`; `.awesomecam` and `.camawesome` projects still open.
 - Exports are about six times faster.
 - Edits in long projects are about four times faster, and jumping around recordings with few keyframes is quicker.
 - Callouts, step numbers, highlights, arrows and plugin clips fade out over their last 0.3 s instead of vanishing.
-- Data lives in `%APPDATA%\AwesomeCam` instead of `%APPDATA%\CamAwesome` or `%APPDATA%\Entergalactic LC\CamAwesome`; settings, autosaves, plugins and speech models move over on the first start.
+- Data lives in `%APPDATA%\CanAwesome` instead of `%APPDATA%\AwesomeCam`, `%APPDATA%\CamAwesome` or `%APPDATA%\Entergalactic LC\CamAwesome`; settings, autosaves, plugins and speech models move over on the first start.
 - Callouts and annotations added at a paused playhead show right away.
 - The window title marks unsaved changes in a project that was never saved ("Untitled *").
 - The Windows package no longer carries DLLs the app doesn't use (FFmpeg's avdevice and avfilter, Direct3D shader compilers, software OpenGL); it is about 77 MB smaller.

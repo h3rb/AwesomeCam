@@ -4,12 +4,12 @@
 
 #include "ProjectController.hpp"
 
-#include "awesomecam/core/Rpc.hpp"
+#include "canawesome/core/Rpc.hpp"
 
 #include <QLocalServer>
 #include <QLocalSocket>
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 AgentServer::AgentServer(QObject* parent) : QObject(parent) {}
 
@@ -75,7 +75,7 @@ void AgentServer::restart()
         probe.connectToServer(name_);
         if (probe.waitForConnected(200)) {
             probe.disconnectFromServer();
-            setStatus(tr("Another AwesomeCam is already listening on %1").arg(name_));
+            setStatus(tr("Another CanAwesome is already listening on %1").arg(name_));
             return;
         }
     }
@@ -135,4 +135,4 @@ void AgentServer::serve(QLocalSocket* socket)
     }
 }
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

@@ -10,7 +10,7 @@
 #include <QString>
 #include <QVariantMap>
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 class GlobalShortcut;
 
@@ -59,4 +59,4 @@ private:
     int token_ = 0;
 };
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

@@ -46,7 +46,7 @@ const QDBusArgument& operator>>(const QDBusArgument& arg, PortalShortcut& s)
 
 Q_DECLARE_METATYPE(PortalShortcut)
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 PortalShortcuts* PortalShortcuts::instance()
 {
@@ -153,7 +153,7 @@ QString PortalShortcuts::watchRequest()
         bus.disconnect(QString::fromLatin1(kService), request_, QStringLiteral("org.freedesktop.portal.Request"),
                        QStringLiteral("Response"), this, SLOT(onResponse(uint, QVariantMap)));
     }
-    const QString token = QStringLiteral("awesomecam%1").arg(++token_);
+    const QString token = QStringLiteral("canawesome%1").arg(++token_);
     QString sender = bus.baseService().mid(1);
     sender.replace(u'.', u'_');
     request_ = QStringLiteral("/org/freedesktop/portal/desktop/request/%1/%2").arg(sender, token);
@@ -170,7 +170,7 @@ void PortalShortcuts::createSession()
     QDBusMessage call = QDBusMessage::createMethodCall(QString::fromLatin1(kService), QString::fromLatin1(kPath),
                                                        QString::fromLatin1(kInterface), QStringLiteral("CreateSession"));
     call << QVariantMap{{QStringLiteral("handle_token"), token},
-                        {QStringLiteral("session_handle_token"), QStringLiteral("awesomecam_shortcuts%1").arg(token_)}};
+                        {QStringLiteral("session_handle_token"), QStringLiteral("canawesome_shortcuts%1").arg(token_)}};
     auto* watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher* w) {
         w->deleteLater();
@@ -260,4 +260,4 @@ void PortalShortcuts::onActivated(const QDBusObjectPath& session, const QString&
     }
 }
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

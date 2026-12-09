@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/media/Limiter.hpp"
-#include "awesomecam/media/Loudness.hpp"
+#include "canawesome/media/Limiter.hpp"
+#include "canawesome/media/Loudness.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -11,7 +11,7 @@
 #include <numbers>
 #include <vector>
 
-using awesomecam::media::Limiter;
+using canawesome::media::Limiter;
 
 namespace {
 
@@ -59,7 +59,7 @@ TEST_CASE("the limiter leaves quiet sound alone and keeps loud sound under the c
 
 TEST_CASE("loudness is measured as BS.1770 says, with its gates", "[media][loudness]")
 {
-    using awesomecam::media::LoudnessMeter;
+    using canawesome::media::LoudnessMeter;
     constexpr int kR = 48000;
     const auto tone = [](double amplitude, int seconds) {
         std::vector<float> out(static_cast<std::size_t>(kR) * static_cast<std::size_t>(seconds) * 2);

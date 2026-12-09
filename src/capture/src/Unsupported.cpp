@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Placeholder for platforms without a capture backend yet. Linux (portal + PipeWire) replaces this in spike 3.
-#include "awesomecam/capture/Audio.hpp"
-#include "awesomecam/capture/Capture.hpp"
+#include "canawesome/capture/Audio.hpp"
+#include "canawesome/capture/Capture.hpp"
 
 #include <chrono>
 
-namespace awesomecam::capture {
+namespace canawesome::capture {
 
 std::vector<DisplayInfo> listDisplays() { return {}; }
 std::vector<WindowInfo> listWindows() { return {}; }
@@ -23,4 +23,4 @@ std::int64_t monotonicNowNs()
         .count();
 }
 
-} // namespace awesomecam::capture
+} // namespace canawesome::capture

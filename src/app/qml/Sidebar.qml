@@ -6,7 +6,7 @@ import QtQuick.Controls
 import QtQuick.Controls.impl
 import QtQuick.Layouts
 import QtQuick.Dialogs
-import AwesomeCam
+import CanAwesome
 
 // The editor's right sidebar. Media: the project's files (its recordings and whatever was brought in),
 // a palette to drag from; drop files from Explorer on it to add them without putting them on the timeline
@@ -499,7 +499,7 @@ Rectangle {
                     text: qsTr("Your own transitions…")
                     onClicked: Qt.openUrlExternally("file:///" + bar.project.userTransitionsFolder())
                     ToolTip.visible: hovered
-                    ToolTip.text: qsTr("Opens the folder for your own transitions: one .json file each, with a name, a type and a shader (see docs/editor.md). They show here the next time AwesomeCam starts")
+                    ToolTip.text: qsTr("Opens the folder for your own transitions: one .json file each, with a name, a type and a shader (see docs/editor.md). They show here the next time CanAwesome starts")
                 }
             }
         }

@@ -1,19 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/core/AutoZoom.hpp"
-#include "awesomecam/core/Keys.hpp"
+#include "canawesome/core/AutoZoom.hpp"
+#include "canawesome/core/Keys.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <stdexcept>
 
-using namespace awesomecam::core;
+using namespace canawesome::core;
 using Catch::Approx;
 
 TEST_CASE("an input log's left clicks come out in canvas units", "[core][autozoom]")
 {
-    const std::string log = R"({"format":"awesomecam-input/0","originX":100,"originY":50,"width":2560,"height":1440}
+    const std::string log = R"({"format":"canawesome-input/0","originX":100,"originY":50,"width":2560,"height":1440}
 {"t":1000,"e":"move","x":200,"y":100}
 {"t":2000000,"e":"down","x":1380,"y":770,"b":1}
 {"t":2100000,"e":"up","x":1380,"y":770,"b":1}
@@ -58,8 +58,8 @@ TEST_CASE("clicks close in time and place share a zoom; zooms never overlap", "[
 
 TEST_CASE("an input log's keyboard shortcuts read as labels, and typing never does", "[core][keys]")
 {
-    using namespace awesomecam::core;
-    const std::string log = R"({"format":"awesomecam-input/0","originX":0,"originY":0,"width":1920,"height":1080}
+    using namespace canawesome::core;
+    const std::string log = R"({"format":"canawesome-input/0","originX":0,"originY":0,"width":1920,"height":1080}
 {"t":3000000,"e":"key","x":5,"y":5,"k":83,"m":5}
 {"t":1000000,"e":"key","x":5,"y":5,"k":27,"m":0}
 {"t":2000000,"e":"key","x":5,"y":5,"k":65,"m":0}
@@ -84,8 +84,8 @@ TEST_CASE("an input log's keyboard shortcuts read as labels, and typing never do
 
 TEST_CASE("game controller presses read as button names, joined into combos", "[core][keys]")
 {
-    using namespace awesomecam::core;
-    const std::string onePad = R"({"format":"awesomecam-input/0","originX":0,"originY":0,"width":1920,"height":1080}
+    using namespace canawesome::core;
+    const std::string onePad = R"({"format":"canawesome-input/0","originX":0,"originY":0,"width":1920,"height":1080}
 {"t":1000000,"e":"pad","x":5,"y":5,"k":4096,"p":1}
 {"t":1100000,"e":"pad","x":5,"y":5,"k":8192,"p":1}
 {"t":1300000,"e":"pad","x":5,"y":5,"k":65536,"p":1}
@@ -103,7 +103,7 @@ TEST_CASE("game controller presses read as button names, joined into combos", "[
     CHECK(padButtonName(0x20000) == "RT");
 
     // Two controllers: each is named, and their presses never join.
-    const std::string twoPads = R"({"format":"awesomecam-input/0","originX":0,"originY":0,"width":1920,"height":1080}
+    const std::string twoPads = R"({"format":"canawesome-input/0","originX":0,"originY":0,"width":1920,"height":1080}
 {"t":1000000,"e":"pad","x":5,"y":5,"k":4096,"p":1}
 {"t":1050000,"e":"pad","x":5,"y":5,"k":16384,"p":2}
 )";
@@ -113,7 +113,7 @@ TEST_CASE("game controller presses read as button names, joined into combos", "[
     CHECK(two[1].label == "P2 X");
 
     // Mashing one button: the combo keeps at most five names.
-    std::string mash = R"({"format":"awesomecam-input/0","originX":0,"originY":0,"width":1920,"height":1080})";
+    std::string mash = R"({"format":"canawesome-input/0","originX":0,"originY":0,"width":1920,"height":1080})";
     for (int i = 0; i < 8; ++i) mash += "\n{\"t\":" + std::to_string(1'000'000 + i * 100'000) + R"(,"e":"pad","x":5,"y":5,"k":8192,"p":1})";
     const auto mashed = parseKeyPresses(mash + "\n");
     REQUIRE(mashed.size() == 1);

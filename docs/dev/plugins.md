@@ -52,7 +52,7 @@ In the app: **Plugins ▾ › Add or remove plugins…**. A plugin can come from
 
 When a zip or repository holds more than one plugin, link to (or, for a zip, name with `inside`) the folder of the one you want.
 
-Whatever the source, the plugin is loaded once in the sandbox and shown before anything is copied: its name, version, description and settings, and whether it replaces one you added before. **Install** then copies `manifest.json` and `main.js`, and nothing else, into `plugins/<name>` in the app's data folder (`%APPDATA%\AwesomeCam\plugins`, or `data\plugins` in the portable app). The name is the plugin's folder name (for a GitHub plugin at the repository's top, the repository's name; for a zip with the plugin files at its top, the zip's name). A plugin cannot take a built-in plugin's name. **Remove** deletes it again; clips that use it stay in the project and draw nothing until it is back.
+Whatever the source, the plugin is loaded once in the sandbox and shown before anything is copied: its name, version, description and settings, and whether it replaces one you added before. **Install** then copies `manifest.json` and `main.js`, and nothing else, into `plugins/<name>` in the app's data folder (`%APPDATA%\CanAwesome\plugins`, or `data\plugins` in the portable app). The name is the plugin's folder name (for a GitHub plugin at the repository's top, the repository's name; for a zip with the plugin files at its top, the zip's name). A plugin cannot take a built-in plugin's name. **Remove** deletes it again; clips that use it stay in the project and draw nothing until it is back.
 
 The same steps are commands (`plugins.inspect`, `plugins.install`, `plugins.remove`, `plugins.fetch`; see [commands](commands.md)), so the CLI and agents can add plugins too. The code: `src/app/PluginStore.cpp` (commands, download) and `src/app/PluginPackage.cpp` (links and zips, tested in `tests/app/PluginPackageTest.cpp`).
 
@@ -60,7 +60,7 @@ Publishing a plugin: put its folder in a public GitHub repository, one folder pe
 
 ## Plugin API 1 (frozen)
 
-`"api"` in the manifest names the plugin API the plugin was written for. Leaving it out means 1. The host runs `plugins::kPluginApi` (1 in Release 1) and refuses a plugin that asks for a newer API, with a message telling the user to update AwesomeCam.
+`"api"` in the manifest names the plugin API the plugin was written for. Leaving it out means 1. The host runs `plugins::kPluginApi` (1 in Release 1) and refuses a plugin that asks for a newer API, with a message telling the user to update CanAwesome.
 
 API 1 is frozen as of Release 1. It covers:
 
@@ -97,9 +97,9 @@ What later versions may do without raising the API: add shape types, add optiona
 ## Running it
 
 ```powershell
-build\windows-msvc-release\awesomecam.exe --callouts 50 a.mp4 b.mp4
-build\windows-msvc-release\awesomecam.exe --callouts 50 --bench 20 --size 1920x1080 a.mp4 b.mp4 c.mp4 d.mp4
-build\windows-msvc-release\awesomecam.exe --callouts 50 --grab shot.png --at 4 a.mp4
+build\windows-msvc-release\canawesome.exe --callouts 50 a.mp4 b.mp4
+build\windows-msvc-release\canawesome.exe --callouts 50 --bench 20 --size 1920x1080 a.mp4 b.mp4 c.mp4 d.mp4
+build\windows-msvc-release\canawesome.exe --callouts 50 --grab shot.png --at 4 a.mp4
 ```
 
 `--callouts N` scatters N instances of the built-in Callout over the canvas (seeded, so every run draws the same scene). `--bench` adds a `plugins` line with script time per frame, shape and draw-call counts and failed calls; any failed call fails the gate. `--grab` saves the window at a timeline position and exits.

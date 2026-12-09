@@ -14,7 +14,7 @@ A crash or a killed process must not lose editing work. The command bus already 
 - **The journal restarts** with a new base whenever the project is created, opened or saved. A clean exit deletes it. A journal with no changes after its base is deleted without asking.
 - **Location:** `<app data>/autosave/session-<time>-<pid>.journal`, or the portable data folder in portable mode. A `QLockFile` beside each journal marks the run that owns it. A journal whose lock is free (its process is gone) is offered for recovery.
 - **Recovery** replays the base and then every line through the bus, so the project and its undo history both come back. The recovered journal becomes this run's journal, so a second crash keeps everything. If a line cannot be replayed, replay stops there and the journal starts afresh from what was recovered. A line cut off mid-write is ignored.
-- **UI:** a banner above the tabs: "AwesomeCam closed before N change(s) to … were saved. Recover / Discard".
+- **UI:** a banner above the tabs: "CanAwesome closed before N change(s) to … were saved. Recover / Discard".
 
 ## Alternatives
 

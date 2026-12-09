@@ -5,7 +5,7 @@
 
 ## Context
 
-Work on AwesomeCam spans several agents and sessions (Freebuff, then Claude). Context that lives only in a chat is lost when the chat ends.
+Work on CanAwesome spans several agents and sessions (Freebuff, then Claude). Context that lives only in a chat is lost when the chat ends.
 
 ## Decision
 

@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/media/AudioSync.hpp"
+#include "canawesome/media/AudioSync.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -8,9 +8,9 @@
 #include <cmath>
 #include <random>
 
-using awesomecam::media::AudioSync;
-using awesomecam::media::AudioSyncAction;
-using awesomecam::media::ClockDriftEstimator;
+using canawesome::media::AudioSync;
+using canawesome::media::AudioSyncAction;
+using canawesome::media::ClockDriftEstimator;
 
 namespace {
 
@@ -40,7 +40,7 @@ struct FakeTrack {
 
 struct Run {
     double finalErrorMs = 0;
-    awesomecam::media::AudioSyncStats stats;
+    canawesome::media::AudioSyncStats stats;
 };
 
 // A device whose clock runs `ppm` fast, delivering 10 ms packets with `jitterMs` of timestamp noise.

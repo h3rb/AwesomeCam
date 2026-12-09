@@ -13,11 +13,11 @@
 #include <thread>
 #include <vector>
 
-namespace awesomecam::recorder {
+namespace canawesome::recorder {
 class Session;
 }
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 class ProjectController;
 
@@ -47,7 +47,7 @@ class RecorderController : public QObject {
     Q_PROPERTY(int markers READ markers NOTIFY markersChanged)
     // Set once: registers record.start, record.stop and record.status on the project's command bus, so
     // the CLI, the agent socket and the MCP server can drive the recorder like the Record button does.
-    Q_PROPERTY(awesomecam::app::ProjectController* project READ project WRITE setProject NOTIFY projectChanged)
+    Q_PROPERTY(canawesome::app::ProjectController* project READ project WRITE setProject NOTIFY projectChanged)
 
 public:
     explicit RecorderController(QObject* parent = nullptr);
@@ -130,4 +130,4 @@ private:
     QTimer timer_;
 };
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

@@ -4,7 +4,7 @@
 // outline round a chosen window. Clicks go through them, they sit just under the app's window, and they are
 // kept out of recordings and screenshots (where the system cannot do that, they hide while recording).
 import QtQuick
-import AwesomeCam
+import CanAwesome
 
 Item {
     id: marks

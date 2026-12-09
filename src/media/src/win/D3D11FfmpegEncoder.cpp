@@ -6,7 +6,7 @@
 // Why FFmpeg over driving Media Foundation directly: one API for all three vendors plus muxing, the same
 // library the editor needs for import and export, and the same code shape as VA-API on Linux.
 // The NV12 conversion runs on the GPU's video engine so every encoder gets the format it handles natively.
-#include "awesomecam/media/VideoEncoder.hpp"
+#include "canawesome/media/VideoEncoder.hpp"
 #include "../ffmpeg/Muxer.hpp"
 
 #include <windows.h>
@@ -32,7 +32,7 @@ extern "C" {
 #include <utility>
 #include <vector>
 
-namespace awesomecam::media {
+namespace canawesome::media {
 
 namespace {
 
@@ -418,4 +418,4 @@ std::unique_ptr<VideoEncoder> createHardwareEncoder()
     return createPlatformEncoder(nullptr, nullptr);
 }
 
-} // namespace awesomecam::media
+} // namespace canawesome::media

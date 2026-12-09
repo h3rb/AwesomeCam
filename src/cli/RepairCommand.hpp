@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-namespace awesomecam::cli {
+namespace canawesome::cli {
 
-// awesomecam-cli repair IN [OUT]
+// canawesome-cli repair IN [OUT]
 int runRepairCommand(int argc, char** argv);
 
-} // namespace awesomecam::cli
+} // namespace canawesome::cli

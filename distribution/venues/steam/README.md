@@ -3,7 +3,7 @@
 Status: **Planned** (paid edition).
 
 - Category: Software, not Game. Requires a Steamworks partner account in Entergalactic LC's name and the per-app fee.
-- Build with `-DAWESOMECAM_CHANNEL=steam`: self-updater compiled out. Steam handles updates.
+- Build with `-DCANAWESOME_CHANNEL=steam`: self-updater compiled out. Steam handles updates.
 - Do not apply the Steam DRM wrapper. It wraps the executable and conflicts with the LGPL right to replace Qt libraries; it also adds nothing for an open-source app.
 - Depots: one Windows, one Linux. Steam Linux Runtime container is optional; test before enabling.
 - Betas map to Steam beta branches (`beta`, `rc`). Never set a beta branch live as default.

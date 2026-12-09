@@ -1,12 +1,12 @@
 # Documentation
 
-Published documentation for AwesomeCam: how to install, use, and build it.
+Published documentation for CanAwesome: how to install, use, and build it.
 
 Working notes, history, and decisions belong in the vault (`../2nd/`), not here. Move material into `docs/` once it describes how the product actually works.
 
 Sections:
 
-- `user/` – using AwesomeCam
+- `user/` – using CanAwesome
   - [getting-started.md](user/getting-started.md) – install, record, edit, export, save and recover
 - `dev/` – building, architecture, contributing
   - [building.md](dev/building.md) – toolchains and build commands
@@ -25,4 +25,4 @@ Rules for writing here: [standards.md § Documentation](dev/standards.md#documen
 
 ---
 
-AwesomeCam is made by the AwesomeCam Team. Copyright (C) 2026 Entergalactic LC, a Wyoming limited liability company.
+CanAwesome is made by the CanAwesome Team. Copyright (C) 2026 Entergalactic LC, a Wyoming limited liability company.

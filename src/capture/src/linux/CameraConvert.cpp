@@ -14,7 +14,7 @@
 #error "libjpeg-turbo is needed (JCS_EXT_BGRX): install libjpeg-turbo8-dev"
 #endif
 
-namespace awesomecam::capture::linux_detail {
+namespace canawesome::capture::linux_detail {
 
 const char* cameraPixelName(CameraPixel p)
 {
@@ -174,4 +174,4 @@ bool convertToBgrx(CameraPixel pixel, const std::uint8_t* src, std::size_t size,
     return fail("unknown format");
 }
 
-} // namespace awesomecam::capture::linux_detail
+} // namespace canawesome::capture::linux_detail

@@ -3,8 +3,8 @@
 // WASAPI audio capture: shared mode, one stream per endpoint. Microphones are capture endpoints; system
 // audio is a render endpoint opened in loopback mode. The audio engine converts to 32-bit float at the
 // device's own rate; drift against the video clock is corrected later, from the packet timestamps.
-#include "awesomecam/capture/Audio.hpp"
-#include "awesomecam/capture/Capture.hpp"
+#include "canawesome/capture/Audio.hpp"
+#include "canawesome/capture/Capture.hpp"
 
 #include <windows.h>
 #include <audioclient.h>
@@ -25,7 +25,7 @@
 #include <stdexcept>
 #include <thread>
 
-namespace awesomecam::capture {
+namespace canawesome::capture {
 
 namespace {
 
@@ -278,4 +278,4 @@ std::unique_ptr<AudioCapture> createAudioCapture(const std::string& id)
     return std::make_unique<WasapiCapture>(id);
 }
 
-} // namespace awesomecam::capture
+} // namespace canawesome::capture

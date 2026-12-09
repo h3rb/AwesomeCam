@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/media/AudioSync.hpp"
+#include "canawesome/media/AudioSync.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-namespace awesomecam::media {
+namespace canawesome::media {
 
 AudioSync::AudioSync(const AudioSyncOptions& options) : options_(options) {}
 
@@ -103,4 +103,4 @@ double ClockDriftEstimator::ppm() const
     return (slope - 1.0) * 1e6;
 }
 
-} // namespace awesomecam::media
+} // namespace canawesome::media

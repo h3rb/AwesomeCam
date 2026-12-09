@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/render/ShapeRenderer.hpp"
+#include "canawesome/render/ShapeRenderer.hpp"
 
-#include "awesomecam/render/Models.hpp"
+#include "canawesome/render/Models.hpp"
 
 #include <QFile>
 #include <QFont>
@@ -24,7 +24,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace awesomecam::render {
+namespace canawesome::render {
 
 // The scissor for `clip` (output pixels, top-left origin), or the whole output when it is empty. QRhi
 // scissors count from the bottom left.
@@ -151,10 +151,10 @@ struct ShapeRenderer::Impl {
 
     explicit Impl(QRhi* r) : rhi(r)
     {
-        shapeVs = loadShader(":/awesomecam/render/shaders/shape.vert.qsb");
-        shapeFs = loadShader(":/awesomecam/render/shaders/shape.frag.qsb");
-        textVs = loadShader(":/awesomecam/render/shaders/text.vert.qsb");
-        textFs = loadShader(":/awesomecam/render/shaders/text.frag.qsb");
+        shapeVs = loadShader(":/canawesome/render/shaders/shape.vert.qsb");
+        shapeFs = loadShader(":/canawesome/render/shaders/shape.frag.qsb");
+        textVs = loadShader(":/canawesome/render/shaders/text.vert.qsb");
+        textFs = loadShader(":/canawesome/render/shaders/text.frag.qsb");
         corners.reset(rhi->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, sizeof(kCorners)));
         corners->create();
         unit.reset(rhi->newBuffer(QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer, sizeof(kUnit)));
@@ -539,4 +539,4 @@ void ShapeRenderer::draw(QRhiCommandBuffer* cb, QSize outputPixels)
     }
 }
 
-} // namespace awesomecam::render
+} // namespace canawesome::render

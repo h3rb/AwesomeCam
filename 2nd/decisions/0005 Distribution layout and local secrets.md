@@ -5,7 +5,7 @@
 
 ## Context
 
-AwesomeCam will ship on GitHub Releases (primary until an official release), winget, and paid or free store editions (Steam, Microsoft Store, Epic, itch.io, possibly others). Each venue has config worth tracking and credentials that must never be committed.
+CanAwesome will ship on GitHub Releases (primary until an official release), winget, and paid or free store editions (Steam, Microsoft Store, Epic, itch.io, possibly others). Each venue has config worth tracking and credentials that must never be committed.
 
 ## Decision
 
@@ -15,8 +15,8 @@ AwesomeCam will ship on GitHub Releases (primary until an official release), win
 - `distribution/secrets.example/`: tracked `*.env.example` files naming every variable, no values.
 - `distribution/secrets/`: gitignored entirely. Real keys, IDs, accounts, certificates.
 - `.gitignore` also blocks secret material anywhere: `*.env`, `.env.*`, `*.pfx`, `*.p12`, `*.key`, `*.pem`, `ssfn*`, `config.vdf` and similar. Verified with `git check-ignore` and `git add --dry-run` on 2026-12-02.
-- Channel flag `AWESOMECAM_CHANNEL` (dev, github, winget, steam, msstore, epic, gog, itch) is fixed at build time; store channels compile the self-updater out.
-- winget package ID `EntergalacticLC.AwesomeCam`; NSIS uninstall registry key `AwesomeCam` (`CPACK_PACKAGE_INSTALL_REGISTRY_KEY`, the winget `ProductCode`). Neither ever changes.
+- Channel flag `CANAWESOME_CHANNEL` (dev, github, winget, steam, msstore, epic, gog, itch) is fixed at build time; store channels compile the self-updater out.
+- winget package ID `EntergalacticLC.CanAwesome`; NSIS uninstall registry key `CanAwesome` (`CPACK_PACKAGE_INSTALL_REGISTRY_KEY`, the winget `ProductCode`). Neither ever changes.
 
 ## Consequences
 

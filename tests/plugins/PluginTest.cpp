@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/plugins/Plugin.hpp"
+#include "canawesome/plugins/Plugin.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -8,7 +8,7 @@
 
 #include <chrono>
 
-using namespace awesomecam::plugins;
+using namespace canawesome::plugins;
 using Catch::Matchers::ContainsSubstring;
 
 namespace {
@@ -45,7 +45,7 @@ TEST_CASE("colours parse in the three hex forms")
 
 TEST_CASE("the built-in callout draws its box, arrow and text")
 {
-    auto p = Plugin::loadFolder(std::filesystem::path(AWESOMECAM_BUILTIN_PLUGINS) / "callout");
+    auto p = Plugin::loadFolder(std::filesystem::path(CANAWESOME_BUILTIN_PLUGINS) / "callout");
     CHECK(p->name() == "Callout");
     const int id = p->addInstance(R"({"text": "Save", "x": 500, "y": 200})");
     std::vector<Shape> shapes;
@@ -164,7 +164,7 @@ TEST_CASE("overlay clips fade out over their last moments")
 
 TEST_CASE("the built-in step number, highlight and arrow draw their shapes")
 {
-    const auto folder = std::filesystem::path(AWESOMECAM_BUILTIN_PLUGINS);
+    const auto folder = std::filesystem::path(CANAWESOME_BUILTIN_PLUGINS);
     std::vector<Shape> shapes;
 
     auto step = Plugin::loadFolder(folder / "step");
@@ -200,7 +200,7 @@ TEST_CASE("the built-in step number, highlight and arrow draw their shapes")
 
 TEST_CASE("the built-in title card and lower third draw their text once they are in")
 {
-    const auto folder = std::filesystem::path(AWESOMECAM_BUILTIN_PLUGINS);
+    const auto folder = std::filesystem::path(CANAWESOME_BUILTIN_PLUGINS);
     std::vector<Shape> shapes;
 
     // A title: a panel, the heading, and the line under it when there is one.
@@ -236,7 +236,7 @@ TEST_CASE("the built-in title card and lower third draw their text once they are
 
 TEST_CASE("the built-in keys callout draws a cap per key on one panel")
 {
-    const auto folder = std::filesystem::path(AWESOMECAM_BUILTIN_PLUGINS);
+    const auto folder = std::filesystem::path(CANAWESOME_BUILTIN_PLUGINS);
     std::vector<Shape> shapes;
     auto keys = Plugin::loadFolder(folder / "keys");
     const int k = keys->addInstance(R"({"keys": "Ctrl + Shift + S"})");

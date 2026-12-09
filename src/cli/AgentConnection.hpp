@@ -17,7 +17,7 @@
 #include <cstring>
 #endif
 
-namespace awesomecam::cli {
+namespace canawesome::cli {
 
 // The command line as UTF-8. On Windows argv is in the ANSI code page, which loses anything outside it
 // (an ellipsis or an accent in a callout's text), so the arguments are read again as UTF-16.
@@ -140,4 +140,4 @@ private:
 };
 
 
-} // namespace awesomecam::cli
+} // namespace canawesome::cli

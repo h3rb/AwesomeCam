@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-// AwesomeCam.exe at the top of the portable ZIP: starts bin\awesomecam.exe with the same arguments and
+// CanAwesome.exe at the top of the portable ZIP: starts bin\canawesome.exe with the same arguments and
 // working folder, so people double-click one obvious file instead of looking inside bin\.
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -49,7 +49,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     const std::wstring self = modulePath();
     const std::wstring::size_type slash = self.find_last_of(L"\\/");
     if (slash == std::wstring::npos) return 1;
-    const std::wstring app = self.substr(0, slash) + L"\\bin\\awesomecam.exe";
+    const std::wstring app = self.substr(0, slash) + L"\\bin\\canawesome.exe";
 
     const std::wstring args = argumentsOf(GetCommandLineW());
     std::wstring cmd = L"\"" + app + L"\"";
@@ -61,8 +61,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
     AllowSetForegroundWindow(ASFW_ANY);   // let the app's window come to the front
     if (!CreateProcessW(app.c_str(), cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
         const std::wstring text = L"Could not start " + app +
-                                  L"\n\nKeep AwesomeCam.exe in the same folder as the bin folder it came with.";
-        MessageBoxW(nullptr, text.c_str(), L"AwesomeCam", MB_OK | MB_ICONERROR);
+                                  L"\n\nKeep CanAwesome.exe in the same folder as the bin folder it came with.";
+        MessageBoxW(nullptr, text.c_str(), L"CanAwesome", MB_OK | MB_ICONERROR);
         return 1;
     }
     CloseHandle(pi.hThread);

@@ -1,13 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/core/CommandBus.hpp"
+#include "canawesome/core/CommandBus.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <utility>
 
-namespace awesomecam::core {
+namespace canawesome::core {
 
 const char* CommandError::codeName() const
 {
@@ -308,4 +308,4 @@ void CommandBus::setObserver(Observer observer)
     d_->observer = std::move(observer);
 }
 
-} // namespace awesomecam::core
+} // namespace canawesome::core

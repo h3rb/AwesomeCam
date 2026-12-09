@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-namespace awesomecam::cli {
+namespace canawesome::cli {
 
-// awesomecam-cli mcp: an MCP server on stdin/stdout that forwards tools to a running app's agent socket.
+// canawesome-cli mcp: an MCP server on stdin/stdout that forwards tools to a running app's agent socket.
 int runMcpCommand(int argc, char** argv);
 
-} // namespace awesomecam::cli
+} // namespace canawesome::cli

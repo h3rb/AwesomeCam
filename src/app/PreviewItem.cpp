@@ -5,19 +5,19 @@
 #include "ExportController.hpp"
 #include "ProjectController.hpp"
 
-#include "awesomecam/media/AudioOutput.hpp"
+#include "canawesome/media/AudioOutput.hpp"
 
-#include "awesomecam/core/Filters.hpp"
-#include "awesomecam/render/Layout.hpp"
+#include "canawesome/core/Filters.hpp"
+#include "canawesome/render/Layout.hpp"
 
-#include "awesomecam/plugins/CursorShapes.hpp"
-#include "awesomecam/plugins/CaptionShapes.hpp"
-#include "awesomecam/plugins/LookShapes.hpp"
-#include "awesomecam/render/Blur.hpp"
-#include "awesomecam/plugins/Plugin.hpp"
-#include "awesomecam/render/Compositor.hpp"
-#include "awesomecam/render/ShapeRenderer.hpp"
-#include "awesomecam/render/Sprites.hpp"
+#include "canawesome/plugins/CursorShapes.hpp"
+#include "canawesome/plugins/CaptionShapes.hpp"
+#include "canawesome/plugins/LookShapes.hpp"
+#include "canawesome/render/Blur.hpp"
+#include "canawesome/plugins/Plugin.hpp"
+#include "canawesome/render/Compositor.hpp"
+#include "canawesome/render/ShapeRenderer.hpp"
+#include "canawesome/render/Sprites.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -39,7 +39,7 @@
 #include <random>
 #include <stdexcept>
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 namespace {
 
@@ -817,7 +817,7 @@ std::unique_ptr<media::FrameSource> PreviewItem::openSource(const QString& path,
         media::DecoderOptions opts;
         opts.hardware = hardware_.toStdString();
         // Software decoding threads per track (0: FFmpeg picks); a tuning knob for the bench.
-        opts.threads = qEnvironmentVariableIntValue("AWESOMECAM_DECODE_THREADS");
+        opts.threads = qEnvironmentVariableIntValue("CANAWESOME_DECODE_THREADS");
         source = std::make_unique<media::FrameSource>(media::VideoDecoder::open(path.toStdString(), opts));
     } catch (const std::exception& e) {
         if (note != nullptr) *note = QString::fromUtf8(e.what());
@@ -1146,8 +1146,8 @@ void PreviewItem::startSound(std::int64_t atNs)
     };
     QString status;
     try {
-        // For tests: AWESOMECAM_PREVIEW_AUDIO_FILE writes what would be played to a WAV file instead.
-        const QString file = qEnvironmentVariable("AWESOMECAM_PREVIEW_AUDIO_FILE");
+        // For tests: CANAWESOME_PREVIEW_AUDIO_FILE writes what would be played to a WAV file instead.
+        const QString file = qEnvironmentVariable("CANAWESOME_PREVIEW_AUDIO_FILE");
         audioOut_ = file.isEmpty() ? media::AudioOutput::open(mixer->sampleRate(), mixer->channels(), pull)
                                    : media::AudioOutput::openFile(file.toStdString(), mixer->sampleRate(), mixer->channels(), pull);
         audioStarted_ = Clock::now();
@@ -1286,4 +1286,4 @@ void PreviewItem::resetLog()
     log.seekFirstId = seekFirst;
 }
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

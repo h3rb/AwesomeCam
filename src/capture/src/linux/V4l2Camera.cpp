@@ -4,7 +4,7 @@
 // memory (the screen's shared-memory path takes them from there). Cameras inside a Flatpak need the camera
 // portal, which hands out a PipeWire node instead; that comes with the Flatpak build.
 #include "CameraConvert.hpp"
-#include "awesomecam/capture/Camera.hpp"
+#include "canawesome/capture/Camera.hpp"
 
 #include <linux/videodev2.h>
 
@@ -27,7 +27,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
-namespace awesomecam::capture {
+namespace canawesome::capture {
 
 namespace {
 
@@ -423,4 +423,4 @@ std::vector<CameraInfo> listCameras()
 
 std::unique_ptr<CameraCapture> createCameraCapture() { return std::make_unique<V4l2Camera>(); }
 
-} // namespace awesomecam::capture
+} // namespace canawesome::capture

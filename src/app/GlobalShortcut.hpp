@@ -7,7 +7,7 @@
 #include <QString>
 #include <QtQml/qqmlregistration.h>
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 // A keyboard shortcut that works while another application has focus, such as Ctrl+Shift+R to start and
 // stop recording from anywhere. Windows: RegisterHotKey. Linux: the desktop's GlobalShortcuts portal
@@ -55,4 +55,4 @@ private:
     int id_ = 0;
 };
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

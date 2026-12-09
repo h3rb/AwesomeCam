@@ -1,17 +1,17 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/core/Journal.hpp"
-#include "awesomecam/core/Formats.hpp"
+#include "canawesome/core/Journal.hpp"
+#include "canawesome/core/Formats.hpp"
 
 #include <stdexcept>
 #include <system_error>
 #include <vector>
 
-namespace awesomecam::core {
+namespace canawesome::core {
 
 namespace {
 
-constexpr const char* kFormat = "awesomecam-journal/0";
+constexpr const char* kFormat = "canawesome-journal/0";
 
 // The header and every complete line that parses. A line cut off by a crash is dropped, and so is
 // anything after it (it cannot be trusted to follow on).
@@ -129,4 +129,4 @@ Journal::Replayed Journal::replay(const std::filesystem::path& path, Project& pr
     return r;
 }
 
-} // namespace awesomecam::core
+} // namespace canawesome::core

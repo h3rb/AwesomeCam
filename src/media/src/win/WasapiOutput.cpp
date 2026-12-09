@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Sound playback on the default render device: WASAPI shared mode, event driven, 32-bit float at our own
 // rate and channel count (the audio engine converts to the device's).
-#include "awesomecam/media/AudioOutput.hpp"
+#include "canawesome/media/AudioOutput.hpp"
 
 #include <windows.h>
 #include <audioclient.h>
@@ -20,7 +20,7 @@
 #include <stdexcept>
 #include <thread>
 
-namespace awesomecam::media {
+namespace canawesome::media {
 
 namespace {
 
@@ -147,4 +147,4 @@ std::unique_ptr<AudioOutput> AudioOutput::open(int sampleRate, int channels, Pul
     }
 }
 
-} // namespace awesomecam::media
+} // namespace canawesome::media

@@ -10,7 +10,7 @@
 #include <QStringList>
 #include <QtCore/private/qzipreader_p.h>
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 namespace {
 
@@ -210,4 +210,4 @@ bool unpackPlugin(const QString& zipPath, const QString& inside, const QString& 
     return true;
 }
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

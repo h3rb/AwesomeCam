@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/media/GifWriter.hpp"
+#include "canawesome/media/GifWriter.hpp"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -13,7 +13,7 @@ extern "C" {
 #include <stdexcept>
 #include <string>
 
-namespace awesomecam::media {
+namespace canawesome::media {
 
 namespace {
 
@@ -128,4 +128,4 @@ std::unique_ptr<GifWriter> GifWriter::open(const std::string& path, int width, i
     return std::make_unique<FfmpegGifWriter>(path, width, height, fps);
 }
 
-} // namespace awesomecam::media
+} // namespace canawesome::media

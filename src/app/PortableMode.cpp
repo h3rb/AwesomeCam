@@ -12,7 +12,7 @@
 #include <QTemporaryFile>
 #include <cstdio>
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 QString portableRoot()
 {
@@ -67,7 +67,7 @@ QString moveOldAppData()
             }
         }
 
-        // The data folder becomes <user data>/AwesomeCam. A portable copy keeps its data beside it, so there
+        // The data folder becomes <user data>/CanAwesome. A portable copy keeps its data beside it, so there
         // is nothing to move.
         if (portableRoot().isEmpty()) {
             const QString target = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
@@ -87,4 +87,4 @@ QString moveOldAppData()
     return moved.join(QStringLiteral(", "));
 }
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

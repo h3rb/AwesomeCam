@@ -1,6 +1,6 @@
-# Contributing to AwesomeCam
+# Contributing to CanAwesome
 
-AwesomeCam is GPL-3.0-or-later software owned by Entergalactic LC and built by the AwesomeCam Team.
+CanAwesome is GPL-3.0-or-later software owned by Entergalactic LC and built by the CanAwesome Team.
 
 ## Before your first pull request
 
@@ -24,4 +24,4 @@ AwesomeCam is GPL-3.0-or-later software owned by Entergalactic LC and built by t
 
 ## Reporting bugs
 
-Open a GitHub issue with the version (`awesomecam-cli --version`), OS, GPU, and steps to reproduce.
+Open a GitHub issue with the version (`canawesome-cli --version`), OS, GPU, and steps to reproduce.

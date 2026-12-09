@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-namespace awesomecam::cli {
+namespace canawesome::cli {
 
 // argv[1] is the subcommand name; options start at argv[2].
 int runCaptureCommand(int argc, char** argv);
 int runPatternCommand(int argc, char** argv);
 
-} // namespace awesomecam::cli
+} // namespace canawesome::cli

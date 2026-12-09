@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Entergalactic LC
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "awesomecam/core/Captions.hpp"
-#include "awesomecam/core/Fillers.hpp"
-#include "awesomecam/plugins/CaptionShapes.hpp"
+#include "canawesome/core/Captions.hpp"
+#include "canawesome/core/Fillers.hpp"
+#include "canawesome/plugins/CaptionShapes.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -10,7 +10,7 @@
 #include <stdexcept>
 #include <string>
 
-using namespace awesomecam::core;
+using namespace canawesome::core;
 
 namespace {
 
@@ -83,7 +83,7 @@ TEST_CASE("captions are clips on one caption track, imported and exported as Sub
 
 TEST_CASE("a caption is drawn as wrapped, centred lines on a box", "[core][captions]")
 {
-    using namespace awesomecam::plugins;
+    using namespace canawesome::plugins;
     const auto lines = captionLines("A short line\nand a much longer second line that will have to wrap somewhere");
     REQUIRE(lines.size() == 3);
     CHECK(lines[0] == "A short line");
@@ -105,8 +105,8 @@ TEST_CASE("a caption is drawn as wrapped, centred lines on a box", "[core][capti
 
 TEST_CASE("the caption style sets the captions' size, place, box and colour", "[core][captions]")
 {
-    using namespace awesomecam::plugins;
-    const awesomecam::core::Look look = awesomecam::core::lookOf(
+    using namespace canawesome::plugins;
+    const canawesome::core::Look look = canawesome::core::lookOf(
         {{"captionSize", 60.0}, {"captionPosition", "top"}, {"captionBox", false}, {"captionColor", "#ffd60a"}});
     CHECK(look.captions.size == 60);
     CHECK(look.captions.top);
@@ -120,7 +120,7 @@ TEST_CASE("the caption style sets the captions' size, place, box and colour", "[
     CHECK(shapes[1].size == 60);
     CHECK(shapes[1].y < 200);                 // near the top
     CHECK(shapes[1].fill.b < 0.1f);           // yellow
-    CHECK(awesomecam::core::lookOf(awesomecam::core::Json{{"captionSize", 500.0}}).captions.size == 96);
+    CHECK(canawesome::core::lookOf(canawesome::core::Json{{"captionSize", 500.0}}).captions.size == 96);
 }
 
 TEST_CASE("captions for part of the timeline are cut to it and timed from its start", "[core][captions]")

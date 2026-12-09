@@ -7,7 +7,7 @@
 
 #include <optional>
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 // Where a plugin comes from when someone adds their own: a folder, a .zip file or a GitHub link
 // (docs/dev/plugins.md, "Adding your own"). Only Qt Core, so the tests can use it without the app.
@@ -48,4 +48,4 @@ inline constexpr qint64 kMaxScriptBytes = 4 * 1024 * 1024;
 bool unpackPlugin(const QString& zipPath, const QString& inside, const QString& fallbackName, bool nameTopFolder, const QString& to,
                   QString* name, QString* why);
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

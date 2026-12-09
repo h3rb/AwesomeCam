@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "Transcription.hpp"
 
-#include "awesomecam/media/AudioReader.hpp"
+#include "canawesome/media/AudioReader.hpp"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -14,7 +14,7 @@
 #include <algorithm>
 #include <exception>
 
-namespace awesomecam::app {
+namespace canawesome::app {
 
 Transcription::~Transcription()
 {
@@ -38,7 +38,7 @@ QStringList Transcription::modelFolders()
 QString Transcription::findModel(const QString& requested)
 {
     if (!requested.isEmpty()) return QFileInfo(requested).isFile() ? QFileInfo(requested).absoluteFilePath() : QString();
-    const QString env = qEnvironmentVariable("AWESOMECAM_WHISPER_MODEL");
+    const QString env = qEnvironmentVariable("CANAWESOME_WHISPER_MODEL");
     if (!env.isEmpty() && QFileInfo::exists(env)) return QFileInfo(env).absoluteFilePath();
     for (const QString& folder : modelFolders()) {
         // Smaller files first: base before small before medium, English-only before multilingual.
@@ -98,4 +98,4 @@ bool Transcription::start(const QString& media, core::Micros inUs, core::Micros 
     return true;
 }
 
-} // namespace awesomecam::app
+} // namespace canawesome::app

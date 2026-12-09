@@ -4,7 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
-import AwesomeCam
+import CanAwesome
 
 // Add your own plugins: from a .zip file, a folder or a GitHub link. Whatever the source, the plugin is
 // checked in the sandbox and shown here first; Install copies its two files into the plugins folder.
