@@ -162,7 +162,7 @@ void startSidebarTest(QQuickWindow* window, const QString& grabFolder)
             if (m.isEmpty() && f.toMap().value(QStringLiteral("kind")).toString().isEmpty() && f.toMap().value(QStringLiteral("video")).toBool()) m = f.toMap();
         QQuickItem* row = mediaRow(m.value(QStringLiteral("name")).toString());
         if (row == nullptr) return check("the first file is in the Media list", false);
-        *before = project->tracks().size();
+        *before = static_cast<int>(project->tracks().size());
         *held = stripAt(1.0, 1.0);
         dragFrom(row, *held, false);
         const QVariantMap hint = strip->property("dropHint").toMap();
@@ -229,7 +229,7 @@ void startSidebarTest(QQuickWindow* window, const QString& grabFolder)
     steps->push_back([=] {
         QQuickItem* c = chip(QStringLiteral("Composite divider"));
         if (c == nullptr) return check("the divider is in Modifiers", false);
-        dragFrom(c, stripAt(1.0, project->tracks().size() - 0.1));
+        dragFrom(c, stripAt(1.0, static_cast<double>(project->tracks().size()) - 0.1));
         check("the composite divider is added at the bottom", countKind(*project, QStringLiteral("composite")) == 1 &&
               project->tracks().constLast().toMap().value(QStringLiteral("kind")).toString() == QLatin1String("composite"));
     });
@@ -238,7 +238,7 @@ void startSidebarTest(QQuickWindow* window, const QString& grabFolder)
     steps->push_back([=] {
         QQuickItem* c = chip(QStringLiteral("Fade out to black"));
         if (c == nullptr) return check("Fade out to black is in Modifiers", false);
-        dragFrom(c, stripAt(3.0, project->tracks().size() - 0.1));
+        dragFrom(c, stripAt(3.0, static_cast<double>(project->tracks().size()) - 0.1));
         const auto tracks = project->tracks();
         check("a fade under the divider: a filter track after it",
               tracks.constLast().toMap().value(QStringLiteral("kind")).toString() == QLatin1String("filter"));
