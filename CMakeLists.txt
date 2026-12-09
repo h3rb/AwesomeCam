@@ -76,7 +76,7 @@ if(AWESOMECAM_BUILD_APP)
     # QRhi's headers come with GuiPrivate. The app ships with the exact Qt it was built against, which is
     # what that module's warning asks for.
     set(QT_NO_PRIVATE_MODULE_WARNING ON)
-    find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Widgets Qml Quick QuickControls2 ShaderTools ShaderToolsPrivate GuiPrivate)
+    find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Widgets Qml Quick QuickControls2 ShaderTools ShaderToolsPrivate GuiPrivate CorePrivate)
     qt_standard_project_setup(REQUIRES 6.8)
     add_subdirectory(src/render)
     add_subdirectory(src/app)
