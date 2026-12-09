@@ -78,8 +78,11 @@ void GlobalShortcut::update()
 #ifdef AWESOMECAM_PORTAL_SHORTCUTS
     // The portal binding stays while the shortcut is disabled: binding again can mean another dialog.
     // Activations are dropped while disabled.
-    if (sequence_.isEmpty() || PortalShortcuts::preferredTrigger(sequence_).isEmpty()) PortalShortcuts::instance()->remove(this);
-    else PortalShortcuts::instance()->add(this);
+    if (sequence_.isEmpty() || PortalShortcuts::preferredTrigger(sequence_).isEmpty()) {
+        PortalShortcuts::instance()->remove(this);
+    } else {
+        PortalShortcuts::instance()->add(this);
+    }
     emit registeredChanged();
 #endif
     release();

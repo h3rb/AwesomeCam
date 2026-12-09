@@ -242,7 +242,7 @@ public:
             buffers_[i].data = ::mmap(nullptr, b.length, PROT_READ | PROT_WRITE, MAP_SHARED, fd_, b.m.offset);
             if (buffers_[i].data == MAP_FAILED) throw std::runtime_error(errnoText(name_ + ": map buffer"));
         }
-        bgrx_.resize(static_cast<std::size_t>(width_) * height_ * 4);
+        bgrx_.resize(static_cast<std::size_t>(width_) * static_cast<std::size_t>(height_) * 4);
         mode_ = CameraMode{width_, height_, fps, linux_detail::cameraPixelName(pixel_)};
         return mode_;
     }

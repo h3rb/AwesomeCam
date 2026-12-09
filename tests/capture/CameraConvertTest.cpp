@@ -15,6 +15,8 @@ using namespace awesomecam::capture::linux_detail;
 
 namespace {
 
+std::size_t sz(int v) { return static_cast<std::size_t>(v); }
+
 bool near(int a, int b, int tolerance) { return std::abs(a - b) <= tolerance; }
 
 // A BGRX pixel of the converted picture.
@@ -23,7 +25,7 @@ struct Bgr {
 };
 Bgr at(const std::vector<std::uint8_t>& img, int width, int x, int y)
 {
-    const auto* p = img.data() + (static_cast<std::size_t>(y) * width + x) * 4;
+    const auto* p = img.data() + (sz(y) * sz(width) + sz(x)) * 4;
     return {p[0], p[1], p[2]};
 }
 
@@ -52,7 +54,7 @@ std::vector<std::uint8_t> encodeJpeg(const std::vector<std::uint8_t>& bgrx, int 
     jpeg_set_quality(&info, 95, TRUE);
     jpeg_start_compress(&info, TRUE);
     while (info.next_scanline < info.image_height) {
-        auto* row = const_cast<JSAMPROW>(bgrx.data() + static_cast<std::size_t>(info.next_scanline) * width * 4);
+        auto* row = const_cast<JSAMPROW>(bgrx.data() + static_cast<std::size_t>(info.next_scanline) * sz(width) * 4);
         jpeg_write_scanlines(&info, &row, 1);
     }
     jpeg_finish_compress(&info);
@@ -102,11 +104,11 @@ TEST_CASE("NV12 converts to BGRX, with a padded stride")
     int y, u, v;
     rgbToYuv(0, 255, 0, y, u, v); // green
     for (int row = 0; row < h; ++row) {
-        for (int x = 0; x < w; ++x) nv12[static_cast<std::size_t>(row) * stride + x] = static_cast<std::uint8_t>(y);
+        for (int x = 0; x < w; ++x) nv12[sz(row) * sz(stride) + sz(x)] = static_cast<std::uint8_t>(y);
     }
     for (int x = 0; x < w; x += 2) {
-        nv12[static_cast<std::size_t>(h) * stride + x] = static_cast<std::uint8_t>(u);
-        nv12[static_cast<std::size_t>(h) * stride + x + 1] = static_cast<std::uint8_t>(v);
+        nv12[sz(h) * sz(stride) + sz(x)] = static_cast<std::uint8_t>(u);
+        nv12[sz(h) * sz(stride) + sz(x) + 1] = static_cast<std::uint8_t>(v);
     }
     std::vector<std::uint8_t> out(static_cast<std::size_t>(w) * h * 4);
     REQUIRE(convertToBgrx(CameraPixel::NV12, nv12.data(), nv12.size(), w, h, stride, out.data(), w * 4));
@@ -129,7 +131,7 @@ TEST_CASE("MJPG decodes to BGRX and checks its size")
     std::vector<std::uint8_t> picture(static_cast<std::size_t>(w) * h * 4);
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
-            auto* p = picture.data() + (static_cast<std::size_t>(y) * w + x) * 4;
+            auto* p = picture.data() + (sz(y) * sz(w) + sz(x)) * 4;
             const bool left = x < w / 2;
             p[0] = left ? 0 : 255;   // B
             p[1] = 0;                // G
