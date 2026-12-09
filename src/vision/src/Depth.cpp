@@ -211,9 +211,10 @@ DepthMap DepthEstimator::estimate(const std::uint8_t*, int, int)
     return {};
 }
 
-DepthMap estimateDepth(const std::string& modelPath, const std::uint8_t* bgr, int width, int height, int threads)
+DepthMap estimateDepth(const std::string&, const std::uint8_t*, int, int, int)
 {
-    return DepthEstimator(modelPath, threads).estimate(bgr, width, height);
+    // Not through DepthEstimator: its constructor always throws here, and MSVC calls the rest unreachable (C4702).
+    throw std::runtime_error("this build of CanAwesome cannot estimate depth (built without ONNX Runtime)");
 }
 
 #endif

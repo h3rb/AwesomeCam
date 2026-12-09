@@ -2,13 +2,17 @@
 
 A stream recording tool that has cool transitions and annotations with an easy to use linear editor. Built to be a better alternative to commercial screen-recording editors.
 
-Status: working toward Release 1 on Windows (Linux is paused). It records the screen, microphones, computer sound and a webcam at up to 120 fps, and edits on a timeline with callouts, annotations, zooms, captions (with on-device transcription), transitions, keyframes and export to MP4. How to use it: [docs/user/getting-started.md](docs/user/getting-started.md). What changed: [CHANGELOG.md](CHANGELOG.md).
+Status: 0.1, the first public release, for Windows 10 and 11. Linux builds are a preview until 0.2. It records the screen, microphones, computer sound and a webcam at up to 120 fps, and edits on a timeline with callouts, annotations, zooms, captions (with on-device transcription), transitions, keyframes and export to MP4. How to use it: [docs/user/getting-started.md](docs/user/getting-started.md). What changed: [CHANGELOG.md](CHANGELOG.md).
 
 Made by the **CanAwesome Team**. Copyright (C) 2026 Entergalactic LC, a Wyoming limited liability company. See [NOTICE.md](NOTICE.md).
 
 ## The name
 
 > Old movies used to be put in a canister commonly referred to as a 'can', and when a crew wrapped they would say that a production was 'in the can' meaning completed. So, CanAwesome is not just the name of the software but a challenge to all indie filmmakers to 'can the awesome' and get their work captured and ready for shipping. CanAwesome is here to help them capture and polish their creativity.
+
+## Install
+
+Download the installer (`CanAwesome-<version>-windows-x64-setup.exe`) or the portable ZIP from [GitHub Releases](https://github.com/h3rb/CanAwesome/releases), and check it against `SHA256SUMS-windows.txt`. Releases are not signed yet, so Windows SmartScreen may warn the first time. Details: [docs/user/getting-started.md](docs/user/getting-started.md#install).
 
 ## Build
 

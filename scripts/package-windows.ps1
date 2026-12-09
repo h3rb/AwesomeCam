@@ -31,7 +31,9 @@ $dist = Join-Path $bin "dist"
 
 & (Join-Path $PSScriptRoot "build.ps1") -Preset $preset `
     -ConfigureArgs @("-DCANAWESOME_CHANNEL=$Channel", "-DCANAWESOME_VERSION_SUFFIX=$VersionSuffix", "-DCANAWESOME_WARNINGS_AS_ERRORS=ON",
-                     "-DCANAWESOME_WITH_FFMPEG=ON")
+                     "-DCANAWESOME_WITH_FFMPEG=ON",
+                     # Packages carry every feature the user guide describes: transcription and face and depth effects.
+                     "-DCANAWESOME_WITH_WHISPER=ON", "-DCANAWESOME_WITH_ONNX=ON")
 
 $generators = "ZIP"
 if ((Get-Command makensis.exe -ErrorAction SilentlyContinue) -or (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {

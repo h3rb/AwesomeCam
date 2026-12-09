@@ -4,6 +4,23 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-09
+
+The first public release, for Windows 10 and 11 (x64).
+
+### Known issues
+
+- The Windows files are not signed yet, so SmartScreen may warn on first start. Check downloads against `SHA256SUMS-windows.txt`.
+- The Linux `.deb` and `.tar.gz` are a preview: they are built and unit-tested, but recording has not been tried on a real Linux desktop yet. That comes with 0.2.
+- 120 fps recording is offered but not yet verified on 120 Hz hardware; that check also comes with 0.2.
+- Templates expect 16:9 clips; others are cropped to fit.
+- Dropping from the sidebar can land a little off from where the item was let go (by up to about 65 pixels on a 3D model), and the drop line can show slightly off just after a track was added.
+- After recovering from a crash, History lists the recovered changes one command at a time, timed at the recovery.
+
+### Source code
+
+CanAwesome is GPL-3.0-or-later; its source is at https://github.com/h3rb/CanAwesome under the tag of this release. Qt and FFmpeg ship as replaceable LGPL-3.0 libraries; where to get their source is in `THIRD_PARTY_NOTICES.md`, also shown under About.
+
 ### Added
 
 - While the Record tab is open, a chosen region shows with everything outside it dimmed, and a chosen window has a line round it, each with a toggle. Neither shows in recordings.
