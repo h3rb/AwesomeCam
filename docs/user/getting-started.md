@@ -113,9 +113,57 @@ Its picture can also be changed:
 
 Pictures (PNG, JPEG, WebP, BMP, TIFF and animated GIF) work the same way: add one with **Add media…** and it goes on a track of its own, above the video, in a corner. Its see-through parts stay see-through, so a logo shows without a box round it, and an animated GIF plays over and over for as long as its clip. Place, size, turn and animate it with Motion.
 
+### The sidebar: Media and Modifiers
+
+The sidebar on the right has two tabs. The **»** button at its top folds it to a strip of icons; click an icon to open it there again.
+
+- **Media** holds the project's recordings and anything you stage for later: video, pictures, music and sound, captions (.srt), fonts and 3D models (.obj). Drop files on it, or use **Add files…**. Staging a file does not put it on the timeline.
+- **Modifiers** holds what changes the video: transitions, entrances and exits, templates, zoom and motion, fades, looks, filters, particles, titles and annotations, and the composite divider. Type in **Find a modifier** to narrow the list. Click a section's name to fold it.
+
+Drag anything from the sidebar to where you want it:
+
+- **On the timeline**, a blue line with "New track here" shows where a new track will go, or a box shows the clip or edge it will land on. A transition dropped near a clip's start or end goes there.
+- **On the picture**, it is tried for real while you hold the button: you see it in the picture and on the timeline. Letting go keeps it at that spot, as one step to undo.
+- **Back over the sidebar**, the item shows a red "no" ring and letting go does nothing. **Esc** also calls a drag off.
+
+Double-click an item to add it at the playhead instead.
+
+### The composite divider
+
+The **Composite divider** (Modifiers › Layers) is a row across the timeline. Everything above it is put together first; filters and fades below it act on the whole finished picture, for example a fade to black over every track at once. There is one divider a project, and it cannot be hidden.
+
 ### Transitions
 
 A selected video clip has **In** and **Out** transitions: dissolve, fade through black, slide, push and zoom.
+
+The **Transitions** sections in Modifiers have many more, from the classic dissolves, wipes and irises to stylized ones (film burn, VHS tracking, glitch, CRT power off and others). Drop one on a clip's start or end on the timeline. Each is a clip transition with an effect over the change; its length is up to 5 seconds and never longer than the clip.
+
+**Entrances and exits** animate a clip's picture in at its start or out at its end, flat or in 3D: drop in, drop out, slide through, drift in, paper fall, paper pile, roll in and out like a scroll, and fold and unfold.
+
+**Your own transitions…** opens a folder where each `.json` file is one more transition:
+
+```json
+{
+  "name": "My wobble",
+  "group": "Yours",
+  "tip": "Shown when you hover over it.",
+  "type": "dissolve",
+  "duration": 0.8,
+  "code": "void mainImage(out vec4 o, in vec2 f) { vec2 uv = f / iResolution.xy; o = pic(uv + vec2(sin(uv.y * 30.0) * 0.02 * bell(), 0.0)); }"
+}
+```
+
+`type` is the clip transition under it (`dissolve`, `fade`, `slide`, `push` or `zoom`), `duration` its usual length in seconds. `code` is a ShaderToy-style effect over the change, which can use `tp()` (0 to 1 through the transition), `bell()` (0 to 1 and back), `pic(uv)` (the picture), `hash` and `vnoise`, and `iParams.xyz` from `p1`, `p2` and `p3`. Instead of `code`, `effect` can name one of the built-in effects. The list reads the folder when it opens.
+
+### Templates
+
+**Templates** (Modifiers) put several clips in set places: a webcam overlay or bubble, the webcam beside the screen, two, three or four webcams, the screen with two webcams, split screens, picture in picture, comic-book panels in the style of the 1960s and 1970s, a comic strip and a quad film split. Drop one on the picture: the clips under the playhead fill its places, bottom track first.
+
+With the template clip selected, the places show on the picture. Drag a place to move it, drag its corner to size it, and drag the edge two places share to move both. Click a place's label to choose which track fills it. The inspector sets the style, the background colour or picture, the gap between places and, for comics, the dot colour; **Fit clips again** puts the clips back in their places. Templates expect 16:9 clips; others are cropped to fit.
+
+### 3D models
+
+Drop a 3D model (.obj) from Media on the picture to show it spinning there. Select it to set its spin speed, tilt, size and colour, and a **Move** to slide it from where it starts to a second spot (drag the end handle on the picture).
 
 ### Captions
 

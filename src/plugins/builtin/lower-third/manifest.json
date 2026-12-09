@@ -5,6 +5,7 @@
   "description": "A name and a line about them in a bar near the bottom left, sliding in from the side.",
   "permissions": [],
   "params": {
+    "font": { "type": "string", "default": "", "description": "A font family, or a font file from the project's media (empty: the default font)" },
     "text": { "type": "string", "default": "Your name", "description": "The main line" },
     "subtitle": { "type": "string", "default": "What you do", "description": "The line under it (empty: none)" },
     "x": { "type": "number", "default": 96, "description": "Left edge of the bar, canvas pixels" },

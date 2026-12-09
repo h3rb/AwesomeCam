@@ -161,6 +161,11 @@ inline void applyTransition(Layer& l, const core::TransitionLook& look, QSizeF c
     const QSizeF size = l.rect.size() * look.scale;
     l.rect = QRectF(centre.x() - size.width() / 2, centre.y() - size.height() / 2, size.width(), size.height());
     l.opacity = static_cast<float>(l.opacity * look.opacity);
+    l.rotationDeg += static_cast<float>(look.rotation);
+    l.stretch[0] *= look.sx;
+    l.stretch[1] *= look.sy;
+    for (std::size_t i = 0; i < 8; ++i) l.warp[i] += static_cast<float>(look.warp[i]);
+    if (look.wipe > 0) l.wipe = {static_cast<float>(look.wipe), static_cast<float>(look.wipeAt), 0.04f, 0};
 }
 
 } // namespace awesomecam::render

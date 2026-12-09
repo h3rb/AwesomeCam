@@ -14,6 +14,7 @@ layout(std140, binding = 0) uniform Layer {
     vec4 border; // rgb, a width in output pixels (0: none)
     vec4 key;    // a colour taken out: Cb, Cr, tolerance, softness (tolerance 0: none)
     vec4 adjust; // colour adjustment: brightness shift, contrast, saturation, 1 when on
+    vec4 wipe;   // a wipe: x pattern (0: none), y progress, z softness
 } layer;
 
 void main()

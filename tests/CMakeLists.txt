@@ -16,7 +16,7 @@ target_link_libraries(awesomecam_tests PRIVATE AwesomeCam::core AwesomeCam::capt
     Catch2::Catch2WithMain)
 target_compile_definitions(awesomecam_tests PRIVATE AWESOMECAM_BUILTIN_PLUGINS="${AWESOMECAM_BUILTIN_PLUGINS}")
 awesomecam_set_warnings(awesomecam_tests)
-target_sources(awesomecam_tests PRIVATE core/TransitionsTest.cpp core/PausesTest.cpp)
+target_sources(awesomecam_tests PRIVATE core/TransitionsTest.cpp core/PausesTest.cpp core/ModifiersTest.cpp)
 # Moving the app's data folder: a header from the app, which needs only Qt Core (found with the app).
 if(TARGET Qt6::Core)
     target_sources(awesomecam_tests PRIVATE app/FolderMergeTest.cpp)

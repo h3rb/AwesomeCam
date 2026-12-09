@@ -396,8 +396,10 @@ private:
                 if (name.isEmpty() || name.contains(QLatin1Char('/')) || name.contains(QLatin1Char('\\')) || name.contains(QLatin1Char('.'))) continue;
                 try {
                     plugins::Plugin* plugin = pluginFor(name);
-                    const QByteArray params = QJsonDocument(QJsonObject::fromVariantMap(o.value(QStringLiteral("params")).toMap()))
-                                                  .toJson(QJsonDocument::Compact);
+                    // Plugins are told how long their clip is (clipDuration, seconds), for animations over its length.
+                    QVariantMap withLength = o.value(QStringLiteral("params")).toMap();
+                    withLength.insert(QStringLiteral("clipDuration"), o.value(QStringLiteral("duration")).toDouble());
+                    const QByteArray params = QJsonDocument(QJsonObject::fromVariantMap(withLength)).toJson(QJsonDocument::Compact);
                     const double begin = o.value(QStringLiteral("start")).toDouble();
                     Instance inst{plugin, plugin->addInstance(params.toStdString()), begin};
                     inst.endSeconds = begin + o.value(QStringLiteral("duration")).toDouble();

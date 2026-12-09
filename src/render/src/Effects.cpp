@@ -258,6 +258,12 @@ std::vector<FilterPass> filterPasses(const core::Json& filter, double seconds, d
         FilterPass* p = one(kUserShaderKind, {v("p1"), v("p2"), v("p3"), v("p4"), c[0], c[1], c[2], 1.0f});
         p->code = text("code");
         p->image = text("image");
+    } else if (type == "decolor") {
+        FilterPass* p = one(kUserShaderKind, {v("amount"), v("style"), v("bleed"), v("soft"), v("noise"), 0, 0, 1.0f});
+        p->code = core::kDecolorShader;
+    } else if (type == "transition") {
+        FilterPass* p = one(kUserShaderKind, {v("p1"), v("p2"), v("p3"), v("duration")});
+        p->code = text("code");
     } else if (type == "heightmap") {
         const auto c = rgb("color");
         FilterPass* p = one(kUserShaderKind, {v("amount"), v("glare"), v("shine"), v("angle") / 360.0f, c[0], c[1], c[2], v("tile")});
@@ -397,11 +403,14 @@ FilterScope filterScopeOf(const std::string& name)
 std::vector<FilterStep> filterStepsAt(std::span<const FilterClip> clips, std::span<const std::string> trackKinds, std::int64_t t)
 {
     std::vector<FilterStep> out;
+    const auto divider = static_cast<int>(std::find(trackKinds.begin(), trackKinds.end(), std::string("composite")) - trackKinds.begin());
     for (const FilterClip& c : clips) {
         if (t < c.startNs || t >= c.startNs + c.durationNs || !c.params.is_object()) continue;
         FilterStep s;
         s.scope = filterScopeOf(c.params.value("scope", std::string("below")));
         s.track = c.track;
+        // After the composite divider a filter changes the finished frame, whatever its own scope.
+        if (c.track > divider) s.scope = FilterScope::Frame;
         if (s.scope == FilterScope::Layer) {
             for (int i = std::min(c.track - 1, static_cast<int>(trackKinds.size()) - 1); i >= 0; --i) {
                 if (trackKinds[static_cast<std::size_t>(i)] == "video") {
@@ -412,11 +421,12 @@ std::vector<FilterStep> filterStepsAt(std::span<const FilterClip> clips, std::sp
             if (s.target < 0) continue;
         }
         s.seconds = static_cast<double>(t - c.startNs) / 1e9;
+        // fade: in and out over that many seconds; fadeIn and fadeOut: each end on its own (0: none).
         const double fade = c.params.value("fade", 0.0);
-        if (fade > 0) {
-            const double left = static_cast<double>(c.startNs + c.durationNs - t) / 1e9;
-            s.strength = std::clamp(std::min(s.seconds, left) / fade, 0.0, 1.0);
-        }
+        const double fadeIn = c.params.value("fadeIn", fade), fadeOut = c.params.value("fadeOut", fade);
+        const double left = static_cast<double>(c.startNs + c.durationNs - t) / 1e9;
+        if (fadeIn > 0) s.strength = std::min(s.strength, std::clamp(s.seconds / fadeIn, 0.0, 1.0));
+        if (fadeOut > 0) s.strength = std::min(s.strength, std::clamp(left / fadeOut, 0.0, 1.0));
         for (const auto& f : c.params.value("filters", core::Json::array())) {
             try {
                 s.filters.push_back(core::normalizeFilter(f));

@@ -21,7 +21,7 @@ function render(time, p) {
     const top = p.y - h / 2 + rise;
     const out = [];
     out.push({ type: "rect", x: p.x - w / 2, y: top, w, h, radius: p.size * 0.2, fill: p.background, opacity });
-    out.push({ type: "text", x: p.x, y: top + p.size * 1.08, text, size: p.size, fill: p.color, bold: true, opacity });
-    if (sub) out.push({ type: "text", x: p.x, y: top + p.size * 1.3 + subSize * 1.05, text: sub, size: subSize, fill: p.color, opacity: opacity * 0.85 });
+    out.push({ type: "text", font: p.font, x: p.x, y: top + p.size * 1.08, text, size: p.size, fill: p.color, bold: true, opacity });
+    if (sub) out.push({ type: "text", font: p.font, x: p.x, y: top + p.size * 1.3 + subSize * 1.05, text: sub, size: subSize, fill: p.color, opacity: opacity * 0.85 });
     return out;
 }

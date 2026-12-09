@@ -17,6 +17,6 @@ function render(time, p) {
     return [
         { type: "rect", x: p.x - d / 2 + 3, y: p.y - d / 2 + 5, w: d, h: d, radius: d / 2, fill: "#00000055", opacity },
         { type: "rect", x: p.x - d / 2, y: p.y - d / 2, w: d, h: d, radius: d / 2, fill: p.color, stroke: "#ffffff", strokeWidth: Math.max(2, d * 0.06), opacity },
-        { type: "text", x: p.x, y: p.y + d * 0.19, text, size: d * (text.length > 2 ? 0.38 : 0.55), fill: p.textColor, bold: true, opacity },
+        { type: "text", font: p.font, x: p.x, y: p.y + d * 0.19, text, size: d * (text.length > 2 ? 0.38 : 0.55), fill: p.textColor, bold: true, opacity },
     ];
 }

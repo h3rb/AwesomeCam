@@ -27,7 +27,7 @@ TEST_CASE("a transition is set on a video clip's start, kept by its left half an
     CHECK(tr[a].outType == "dissolve");
 
     CHECK_THROWS(bus.execute("clip.set-transition", {{"clip", b}, {"type", "dissolve"}, {"duration", 4.5}}));
-    CHECK_THROWS(bus.execute("clip.set-transition", {{"clip", b}, {"type", "spin"}}));
+    CHECK_THROWS(bus.execute("clip.set-transition", {{"clip", b}, {"type", "twirl"}}));
 
     // Saved and opened again.
     const Json saved = p.toJson();

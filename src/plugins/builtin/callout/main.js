@@ -36,6 +36,6 @@ function render(time, p) {
         { type: "line", x: sx, y: sy, x2: baseX, y2: baseY, width: 8 * scale, stroke: p.color, opacity },
         { type: "triangle", x: tipX, y: tipY, x2: baseX + nx, y2: baseY + ny, x3: baseX - nx, y3: baseY - ny, fill: p.color, opacity },
         { type: "rect", x: bx, y: by, w, h, radius: h * 0.3, fill: p.color, stroke: "#1b1b1f", strokeWidth: 3, opacity },
-        { type: "text", x: p.x, y: p.y + p.size * 0.35 * scale, text: p.text, size: p.size * scale, fill: p.textColor, bold: true, opacity },
+        { type: "text", font: p.font, x: p.x, y: p.y + p.size * 0.35 * scale, text: p.text, size: p.size * scale, fill: p.textColor, bold: true, opacity },
     ];
 }
