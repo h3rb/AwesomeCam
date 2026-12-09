@@ -6,6 +6,7 @@
 #include "awesomecam/core/Transitions.hpp"
 #include "awesomecam/render/Exporter.hpp"
 
+#include "PluginStore.hpp"
 #include "ProjectController.hpp"
 
 #include <QObject>
@@ -136,6 +137,7 @@ private:
     void join();
 
     QPointer<ProjectController> project_;
+    PluginStore plugins_;
     std::thread worker_;
     std::atomic<bool> cancel_{false};
     bool running_ = false;

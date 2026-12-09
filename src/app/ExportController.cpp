@@ -257,54 +257,8 @@ void ExportController::setProject(ProjectController* project)
                 return r;
             });
 
-    // Plugins: the built-in ones and the user's own. Not undoable: they change files, not the project.
-    bus.add({"plugins.list", "List the plugins overlay.add can use: [{name, title, description, builtin}]",
-             core::Json::parse(R"({"type":"object","additionalProperties":false})"), false},
-            [](const core::Json&) {
-                core::CommandResult r;
-                r.value = core::Json::array();
-                const auto addFrom = [&r](const QString& dir, bool builtin) {
-                    const QStringList names = QDir(dir).entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
-                    for (const QString& name : names) {
-                        QFile f(QDir(dir).filePath(name + QStringLiteral("/manifest.json")));
-                        if (!f.open(QIODevice::ReadOnly)) continue;
-                        const core::Json m = core::Json::parse(f.readAll().toStdString(), nullptr, false);
-                        if (!m.is_object()) continue;
-                        r.value.push_back({{"name", name.toStdString()}, {"title", m.value("name", name.toStdString())},
-                                           {"description", m.value("description", std::string())}, {"builtin", builtin}});
-                    }
-                };
-                addFrom(pluginsDir(), true);
-                addFrom(userPluginsDir(), false);
-                return r;
-            });
-    bus.add({"plugins.install",
-             "Add a plugin from a folder holding its manifest.json and main.js: it is loaded once in the sandbox to check "
-             "it, then those two files are copied into the user's plugins folder under the folder's name",
-             core::Json::parse(R"({"type":"object","properties":{"folder":{"type":"string","minLength":1}},
-                 "required":["folder"],"additionalProperties":false})"), false},
-            [](const core::Json& a) {
-                const QDir from(QString::fromStdString(a["folder"].get<std::string>()));
-                const QString name = from.dirName();
-                static const QRegularExpression plain(QStringLiteral("^[A-Za-z0-9_-]{1,64}$"));
-                if (!plain.match(name).hasMatch()) throw std::runtime_error("the folder's name becomes the plugin's: letters, digits, - and _ only");
-                if (QDir(pluginsDir()).exists(name)) throw std::runtime_error(name.toStdString() + " is a built-in plugin's name");
-                std::string title;
-                try {
-                    title = plugins::Plugin::loadFolder(from.absolutePath().toStdWString())->name();
-                } catch (const std::exception& e) {
-                    throw std::runtime_error(std::string("not a working plugin: ") + e.what());
-                }
-                const QDir to(QDir(userPluginsDir()).filePath(name));
-                if (!QDir().mkpath(to.absolutePath())) throw std::runtime_error("cannot create " + to.absolutePath().toStdString());
-                for (const QString& file : {QStringLiteral("manifest.json"), QStringLiteral("main.js")}) {
-                    QFile::remove(to.filePath(file));
-                    if (!QFile::copy(from.filePath(file), to.filePath(file))) throw std::runtime_error("cannot copy " + file.toStdString());
-                }
-                core::CommandResult r;
-                r.value = {{"name", name.toStdString()}, {"title", title}, {"folder", to.absolutePath().toStdString()}};
-                return r;
-            });
+    // plugins.*: list, inspect, install (folder, .zip or GitHub), remove.
+    plugins_.addCommands(bus);
 }
 
 QString ExportController::srtPathFor(const QString& videoPath)

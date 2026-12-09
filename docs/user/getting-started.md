@@ -226,7 +226,7 @@ Then pick a file name. The export runs on the graphics card and the sound is mix
 
 ## Plugins
 
-Callouts, steps, highlights and arrows are plugins: small JavaScript programs that draw shapes and text, run in a sandbox with no access to your files or the network. **Plugins › Add plugin folder…** installs one you were given, and the Plugins menu adds its clips. Writing plugins: [docs/dev/plugins.md](../dev/plugins.md).
+Callouts, steps, highlights and arrows are plugins: small JavaScript programs that draw shapes and text, run in a sandbox with no access to your files or the network. **Plugins › Add or remove plugins…** adds one from a .zip file, a folder or a GitHub link, shows you what it is before installing it, and removes the ones you added. The Plugins menu then adds its clips at the playhead. Writing plugins: [docs/dev/plugins.md](../dev/plugins.md).
 
 ## AI agents
 

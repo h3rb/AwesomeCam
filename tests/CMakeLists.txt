@@ -24,11 +24,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_include_directories(awesomecam_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/capture/src/linux)
     target_link_libraries(awesomecam_tests PRIVATE JPEG::JPEG)
 endif()
-# Moving the app's data folder: a header from the app, which needs only Qt Core (found with the app).
+# Moving the app's data folder and unpacking plugins: app code that needs only Qt Core (found with the app).
 if(TARGET Qt6::Core)
-    target_sources(awesomecam_tests PRIVATE app/FolderMergeTest.cpp)
+    target_sources(awesomecam_tests PRIVATE app/FolderMergeTest.cpp app/PluginPackageTest.cpp ${PROJECT_SOURCE_DIR}/src/app/PluginPackage.cpp)
     target_include_directories(awesomecam_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
-    target_link_libraries(awesomecam_tests PRIVATE Qt6::Core)
+    target_link_libraries(awesomecam_tests PRIVATE Qt6::Core Qt6::CorePrivate)
 endif()
 # Before test discovery, which runs the executable: on a fresh Windows build nothing else has put the
 # FFmpeg DLLs next to it yet.

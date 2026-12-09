@@ -1357,17 +1357,17 @@ ApplicationWindow {
                             MenuItem { text: qsTr("Lower third"); onTriggered: window.addTitle("lower-third") }
                         }
                     }
-                    // The user's own plugins (plugins.install): add one at the playhead for 3 s, or add a plugin folder.
+                    // The user's own plugins (plugins.install): add one at the playhead for 3 s, or add and remove plugins (from a .zip, a folder or GitHub).
                     ToolButton {
                         icon.source: Ui.icon("plugins")
                         icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
                         display: Ui.display
                         objectName: "pluginsButton"
                         text: qsTr("Plugins \u25BE")
-                        enabled: project.tracks.length > 0
+                        // Always open: adding and removing plugins needs no clip; adding one to the timeline does.
                         onClicked: pluginsMenu.open()
                         ToolTip.visible: hovered && !pluginsMenu.visible
-                        ToolTip.text: qsTr("Your own plugins: add one at the playhead, or add a plugin folder")
+                        ToolTip.text: qsTr("Your own plugins: add one at the playhead, or add your own from a .zip, a folder or GitHub")
                         Menu {
                             id: pluginsMenu
                             y: parent.height
@@ -1381,6 +1381,7 @@ ApplicationWindow {
                                 delegate: MenuItem {
                                     required property var modelData
                                     text: modelData.title
+                                    enabled: project.tracks.length > 0
                                     onTriggered: {
                                         const r = project.run("overlay.add", { plugin: modelData.name, start: preview.position, duration: 3 })
                                         if (r !== undefined && r !== null) timeline.selectedClip = r.id
@@ -1390,12 +1391,13 @@ ApplicationWindow {
                                 onObjectRemoved: (index, object) => pluginsMenu.removeItem(object)
                             }
                             MenuSeparator { visible: pluginsMenu.userPlugins.length > 0 }
-                            MenuItem { text: qsTr("Add plugin folder…"); onTriggered: pluginFolderDialog.open() }
+                            MenuItem { text: qsTr("Add or remove plugins…"); objectName: "managePluginsItem"; onTriggered: pluginDialog.open() }
                         }
-                        FolderDialog {
-                            id: pluginFolderDialog
-                            title: qsTr("Choose a plugin folder (with manifest.json and main.js)")
-                            onAccepted: project.run("plugins.install", { folder: window.localPath(selectedFolder) })
+                        PluginDialog {
+                            id: pluginDialog
+                            parent: Overlay.overlay
+                            project: project
+                            localPath: window.localPath
                         }
                     }
                     ToolButton {
