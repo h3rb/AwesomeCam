@@ -201,7 +201,7 @@ void printUsage()
         "  --system-audio         record what the default output device plays, on its own track\n"
         "  --system-device NAME   ...from another output device\n"
         "  --audio-codec C        flac (default, lossless), aac or opus\n"
-        "  --webcam NAME          Windows: record a camera on its own video track. NAME: default, an id, or\n"
+        "  --webcam NAME          record a camera on its own video track. NAME: default, an id, or\n"
         "                         part of a name from --list\n"
         "  --webcam-size WxH      wanted camera size (default 1920x1080); the closest mode is used\n"
         "  --webcam-fps N         wanted camera rate (default 30)\n"

@@ -566,6 +566,7 @@ Pane {
     GlobalShortcut {
         id: hotkey
         objectName: "recordHotkey"
+        description: qsTr("Start or stop recording")
         sequence: "Ctrl+Shift+R"
         onActivated: page.toggle()
     }
@@ -574,6 +575,7 @@ Pane {
     GlobalShortcut {
         id: replayHotkey
         objectName: "replayHotkey"
+        description: qsTr("Save the instant replay")
         sequence: "Ctrl+Shift+F9"
         enabled: rec.replay
         onActivated: rec.saveReplay()
@@ -583,6 +585,7 @@ Pane {
     GlobalShortcut {
         id: markerHotkey
         objectName: "markerHotkey"
+        description: qsTr("Mark this moment in the recording")
         sequence: "Ctrl+Shift+F8"
         enabled: rec.recording && !rec.replay
         onActivated: rec.addMarker()

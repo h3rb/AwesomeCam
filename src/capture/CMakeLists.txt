@@ -19,9 +19,11 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(AWESOMECAM_LINUX_CAPTURE REQUIRED IMPORTED_TARGET
         libpipewire-0.3 gio-2.0 gio-unix-2.0 wayland-client)
+    # Webcams through V4L2; MJPG frames decode with libjpeg-turbo (its BGRX output).
+    find_package(JPEG REQUIRED)
     target_sources(awesomecam_capture PRIVATE src/linux/ScreenCastSession.cpp src/linux/PipeWireCapture.cpp
-        src/linux/PipeWireAudio.cpp src/linux/WaylandOutputs.cpp src/NoCamera.cpp)
-    target_link_libraries(awesomecam_capture PRIVATE PkgConfig::AWESOMECAM_LINUX_CAPTURE)
+        src/linux/PipeWireAudio.cpp src/linux/WaylandOutputs.cpp src/linux/V4l2Camera.cpp src/linux/CameraConvert.cpp)
+    target_link_libraries(awesomecam_capture PRIVATE PkgConfig::AWESOMECAM_LINUX_CAPTURE JPEG::JPEG)
     # PipeWire's SPA headers build pods with C compound literals and narrow freely: their style, not ours.
     set_source_files_properties(src/linux/PipeWireCapture.cpp src/linux/PipeWireAudio.cpp PROPERTIES
         COMPILE_OPTIONS "-Wno-pedantic;-Wno-conversion;-Wno-sign-conversion;-Wno-missing-field-initializers")

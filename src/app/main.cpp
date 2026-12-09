@@ -392,12 +392,17 @@ int main(int argc, char* argv[])
     } else if (parser.isSet(hotkeyTestOption) && !engine.rootObjects().isEmpty()) {
         auto* record = engine.rootObjects().constFirst()->findChild<awesomecam::app::GlobalShortcut*>(QStringLiteral("recordHotkey"));
         if (record == nullptr) return 1;
-        std::printf("record hotkey %s: %s\n", record->sequence().toUtf8().constData(), record->registered() ? "registered" : "not registered");
+        // Linux binds through the portal asynchronously, so the state is printed when the test ends.
+        auto printRecord = [record] {
+            std::printf("record hotkey %s: %s\n", record->sequence().toUtf8().constData(), record->registered() ? "registered" : "not registered");
+        };
         auto* tray = engine.rootObjects().constFirst()->findChild<awesomecam::app::RecordTray*>(QStringLiteral("tray"));
         std::printf("tray icon: %s\n", tray == nullptr ? "missing" : !tray->available() ? "no tray on this desktop" : tray->visible() ? "shown" : "hidden");
         auto* spare = new awesomecam::app::GlobalShortcut(&app);
+        spare->setDescription(QStringLiteral("Hotkey test"));
         spare->setSequence(QStringLiteral("Ctrl+Shift+F24"));
-        QObject::connect(spare, &awesomecam::app::GlobalShortcut::activated, &app, [] {
+        QObject::connect(spare, &awesomecam::app::GlobalShortcut::activated, &app, [printRecord] {
+            printRecord();
             std::printf("Ctrl+Shift+F24 arrived\n");
             std::fflush(stdout);
             QCoreApplication::exit(0);
@@ -416,8 +421,11 @@ int main(int argc, char* argv[])
             }
             SendInput(6, in, sizeof(INPUT));
 #endif
+            // Linux: no app may press keys for another on Wayland; the desktop's portal sends the activation
+            // (scripts/test-portal-shortcuts.py stands in for one).
         });
-        QTimer::singleShot(3000, &app, [] {
+        QTimer::singleShot(3000, &app, [printRecord] {
+            printRecord();
             std::printf("Ctrl+Shift+F24 did not arrive\n");
             std::fflush(stdout);
             QCoreApplication::exit(1);

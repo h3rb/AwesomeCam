@@ -17,6 +17,13 @@ target_link_libraries(awesomecam_tests PRIVATE AwesomeCam::core AwesomeCam::capt
 target_compile_definitions(awesomecam_tests PRIVATE AWESOMECAM_BUILTIN_PLUGINS="${AWESOMECAM_BUILTIN_PLUGINS}")
 awesomecam_set_warnings(awesomecam_tests)
 target_sources(awesomecam_tests PRIVATE core/TransitionsTest.cpp core/PausesTest.cpp core/ModifiersTest.cpp)
+# The Linux webcam's pixel conversion and mode choice (internal to the capture library).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(JPEG REQUIRED)
+    target_sources(awesomecam_tests PRIVATE capture/CameraConvertTest.cpp)
+    target_include_directories(awesomecam_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/capture/src/linux)
+    target_link_libraries(awesomecam_tests PRIVATE JPEG::JPEG)
+endif()
 # Moving the app's data folder: a header from the app, which needs only Qt Core (found with the app).
 if(TARGET Qt6::Core)
     target_sources(awesomecam_tests PRIVATE app/FolderMergeTest.cpp)
