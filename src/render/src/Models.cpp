@@ -117,7 +117,7 @@ Mesh loadMesh(const std::string& path)
     std::array<float, 3> lo{std::numeric_limits<float>::max(), std::numeric_limits<float>::max(), std::numeric_limits<float>::max()};
     std::array<float, 3> hi{std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest()};
     for (const auto& v : m.vertices) {
-        for (int k = 0; k < 3; ++k) {
+        for (std::size_t k = 0; k < 3; ++k) {
             if (!std::isfinite(v[k])) throw std::runtime_error("the model has a vertex that is not a number");
             lo[k] = std::min(lo[k], v[k]);
             hi[k] = std::max(hi[k], v[k]);
@@ -125,7 +125,7 @@ Mesh loadMesh(const std::string& path)
     }
     float r2 = 0;
     for (auto& v : m.vertices) {
-        for (int k = 0; k < 3; ++k) v[k] -= (lo[k] + hi[k]) / 2;
+        for (std::size_t k = 0; k < 3; ++k) v[k] -= (lo[k] + hi[k]) / 2;
         r2 = std::max(r2, v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
     }
     m.radius = r2 > 0 ? std::sqrt(r2) : 1.0f;
@@ -164,12 +164,13 @@ QImage drawMesh(const Mesh& mesh, int pixels, float turn, float tilt, QColor col
     pixels = std::clamp(pixels, 8, 4096);
     // Drawn at twice the size and scaled down: smooth edges.
     const int n = pixels * 2;
-    std::vector<float> depth(static_cast<std::size_t>(n) * n, std::numeric_limits<float>::max());
-    std::vector<std::uint32_t> rgba(static_cast<std::size_t>(n) * n, 0);
+    const auto side = static_cast<std::size_t>(n);
+    std::vector<float> depth(side * side, std::numeric_limits<float>::max());
+    std::vector<std::uint32_t> rgba(side * side, 0);
 
     const float yaw = turn * 3.14159265f / 180.0f, pitch = tilt * 3.14159265f / 180.0f;
     const float cy = std::cos(yaw), sy = std::sin(yaw), cp = std::cos(pitch), sp = std::sin(pitch);
-    const float half = n / 2.0f;
+    const float half = static_cast<float>(n) / 2.0f;
     const float scale = half * 0.98f / mesh.radius;
     const float eye = 4.0f * mesh.radius; // a little perspective: the camera stands 4 radii away
     struct P {
@@ -233,7 +234,7 @@ QImage drawMesh(const Mesh& mesh, int pixels, float turn, float tilt, QColor col
                 const float w2 = 1.0f - w0 - w1;
                 if (w0 < 0 || w1 < 0 || w2 < 0) continue;
                 const float z = w0 * a.z + w1 * bb.z + w2 * c.z;
-                const std::size_t i = static_cast<std::size_t>(y) * n + x;
+                const std::size_t i = static_cast<std::size_t>(y) * side + static_cast<std::size_t>(x);
                 if (z >= depth[i]) continue;
                 depth[i] = z;
                 rgba[i] = px;

@@ -293,7 +293,7 @@ struct ShapeRenderer::Impl {
         QImage img(QString::fromStdString(s.model));
         if (img.isNull()) return nullptr;
         const float k = step / static_cast<float>(std::max(img.width(), img.height()));
-        if (k < 1) img = img.scaled(std::max(1, static_cast<int>(img.width() * k)), std::max(1, static_cast<int>(img.height() * k)),
+        if (k < 1) img = img.scaled(std::max(1, static_cast<int>(static_cast<float>(img.width()) * k)), std::max(1, static_cast<int>(static_cast<float>(img.height()) * k)),
                                     Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
         img = img.convertToFormat(QImage::Format_RGBA8888_Premultiplied);
         e.pixels = img.size();
