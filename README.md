@@ -1,14 +1,14 @@
 # CanAwesome
 
-A stream recording tool that has cool transitions and annotations with an easy to use linear editor. Built to be a better alternative to commercial screen-recording editors.
+A stream recording tool that has cool transitions and annotations with an easy to use linear editor.
 
 Status: 0.1, the first public release, for Windows 10 and 11. Linux builds are a preview until 0.2. It records the screen, microphones, computer sound and a webcam at up to 120 fps, and edits on a timeline with callouts, annotations, zooms, captions (with on-device transcription), transitions, keyframes and export to MP4. How to use it: [docs/user/getting-started.md](docs/user/getting-started.md). What changed: [CHANGELOG.md](CHANGELOG.md).
 
 Made by the **CanAwesome Team**. Copyright (C) 2026 Entergalactic LC, a Wyoming limited liability company. See [NOTICE.md](NOTICE.md).
 
-## The name
+## What's with the name?
 
-> Old movies used to be put in a canister commonly referred to as a 'can', and when a crew wrapped they would say that a production was 'in the can' meaning completed. So, CanAwesome is not just the name of the software but a challenge to all indie filmmakers to 'can the awesome' and get their work captured and ready for shipping. CanAwesome is here to help them capture and polish their creativity.
+Old movies used to be put in a canister commonly referred to as a 'can', and when a crew wrapped they would say that a production was 'in the can' meaning completed. So, CanAwesome is not just the name of the software but a challenge to all indie filmmakers to 'can the awesome' and get their work captured and ready for shipping. CanAwesome is here to help them capture and polish their creativity.
 
 ## Install
 
