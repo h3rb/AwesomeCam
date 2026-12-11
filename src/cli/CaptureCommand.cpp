@@ -909,7 +909,7 @@ int runRecording(const Args& a, bool video)
 
     Measured m;
     m.video = video;
-    m.sourceName = !video ? "none" : a.synthetic ? "synthetic" : a.window ? "window" : "display " + std::to_string(a.display);
+    m.sourceName = !video ? "none" : a.synthetic ? "synthetic" : a.window ? "window" : !a.area.empty() ? "area" : "display " + std::to_string(a.display);
     m.cpuPercent = cpu.percentOfMachine();
     m.cores = cpu.coresUsed();
     m.gpuSelf = gpu.averages(true);
