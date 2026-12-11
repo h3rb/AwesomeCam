@@ -908,7 +908,7 @@ ApplicationWindow {
                 id: tabs
                 Layout.fillWidth: true
                 currentIndex: window.initialFiles.length > 0 ? 1 : 0
-                TabButton { text: qsTr("Record"); icon.source: Ui.icon("record"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; ToolTip.visible: hovered; ToolTip.text: qsTr("Record the screen, microphones, computer sound and webcam") }
+                TabButton { text: qsTr("Record"); icon.source: Ui.icon("record"); icon.color: enabled ? Ui.recordColor : Ui.iconDisabledColor; ToolTip.visible: hovered; ToolTip.text: qsTr("Record the screen, microphones, computer sound and webcam") }
                 TabButton { text: qsTr("Preview"); icon.source: Ui.icon("preview"); icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor; ToolTip.visible: hovered; ToolTip.text: qsTr("Edit on the timeline, see the result and export it") }
             }
             ToolButton {
@@ -2580,8 +2580,9 @@ ApplicationWindow {
                         Layout.topMargin: 6
                         spacing: 12
                         Button {
-                            icon.source: Ui.icon("record")
-                            icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                            // Red on the blue highlight would blur, so this one carries its own white ring.
+                            icon.source: Ui.icon("record-lit")
+                            icon.color: enabled ? "transparent" : Ui.iconDisabledColor
                             display: AbstractButton.TextBesideIcon
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Go to the Record tab to record the screen, microphones, computer sound and webcam")
@@ -3723,7 +3724,7 @@ ApplicationWindow {
 
                     Button {
                         icon.source: Ui.icon(preview.playing ? "pause" : "play")
-                        icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                        icon.color: !enabled ? Ui.iconDisabledColor : preview.playing ? Ui.pauseColor : Ui.playColor
                         display: Ui.display
                         text: preview.playing ? qsTr("Pause") : qsTr("Play")
                         enabled: preview.duration > 0

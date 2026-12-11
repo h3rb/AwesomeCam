@@ -465,8 +465,9 @@ Pane {
             Button {
                 ToolTip.visible: hovered
                 ToolTip.text: rec.recording ? qsTr("Stop recording (Ctrl+Shift+R from any app)") : replayBox.checked ? qsTr("Start keeping the last stretch in memory; Save replay keeps it") : qsTr("Start recording (Ctrl+Shift+R from any app)")
-                icon.source: Ui.icon(rec.recording || rec.saving ? "stop" : "record")
-                icon.color: enabled ? Ui.iconColor : Ui.iconDisabledColor
+                // Idle it sits on the blue highlight, so the record circle carries its own white ring.
+                icon.source: Ui.icon(rec.recording || rec.saving ? "stop" : "record-lit")
+                icon.color: !enabled ? Ui.iconDisabledColor : rec.recording ? Ui.stopColor : "transparent"
                 display: AbstractButton.TextBesideIcon
                 id: recordButton
                 text: rec.saving ? qsTr("Saving…") : rec.recording ? qsTr("Stop")
