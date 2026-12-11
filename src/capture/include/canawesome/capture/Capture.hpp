@@ -28,6 +28,10 @@ struct DisplayInfo {
     bool primary = false;
     std::uintptr_t nativeHandle = 0; // HMONITOR on Windows
     std::string connector;    // Linux: the output's connector (wl_output name), e.g. DP-1 or Meta-0
+    // False for a display the system still lists but that shows nothing: its monitor is unplugged mid-change,
+    // or reports itself in standby or off. Pickers leave these out; indices stay as they are.
+    bool active = true;
+    std::string inactiveReason; // why active is false, for --list
 };
 
 struct WindowInfo {
@@ -35,13 +39,15 @@ struct WindowInfo {
     std::string title;
 };
 
-enum class TargetKind { Display, Window };
+// Desktop: CaptureOptions::region in virtual-desktop pixels, on one display or across several (see Desktop.hpp).
+enum class TargetKind { Display, Window, Desktop };
 
 struct CaptureOptions {
     TargetKind kind = TargetKind::Display;
     int displayIndex = 0;
     std::uintptr_t window = 0;
     Rect region;              // crop inside the target, empty = whole target. Applied on the GPU by the consumer.
+                              // Desktop: the area to record in virtual-desktop pixels, never empty.
     int maxFps = 120;         // frames arriving faster than this are skipped, not counted as drops
     bool drawCursor = false;  // off by default: the cursor is recorded as data and drawn by the editor
     // Linux: how the capture session opens. "portal" (default): xdg-desktop-portal ScreenCast; the desktop
@@ -98,7 +104,10 @@ public:
     virtual void stop() = 0;
 };
 
-[[nodiscard]] std::vector<DisplayInfo> listDisplays();
+// probePower: also ask each monitor whether it is on (Windows: DDC/CI, tens of milliseconds a monitor), so
+// `active` catches a monitor that stays connected while switched off. Off: `active` only from the system's
+// display paths, which is instant.
+[[nodiscard]] std::vector<DisplayInfo> listDisplays(bool probePower = false);
 [[nodiscard]] std::vector<WindowInfo> listWindows();
 [[nodiscard]] bool captureSupported();
 // nullptr when the platform has no backend yet.

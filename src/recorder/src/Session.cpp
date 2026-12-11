@@ -4,6 +4,7 @@
 
 #include "canawesome/capture/Audio.hpp"
 #include "canawesome/capture/Camera.hpp"
+#include "canawesome/capture/Desktop.hpp"
 #include "canawesome/capture/FrameStats.hpp"
 #include "canawesome/media/Recording.hpp"
 #include "canawesome/media/Repair.hpp"
@@ -130,29 +131,56 @@ void Session::start(const SessionOptions& options)
         if (!d->screen) throw std::runtime_error("screen capture is not supported on this system");
         const auto displays = cap::listDisplays();
         cap::DisplayInfo display;
-        if (options.display >= 0 && options.display < static_cast<int>(displays.size())) {
-            display = displays[static_cast<std::size_t>(options.display)];
+        cap::TargetKind target = options.target;
+        int displayIndex = options.display;
+        cap::Rect region = options.region;
+        cap::Rect desktopArea; // Desktop across displays: what gets recorded, in virtual-desktop pixels
+        if (target == cap::TargetKind::Desktop) {
+            const cap::DesktopPlan plan = cap::planDesktopRegion(displays, region);
+            if (plan.empty()) throw std::runtime_error("the region is on no active display");
+            if (plan.singleDisplay >= 0) {
+                // All on one display: record it as that display, cropped.
+                target = cap::TargetKind::Display;
+                displayIndex = plan.singleDisplay;
+                region = plan.local;
+            } else {
+#ifndef _WIN32
+                throw std::runtime_error("a region across displays records on Windows only for now");
+#endif
+                region = plan.region;
+                desktopArea = plan.region;
+                for (const auto& part : plan.parts)
+                    if (part.display.refreshHz >= display.refreshHz) display = part.display;
+            }
+        }
+        if (target == cap::TargetKind::Display && displayIndex >= 0 && displayIndex < static_cast<int>(displays.size())) {
+            display = displays[static_cast<std::size_t>(displayIndex)];
         }
         auto& so = d->screenOptions;
-        so.kind = options.target;
-        so.displayIndex = options.display;
+        so.kind = target;
+        so.displayIndex = displayIndex;
         so.window = options.window;
-        so.region = options.region;
+        so.region = region;
         so.maxFps = options.fps;
         so.drawCursor = options.drawCursor;
         so.session = options.captureSession;
         so.allowDmaBuf = options.allowDmaBuf;
         d->area = display.bounds;
 #ifdef _WIN32
-        if (options.target == cap::TargetKind::Window) {
+        if (target == cap::TargetKind::Window) {
             RECT r{};
             DwmGetWindowAttribute(reinterpret_cast<HWND>(options.window), DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof(r));
             d->area = {r.left, r.top, r.right - r.left, r.bottom - r.top};
         }
 #endif
-        const cap::Rect source = d->screen->prepare(so);
-        if (!source.empty()) d->area = source;
-        if (!options.region.empty()) d->area = options.region;
+        if (target == cap::TargetKind::Desktop) {
+            d->area = desktopArea;
+        } else {
+            const cap::Rect source = d->screen->prepare(so);
+            if (!source.empty()) d->area = source;
+            // The area keeps its place on the desktop: the cursor track is drawn relative to it.
+            if (!region.empty()) d->area = {d->area.x + region.x, d->area.y + region.y, region.width, region.height};
+        }
         if (d->area.empty()) throw std::runtime_error("nothing to capture: no such display or window");
         const double refresh = options.sourceHz > 0 ? options.sourceHz : display.refreshHz > 0 ? display.refreshHz : options.fps;
         d->refreshHz = display.refreshHz;

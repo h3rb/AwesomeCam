@@ -75,7 +75,7 @@ const wl_registry_listener kRegistryListener{global, globalRemove};
 
 } // namespace
 
-std::vector<DisplayInfo> listDisplays()
+std::vector<DisplayInfo> listDisplays(bool /*probePower*/)
 {
     std::vector<DisplayInfo> result;
     wl_display* display = wl_display_connect(nullptr); // $WAYLAND_DISPLAY

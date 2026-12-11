@@ -73,8 +73,9 @@ public:
     void setProject(ProjectController* project);
 
     Q_INVOKABLE void refresh();
-    // config: target ("display", "window" or "none"), display (index), region ([x, y, width, height] in the
-    // display's physical pixels; optional), window (handle as a string), fps,
+    // config: target ("display", "window", "region" or "none"), display (index), region ([x, y, width, height];
+    // target display: a crop in the display's physical pixels, optional; target region: virtual-desktop physical
+    // pixels, on one display or across several), window (handle as a string), fps,
     // microphones (list of ids), systemAudio (bool), camera (id or ""), format ("mkv" or "mp4"),
     // replay (seconds; > 0: instant replay, nothing is written until saveReplay()).
     Q_INVOKABLE bool start(const QVariantMap& config);

@@ -63,6 +63,7 @@ struct Args {
     int display = 0;
     std::uintptr_t window = 0;
     cap::Rect region;
+    cap::Rect area; // --area: virtual-desktop pixels, may span displays
     int fps = 120;
     double seconds = 10.0;
     std::string out;
@@ -133,6 +134,10 @@ std::optional<Args> parse(const std::vector<std::string>& argv)
             const auto v = parseInts(next(), ',', 4, "--region takes x,y,w,h");
             a.region = {v[0], v[1], v[2], v[3]};
         }
+        else if (k == "--area") {
+            const auto v = parseInts(next(), ',', 4, "--area takes x,y,w,h");
+            a.area = {v[0], v[1], v[2], v[3]};
+        }
         else if (k == "--fps") a.fps = std::stoi(next());
         else if (k == "--seconds") a.seconds = std::stod(next());
         else if (k == "--out") a.out = next();
@@ -181,6 +186,8 @@ void printUsage()
         "  --display N            capture display N (default 0)\n"
         "  --window HWND          capture a window instead\n"
         "  --region x,y,w,h       crop inside the target\n"
+        "  --area x,y,w,h         record this part of the desktop (virtual-desktop pixels, as --list shows);\n"
+        "                         it may be larger than a display or span several (Windows)\n"
         "  --fps N                maximum frame rate (default 120)\n"
         "  --seconds S            duration (default 10)\n"
         "  --out FILE             encode to FILE (.mkv recommended); omit to measure capture only\n"
@@ -813,10 +820,10 @@ int runRecording(const Args& a, bool video)
     rec::SessionOptions o;
     o.path = a.out;
     o.screen = video;
-    o.target = a.window ? cap::TargetKind::Window : cap::TargetKind::Display;
+    o.target = a.window ? cap::TargetKind::Window : !a.area.empty() ? cap::TargetKind::Desktop : cap::TargetKind::Display;
     o.display = a.display;
     o.window = a.window;
-    o.region = a.region;
+    o.region = !a.area.empty() && !a.window ? a.area : a.region;
     o.fps = a.fps;
     o.codec = a.codec;
     o.encoder = a.encoder;
@@ -926,10 +933,11 @@ int runRecording(const Args& a, bool video)
 int runCapture(const Args& a)
 {
     if (a.list) {
-        for (const auto& d : cap::listDisplays()) {
+        for (const auto& d : cap::listDisplays(true)) {
             std::cout << "display " << d.index << ": " << d.name << " " << d.bounds.width << "x" << d.bounds.height
                       << " at " << d.bounds.x << "," << d.bounds.y << ", " << d.refreshHz << " Hz"
-                      << (d.primary ? ", primary" : "") << "\n";
+                      << (d.primary ? ", primary" : "") << (d.active ? "" : ", inactive (" + d.inactiveReason + ")")
+                      << "\n";
         }
         for (const auto& w : cap::listWindows()) {
             std::cout << "window 0x" << std::hex << w.nativeHandle << std::dec << ": " << w.title << "\n";

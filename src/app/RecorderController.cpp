@@ -60,7 +60,9 @@ void RecorderController::refresh()
     microphones_.clear();
     cameras_.clear();
     try {
-        for (const auto& d : cap::listDisplays()) {
+        // Only displays that show something: one still connected but switched off is no place to record.
+        for (const auto& d : cap::listDisplays(true)) {
+            if (!d.active) continue;
             displays_.append(QVariantMap{
                 {QStringLiteral("index"), d.index},
                 {QStringLiteral("name"), QString::fromStdString(d.name)},
@@ -116,7 +118,9 @@ bool RecorderController::start(const QVariantMap& config)
     o.path = QDir::toNativeSeparators(path).toStdString();
     const QString target = config.value(QStringLiteral("target"), QStringLiteral("display")).toString();
     o.screen = target != QStringLiteral("none");
-    o.target = target == QStringLiteral("window") ? cap::TargetKind::Window : cap::TargetKind::Display;
+    o.target = target == QStringLiteral("window")   ? cap::TargetKind::Window
+               : target == QStringLiteral("region") ? cap::TargetKind::Desktop
+                                                    : cap::TargetKind::Display;
     o.display = config.value(QStringLiteral("display"), 0).toInt();
     o.window = static_cast<std::uintptr_t>(config.value(QStringLiteral("window")).toString().toULongLong());
     o.fps = config.value(QStringLiteral("fps"), 60).toInt();
@@ -257,9 +261,11 @@ void RecorderController::setProject(ProjectController* project)
     // record.* change no project state, so they are not undoable and leave the history alone.
     bus.add({"record.start", "Start recording",
              core::Json::parse(R"({"type":"object","properties":{
-                 "target":{"enum":["display","window","none"],"default":"display"},
+                 "target":{"enum":["display","window","region","none"],"default":"display",
+                     "description":"region: record the region [x, y, w, h] in virtual-desktop pixels, on any display or across several"},
                  "display":{"type":"integer","minimum":0,"default":0},
-                 "region":{"type":"array","items":{"type":"integer"}},
+                 "region":{"type":"array","items":{"type":"integer"},
+                     "description":"target display or window: a crop inside it; target region: virtual-desktop pixels"},
                  "window":{"type":"string"},
                  "fps":{"type":"integer","minimum":1,"maximum":240,"default":60},
                  "microphones":{"type":"array","items":{"type":"string"}},
