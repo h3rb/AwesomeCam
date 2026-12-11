@@ -42,6 +42,7 @@ Dialog {
         }
         source = args
         review = r
+        nameField.text = r.name
     }
     function install() {
         const args = Object.assign({}, source, { name: review.name })
@@ -69,6 +70,23 @@ Dialog {
     }
 
     onOpened: { refresh(); review = null; message = "" }
+
+    // The name it installs under, checked again a moment after each edit (a built-in name is refused, an
+    // existing one replaced; anything but letters, digits, - and _ becomes -).
+    Timer {
+        id: nameTimer
+        interval: 300
+        onTriggered: {
+            if (dlg.review === null || nameField.text.trim() === "") return
+            const r = dlg.project.run("plugins.inspect", Object.assign({}, dlg.source, { name: nameField.text.trim() }))
+            if (r === undefined || r === null) {
+                dlg.message = dlg.project.error
+            } else {
+                dlg.message = ""
+                dlg.review = r
+            }
+        }
+    }
 
     Timer {
         id: fetchTimer
@@ -164,10 +182,25 @@ Dialog {
                     opacity: 0.75
                     Layout.fillWidth: true
                 }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label { text: qsTr("Name") }
+                    TextField {
+                        id: nameField
+                        objectName: "pluginNameField"
+                        Layout.fillWidth: true
+                        onTextEdited: nameTimer.restart()
+                    }
+                    Label {
+                        visible: dlg.review !== null && nameField.text.trim() !== dlg.review.name
+                        text: dlg.review !== null ? qsTr("installs as %1").arg(dlg.review.name) : ""
+                        opacity: 0.75
+                    }
+                }
                 Label {
                     visible: dlg.review !== null && (dlg.review.builtin || dlg.review.installed)
                     text: dlg.review === null ? ""
-                          : dlg.review.builtin ? qsTr("A built-in plugin is called %1, so this one cannot be added under that name.").arg(dlg.review.name)
+                          : dlg.review.builtin ? qsTr("A built-in plugin is called %1: give this one another name above.").arg(dlg.review.name)
                           : qsTr("Replaces the %1 you added before (version %2).").arg(dlg.review.name).arg(dlg.review.installedVersion)
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
@@ -177,7 +210,7 @@ Dialog {
                         text: dlg.review !== null && dlg.review.installed ? qsTr("Replace") : qsTr("Install")
                         objectName: "pluginInstallButton"
                         highlighted: true
-                        enabled: dlg.review !== null && !dlg.review.builtin
+                        enabled: dlg.review !== null && !dlg.review.builtin && !nameTimer.running && nameField.text.trim() !== ""
                         onClicked: dlg.install()
                     }
                     Button { text: qsTr("Cancel"); onClicked: dlg.review = null }
@@ -188,7 +221,7 @@ Dialog {
         Label { text: qsTr("Plugins you added"); font.bold: true }
         Label {
             visible: dlg.mine.length === 0
-            text: qsTr("None yet. The built-in ones are under Annotate and Titles.")
+            text: qsTr("None yet. The built-in ones are under Annotate.")
             opacity: 0.75
         }
         Repeater {
