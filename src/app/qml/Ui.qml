@@ -17,8 +17,15 @@ QtObject {
     function setIconsOnly(on) { settings.iconsOnly = on }
     // For a button that suits either: the icon alone, or the icon with its label beside it.
     readonly property int display: iconsOnly ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
+    // Icons are one colour, tinted by icon.color; a "-lit" icon keeps its own colours, shown with icon.color "transparent".
     function icon(name) { return "qrc:/icons/" + name + ".svg" }
     // The icons' colours: the text's, and dimmer on a button that cannot be used now.
     readonly property color iconColor: "#e4e4e7"
     readonly property color iconDisabledColor: "#6b6b73"
+    // Play, pause, stop and record keep their own colours, read at a glance on the dark buttons:
+    // a green triangle, yellow bars, a red square and a red circle. Dimmed like any icon when unusable.
+    readonly property color playColor: "#22c55e"
+    readonly property color pauseColor: "#facc15"
+    readonly property color stopColor: "#ef4444"
+    readonly property color recordColor: "#ef4444"
 }
