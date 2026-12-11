@@ -25,7 +25,8 @@ struct SessionOptions {
     capture::TargetKind target = capture::TargetKind::Display;
     int display = 0;
     std::uintptr_t window = 0;
-    capture::Rect region;             // inside the display or window; empty = all of it
+    capture::Rect region;             // inside the display or window; empty = all of it. Target Desktop: the
+                                      // area in virtual-desktop pixels, on one display or across several
     int fps = 60;
     std::string codec = "h264";
     std::string encoder = "auto";

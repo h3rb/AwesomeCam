@@ -4,6 +4,23 @@ User-visible changes, newest first. Format: [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Added
+
+- Regions can be anywhere on the desktop: drag on any display, across two or more, or larger than one. Each display records its own part, so nothing outside the main display comes out black.
+- A click in the region picker, without a drag, takes the whole display under the pointer.
+- `canawesome-cli capture --area x,y,w,h` records a part of the desktop in desktop pixels, across displays if need be; `--list` marks displays that are connected but show nothing.
+
+### Changed
+
+- The region picker covers every active display at once, labels each one, and shows its hint on the display chosen in the Display box. After a pick, the Display box moves to the display holding most of the region.
+- The Display box lists only displays that show something: one still connected but switched off, in standby or mid-unplug is left out.
+
+### Fixed
+
+- The region picker opened on the main display whichever display was chosen.
+- A region picked on one display while another was chosen recorded the pointer over a black picture.
+- The cursor track of a region recording on a display other than the main one was drawn offset by that display's position.
+
 ## [0.1.0] - 2026-12-09
 
 The first public release, for Windows 10 and 11 (x64).

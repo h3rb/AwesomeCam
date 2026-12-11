@@ -3,6 +3,7 @@
 #pragma once
 
 #include <QObject>
+#include <QPoint>
 #include <QRectF>
 #include <QString>
 #include <QtQml/qqmlregistration.h>
@@ -23,6 +24,8 @@ public:
 
     // The index in Qt.application.screens of the screen holding the physical point (x, y), or -1.
     Q_INVOKABLE int screenAt(int x, int y) const;
+    // The mouse pointer in physical virtual-desktop pixels, the space capture and the region picker speak.
+    Q_INVOKABLE QPoint cursorPos() const;
     // A physical rectangle in logical pixels, by the screen holding its centre.
     Q_INVOKABLE QRectF toLogical(int x, int y, int width, int height) const;
     // A window's outer edge (without its invisible resize border) in logical pixels; empty when the window is

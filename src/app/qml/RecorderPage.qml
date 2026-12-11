@@ -33,7 +33,8 @@ Pane {
         return (h > 0 ? h + ":" : "") + String(m).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0")
     }
 
-    // The region picked on the chosen display, [x, y, width, height] in physical pixels, or [] for all of it.
+    // The region picked, [x, y, width, height] in physical virtual-desktop pixels (on any display, or across
+    // several), or [] when none is picked yet.
     property var region: []
     property bool startAfterPick: false
 
@@ -45,10 +46,29 @@ Pane {
         return i >= 0 ? screens[i] : screens.length > 0 ? screens[0] : null
     }
 
-    // Opens the region picker on the chosen display.
+    // Opens the region picker over every active display, its hint on the one chosen in the Display box.
     function chooseRegion() {
-        regionPicker.targetScreen = page.screenFor(rec.displays[displayBox.currentIndex])
         regionPicker.open()
+    }
+
+    function regionTouches(i) {
+        const d = rec.displays[i], r = page.region
+        return d !== undefined && r.length === 4 && r[0] < d.x + d.width && d.x < r[0] + r[2] && r[1] < d.y + d.height && d.y < r[1] + r[3]
+    }
+
+    // The index in rec.displays of the display holding most of a region, or -1.
+    function displayForRegion(r) {
+        let best = -1, bestArea = 0
+        for (let i = 0; i < rec.displays.length; ++i) {
+            const d = rec.displays[i]
+            const w = Math.min(r[0] + r[2], d.x + d.width) - Math.max(r[0], d.x)
+            const h = Math.min(r[1] + r[3], d.y + d.height) - Math.max(r[1], d.y)
+            if (w > 0 && h > 0 && w * h > bestArea) {
+                best = i
+                bestArea = w * h
+            }
+        }
+        return best
     }
 
     function selectedMics() {
@@ -128,7 +148,7 @@ Pane {
             rec.stop()
             return
         }
-        const target = sourceDisplay.checked || sourceRegion.checked ? "display" : sourceWindow.checked ? "window" : "none"
+        const target = sourceRegion.checked ? "region" : sourceDisplay.checked ? "display" : sourceWindow.checked ? "window" : "none"
         if (sourceRegion.checked && page.region.length !== 4) {
             page.startAfterPick = true
             page.chooseRegion()
@@ -248,7 +268,8 @@ Pane {
                 id: displayBox
                 objectName: "displayBox"
                 visible: sourceDisplay.checked || sourceRegion.checked
-                onActivated: page.region = []
+                // A region stays while it still touches the display chosen.
+                onActivated: if (!page.regionTouches(currentIndex)) page.region = []
                 Layout.fillWidth: true
                 Layout.maximumWidth: 640
                 model: rec.displays
@@ -574,10 +595,10 @@ Pane {
         id: recordMarks
         objectName: "recordMarks"
         owner: page.Window.window
-        active: page.visible && !regionPicker.visible
+        active: page.visible && !regionPicker.showing
         recording: rec.recording
         dimOn: sourceRegion.checked && dimBox.checked
-        display: displayBox.currentIndex >= 0 && displayBox.currentIndex < rec.displays.length ? rec.displays[displayBox.currentIndex] : null
+        displays: rec.displays
         region: page.region
         outlineOn: sourceWindow.checked && outlineBox.checked
         windowHandle: windowBox.currentIndex >= 0 && windowBox.currentIndex < rec.windows.length ? rec.windows[windowBox.currentIndex].handle : ""
@@ -586,8 +607,14 @@ Pane {
     RegionPicker {
         id: regionPicker
         objectName: "regionPicker"
+        displays: rec.displays
+        preferredDisplay: displayBox.currentIndex >= 0 && displayBox.currentIndex < rec.displays.length
+                          ? rec.displays[displayBox.currentIndex].index : -1
         onPicked: (x, y, w, h) => {
             page.region = [x, y, w, h]
+            // The Display box follows the region, so the refresh-rate note and the countdown go with it.
+            const i = page.displayForRegion(page.region)
+            if (i >= 0) displayBox.currentIndex = i
             if (page.startAfterPick) {
                 page.startAfterPick = false
                 page.toggle()

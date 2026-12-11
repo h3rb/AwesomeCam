@@ -13,7 +13,7 @@ if(WIN32)
         src/win/MfCamera.cpp)
     # C++/WinRT ships with the Windows SDK (10.0.26100+ for MinUpdateInterval).
     target_compile_definitions(canawesome_capture PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
-    target_link_libraries(canawesome_capture PRIVATE d3d11 dxgi dwmapi windowsapp ole32 avrt mfplat mf mfreadwrite mfuuid)
+    target_link_libraries(canawesome_capture PRIVATE d3d11 dxgi dwmapi dxva2 windowsapp ole32 avrt mfplat mf mfreadwrite mfuuid)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     # Portal and GNOME ScreenCast over D-Bus (GIO), frames and audio from PipeWire, outputs from Wayland.
     find_package(PkgConfig REQUIRED)

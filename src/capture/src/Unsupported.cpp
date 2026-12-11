@@ -8,7 +8,7 @@
 
 namespace canawesome::capture {
 
-std::vector<DisplayInfo> listDisplays() { return {}; }
+std::vector<DisplayInfo> listDisplays(bool /*probePower*/) { return {}; }
 std::vector<WindowInfo> listWindows() { return {}; }
 bool captureSupported() { return false; }
 std::unique_ptr<ScreenCapture> createScreenCapture() { return nullptr; }

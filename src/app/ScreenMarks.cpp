@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ScreenMarks.hpp"
 
+#include <QCursor>
 #include <QGuiApplication>
 #include <QScreen>
 #include <QWindow>
@@ -41,6 +42,23 @@ int ScreenMarks::screenAt(int x, int y) const
     for (int i = 0; i < screens.size(); ++i)
         if (physical(screens[i]).contains(p)) return i;
     return -1;
+}
+
+QPoint ScreenMarks::cursorPos() const
+{
+#ifdef _WIN32
+    // Qt makes the process per-monitor DPI aware, so this is physical on every display.
+    POINT p{};
+    if (GetCursorPos(&p)) return {p.x, p.y};
+#endif
+    const QPoint logical = QCursor::pos();
+    for (const QScreen* s : QGuiApplication::screens()) {
+        const QRect g = s->geometry();
+        if (!g.contains(logical)) continue;
+        const QRectF phys = physical(s);
+        return (phys.topLeft() + QPointF(logical - g.topLeft()) * s->devicePixelRatio()).toPoint();
+    }
+    return logical;
 }
 
 QRectF ScreenMarks::toLogical(int x, int y, int width, int height) const

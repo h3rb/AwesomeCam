@@ -14,9 +14,10 @@ Item {
     property bool active: false
     property bool recording: false
 
-    // Region: the display's physical bounds {x, y, width, height} and the region in it, [x, y, w, h] physical.
+    // Region: the displays to dim (the recorder's list, physical bounds) and the region, [x, y, w, h] in
+    // physical virtual-desktop pixels. It may span displays: each display gets a window with its share.
     property bool dimOn: false
-    property var display: null
+    property var displays: []
     property var region: []
     // Window: its handle, as the recorder lists it.
     property bool outlineOn: false
@@ -37,52 +38,60 @@ Item {
     Connections {
         target: marks.owner
         function onActiveChanged() {
-            marks.place(dimmer)
+            for (let i = 0; i < dimmers.count; ++i) {
+                const w = dimmers.objectAt(i)
+                if (w) marks.place(w)
+            }
             marks.place(outline)
         }
     }
 
-    Window {
-        id: dimmer
-        objectName: "regionDimmer"
-        transientParent: null
-        flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
-               | Qt.NoDropShadowWindowHint
-        color: "transparent"
-        readonly property int screenIndex: marks.display ? ScreenMarks.screenAt(marks.display.x + 1, marks.display.y + 1) : -1
-        readonly property var target: screenIndex >= 0 ? Qt.application.screens[screenIndex] : null
-        readonly property real dpr: target ? target.devicePixelRatio : 1
-        // The region in this window's (logical) pixels.
-        readonly property rect hole: marks.region.length === 4
-                                     ? Qt.rect(marks.region[0] / dpr, marks.region[1] / dpr, marks.region[2] / dpr, marks.region[3] / dpr)
-                                     : Qt.rect(0, 0, 0, 0)
-        screen: target
-        x: target ? target.virtualX : 0
-        y: target ? target.virtualY : 0
-        width: target ? target.width : 0
-        height: target ? target.height : 0
-        visible: marks.allowed && marks.dimOn && target !== null && marks.region.length === 4
-        onVisibleChanged: if (visible) marks.place(dimmer)
+    readonly property bool dimming: marks.allowed && marks.dimOn && marks.region.length === 4
+    readonly property rect regionRect: marks.region.length === 4 ? Qt.rect(marks.region[0], marks.region[1], marks.region[2], marks.region[3])
+                                                                 : Qt.rect(0, 0, 0, 0)
 
-        Rectangle { color: marks.dim; x: 0; y: 0; width: parent.width; height: dimmer.hole.y }
-        Rectangle { color: marks.dim; x: 0; y: dimmer.hole.y + dimmer.hole.height; width: parent.width; height: parent.height - y }
-        Rectangle { color: marks.dim; x: 0; y: dimmer.hole.y; width: dimmer.hole.x; height: dimmer.hole.height }
-        Rectangle {
-            color: marks.dim
-            x: dimmer.hole.x + dimmer.hole.width
-            y: dimmer.hole.y
-            width: parent.width - x
-            height: dimmer.hole.height
+    // The dimmer on a display (by its index), or null; for the self-test.
+    function dimmerFor(index) {
+        for (let i = 0; i < dimmers.count; ++i) {
+            const w = dimmers.objectAt(i)
+            if (w && w.display.index === index) return w
         }
-        // A thin line just outside the region, so its edge shows on dark content too.
-        Rectangle {
-            x: dimmer.hole.x - 2
-            y: dimmer.hole.y - 2
-            width: dimmer.hole.width + 4
-            height: dimmer.hole.height + 4
+        return null
+    }
+
+    Instantiator {
+        id: dimmers
+        model: marks.displays
+
+        delegate: Window {
+            id: dimmer
+            required property var modelData
+            readonly property var display: modelData
+            objectName: "regionDimmer" + display.index
+            transientParent: null
+            flags: Qt.FramelessWindowHint | Qt.Tool | Qt.WindowTransparentForInput | Qt.WindowDoesNotAcceptFocus
+                   | Qt.NoDropShadowWindowHint
             color: "transparent"
-            border.color: marks.edge
-            border.width: 2
+            readonly property int screenIndex: ScreenMarks.screenAt(display.x + 1, display.y + 1)
+            readonly property var target: screenIndex >= 0 ? Qt.application.screens[screenIndex] : null
+            readonly property real dpr: target ? target.devicePixelRatio : 1
+            screen: target
+            x: target ? target.virtualX : 0
+            y: target ? target.virtualY : 0
+            width: target ? target.width : 0
+            height: target ? target.height : 0
+            visible: marks.dimming && target !== null
+            onVisibleChanged: if (visible) marks.place(dimmer)
+
+            // A thin line just outside the region, so its edge shows on dark content too.
+            ShadeLayer {
+                anchors.fill: parent
+                dim: marks.dim
+                edge: marks.edge
+                edgeGap: 0
+                hole: Qt.rect((marks.regionRect.x - dimmer.display.x) / dimmer.dpr, (marks.regionRect.y - dimmer.display.y) / dimmer.dpr,
+                              marks.regionRect.width / dimmer.dpr, marks.regionRect.height / dimmer.dpr)
+            }
         }
     }
 
