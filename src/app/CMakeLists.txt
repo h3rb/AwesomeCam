@@ -40,6 +40,9 @@ endif()
 # Start menu and the taskbar. scripts/make-icon.py draws it.
 qt_add_resources(canawesome "icon" PREFIX "/icon" BASE "icon" FILES icon/canawesome-256.png)
 
+# The splash screen shown while the main window loads (qrc:/splash/splash.jpg).
+qt_add_resources(canawesome "splash" PREFIX "/splash" BASE "splash" FILES splash/splash.jpg)
+
 # The toolbar and inspector icons (qrc:/icons/<name>.svg): one colour, which the style tints to the text's.
 file(GLOB canawesome_icons CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/icons/*.svg")
 qt_add_resources(canawesome "icons" PREFIX "/icons" BASE "icons" FILES ${canawesome_icons})
