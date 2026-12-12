@@ -25,6 +25,9 @@
 #include <QFileInfo>
 #include <QElapsedTimer>
 #include <QScreen>
+#include <QPixmap>
+#include <QSplashScreen>
+#include <memory>
 #include <QApplication>
 #include <QGuiApplication>
 #include <QIcon>
@@ -217,6 +220,32 @@ int main(int argc, char* argv[])
         }
     }
 
+    // A plain start (files and --hw or --agent at most) opens the window where it was last time and keeps
+    // track of it, and shows the splash; tests, benches and grabs get the default or --size, no splash, and
+    // leave the saved place alone.
+    QStringList modes = parser.optionNames();
+    modes.removeAll(QStringLiteral("hw"));
+    modes.removeAll(QStringLiteral("agent"));
+    const bool rememberWindow = modes.isEmpty();
+
+    // The splash, up before the QML engine starts loading, until the main window draws its first frame.
+    std::unique_ptr<QSplashScreen> splash;
+    if (rememberWindow) {
+        QPixmap picture(QStringLiteral(":/splash/splash.jpg"));
+        if (!picture.isNull()) {
+            // Half the screen's width at most, sharp on high-DPI screens.
+            const QScreen* screen = QGuiApplication::primaryScreen();
+            const qreal dpr = screen != nullptr ? screen->devicePixelRatio() : 1.0;
+            const int maxWidth = screen != nullptr ? screen->availableGeometry().width() / 2 : picture.width();
+            if (picture.width() > maxWidth * dpr)
+                picture = picture.scaledToWidth(static_cast<int>(maxWidth * dpr), Qt::SmoothTransformation);
+            picture.setDevicePixelRatio(dpr);
+            splash = std::make_unique<QSplashScreen>(picture);
+            splash->show();
+            QCoreApplication::processEvents(); // paint it now: the engine blocks the event loop while it loads
+        }
+    }
+
     const QStringList size = parser.value(sizeOption).split(QLatin1Char('x'));
     canawesome::app::CrashReports crashReports; // outlives the engine that refers to it
     QQmlApplicationEngine engine;
@@ -235,12 +264,6 @@ int main(int argc, char* argv[])
         }
         engine.rootContext()->setContextProperty(QStringLiteral("notices"), notices);
     }
-    // A plain start (files and --hw or --agent at most) opens the window where it was last time and keeps
-    // track of it; tests, benches and grabs get the default or --size, and leave the saved place alone.
-    QStringList modes = parser.optionNames();
-    modes.removeAll(QStringLiteral("hw"));
-    modes.removeAll(QStringLiteral("agent"));
-    const bool rememberWindow = modes.isEmpty();
     const QRect savedPlace = rememberWindow ? canawesome::app::savedWindowGeometry() : QRect();
     QVariantMap initial{
         {QStringLiteral("initialFiles"), parser.positionalArguments()},
@@ -263,6 +286,22 @@ int main(int argc, char* argv[])
         if (auto* main = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
             if (canawesome::app::savedWindowMaximized()) main->setWindowStates(Qt::WindowMaximized);
             canawesome::app::trackWindowPlacement(main);
+        }
+    }
+    if (splash) {
+        // Gone once the main window has drawn, so there is never a moment with neither on screen.
+        auto* main = engine.rootObjects().isEmpty() ? nullptr : qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst());
+        if (main == nullptr) {
+            splash.reset();
+        } else {
+            QObject::connect(main, &QQuickWindow::frameSwapped, splash.get(), [&splash, main] {
+                if (!splash) return;
+                QTimer::singleShot(0, main, [&splash, main] {
+                    splash.reset();
+                    main->raise();
+                    main->requestActivate();
+                });
+            }, Qt::QueuedConnection);
         }
     }
 
